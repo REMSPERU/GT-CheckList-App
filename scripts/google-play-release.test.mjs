@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { fingerprint, release } from './google-play-release.mjs';
+
+const app = '/androidpublisher/v3/applications/pe.rems.gema';
+const edit = app + '/edits/mock-edit';
+const candidate = 'GEMA ' + fingerprint('HEAD');
+
+test('Producción requiere el AAB exacto y disponible en Pruebas internas', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalToken = process.env.PLAY_ACCESS_TOKEN;
+  process.env.PLAY_ACCESS_TOKEN = 'mock-token';
+
+  const calls = [];
+  let name = candidate;
+  let lifecycle = 'RELEASE_LIFECYCLE_STATE_IN_REVIEW';
+  let accepted = false;
+  globalThis.fetch = async (url, options) => {
+    const { pathname } = new URL(url);
+    calls.push([options.method, pathname]);
+    if (pathname === app + '/edits') return Response.json({ id: 'mock-edit' });
+    if (pathname === edit + '/tracks') {
+      return Response.json({
+        tracks: [
+          {
+            track: 'qa',
+            releases: [{ name, status: 'completed', versionCodes: ['100'] }],
+          },
+          {
+            track: 'production',
+            releases: accepted
+              ? [{ name, status: 'completed', versionCodes: ['100'] }]
+              : [],
+          },
+        ],
+      });
+    }
+    if (
+      pathname === app + '/tracks/qa/releases' ||
+      pathname === app + '/tracks/production/releases'
+    ) {
+      return Response.json({
+        releases: [
+          {
+            releaseName: name,
+            activeArtifacts: [{ versionCode: 100 }],
+            releaseLifecycleState: lifecycle,
+          },
+        ],
+      });
+    }
+    if (pathname === edit + '/tracks/production') {
+      assert.equal(options.method, 'PUT');
+      assert.deepEqual(JSON.parse(options.body).releases, [
+        { name: candidate, status: 'completed', versionCodes: ['100'] },
+      ]);
+      return Response.json({});
+    }
+    if (pathname === edit + ':commit') {
+      accepted = true;
+      return Response.json({});
+    }
+    assert.equal(pathname, edit);
+    assert.equal(options.method, 'DELETE');
+    return new Response(null, { status: 204 });
+  };
+
+  try {
+    await assert.rejects(
+      release('production'),
+      /no está disponible para los testers/,
+    );
+    assert.equal(
+      calls.some(([method]) => method === 'PUT'),
+      false,
+    );
+
+    name = 'candidato-de-otro-commit';
+    await assert.rejects(release('production'), /no está activo/);
+    assert.equal(
+      calls.some(([method]) => method === 'PUT'),
+      false,
+    );
+
+    name = candidate;
+    lifecycle = 'RELEASE_LIFECYCLE_STATE_PUBLISHED';
+    await release('production');
+
+    lifecycle = 'RELEASE_LIFECYCLE_STATE_IN_REVIEW';
+    await release('production');
+    assert.equal(calls.filter(([method]) => method === 'PUT').length, 1);
+
+    lifecycle = 'RELEASE_LIFECYCLE_STATE_NOT_APPROVED';
+    await assert.rejects(
+      release('production'),
+      /requiere revisar el envío anterior/,
+    );
+    assert.equal(calls.filter(([method]) => method === 'PUT').length, 1);
+    assert.equal(
+      calls.some(([, path]) => path.startsWith('/upload')),
+      false,
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalToken === undefined) delete process.env.PLAY_ACCESS_TOKEN;
+    else process.env.PLAY_ACCESS_TOKEN = originalToken;
+  }
+});
