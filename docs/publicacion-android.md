@@ -6,7 +6,7 @@ El workflow [GEMA Android para Google Play](../.github/workflows/google-play.yml
 2. Después de validar el candidato, aprueba y fusiona el PR de liberación hacia `main`. El workflow compara una huella de las fuentes móviles de `main` con la versión activa en Pruebas internas. Comprueba el historial de migraciones de Supabase de producción y promueve el mismo `versionCode` a Producción.
 3. Play Console muestra el estado del envío, de la revisión y de la publicación. Con publicación gestionada desactivada, Google puede publicar al aprobar la actualización. Si Play pide enviar a revisión o publicar manualmente, el estado aparece en **Resumen de publicación**.
 
-La huella incluye las carpetas y archivos móviles enumerados en [google-play-release.mjs](../scripts/google-play-release.mjs). Si `dev` recibe otro candidato antes de la promoción, hay que validar y promover el candidato activo que corresponda al código de `main`. Los cambios exclusivos del portal web, documentación o base de datos conservan su flujo propio. El APK Preview sigue disponible como ejecución manual para diagnóstico.
+La huella incluye las carpetas y archivos móviles enumerados en [google-play-release.mjs](../scripts/google-play-release.mjs). Si `dev` recibe otro candidato antes de la promoción, hay que validar y promover el candidato activo que corresponda al código de `main`. Para comprobar el acceso al historial sin abrir una edición en Play, ejecuta el workflow desde `main` con **Solo comprobar migraciones de Supabase**. Los cambios exclusivos del portal web, documentación o base de datos conservan su flujo propio. El APK Preview sigue disponible como ejecución manual para diagnóstico.
 
 ## Configuración inicial
 
