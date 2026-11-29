@@ -6,7 +6,15 @@ import { supabaseGroundingWellService } from './supabase-grounding-well.service'
 import { supabaseAuditStorageService } from './supabase-audit-storage.service';
 import { checklistStorageService } from './checklist-storage.service';
 import NetInfo from '@react-native-community/netinfo';
+import type { ChecklistPropertyTemplate } from '@/types/checklist';
 import { syncQueue } from './sync-queue';
+import { replaceProviderFindings } from './db/provider-findings';
+import { syncPropertyInventory } from './db/sync';
+import type { ProviderFinding } from '@/types/provider-finding';
+import {
+  replaceExtraordinaryChecklists,
+  type ExtraordinaryChecklist,
+} from './db/extraordinary-checklists';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 interface NetworkState {
@@ -240,17 +248,41 @@ async function safeFetch<T = any>(
   }
 }
 
-async function fetchEquiposPaginated(propertyIds?: string[]): Promise<{
+async function fetchChecklistPropertyTemplates() {
+  const pageSize = 500;
+  const templates: ChecklistPropertyTemplate[] = [];
+
+  for (let offset = 0; ; offset += pageSize) {
+    const page = await safeFetch<ChecklistPropertyTemplate>(() =>
+      supabase
+        .from('current_checklist_property_templates')
+        .select('*')
+        .order('property_id')
+        .order('equipamento_id')
+        .range(offset, offset + pageSize - 1),
+    );
+    if (page.data === null) return page;
+
+    templates.push(...page.data);
+    if (page.data.length < pageSize) return { data: templates, failed: false };
+  }
+}
+
+async function fetchEquiposPaginated(
+  propertyIds?: string[],
+  includeCatalog = false,
+): Promise<{
   data: any[] | null;
   failed: boolean;
 }> {
   try {
+    if (propertyIds?.length === 0) return { data: [], failed: false };
     const limit = 1000;
 
     // 1. Setup base query for count
     let countQuery = supabase
       .from('equipos')
-      .select('*', { count: 'exact', head: true });
+      .select('id', { count: 'exact', head: true });
 
     if (propertyIds && propertyIds.length > 0) {
       countQuery = countQuery.in('id_property', propertyIds);
@@ -288,7 +320,11 @@ async function fetchEquiposPaginated(propertyIds?: string[]): Promise<{
         const from = pageIndex * limit;
         const to = from + limit - 1;
 
-        let query = supabase.from('equipos').select('*').range(from, to);
+        let query = supabase
+          .from('equipos')
+          .select(includeCatalog ? '*,equipamentos(*,sistemas(*))' : '*')
+          .order('id')
+          .range(from, to);
 
         if (propertyIds && propertyIds.length > 0) {
           query = query.in('id_property', propertyIds);
@@ -315,7 +351,16 @@ async function fetchEquiposPaginated(propertyIds?: string[]): Promise<{
     const workers = Array.from({ length: concurrency }, () => worker());
     await Promise.all(workers);
 
-    if (hasError) {
+    if (
+      hasError ||
+      allEquipos.length !== totalCount ||
+      new Set(allEquipos.map(equipo => equipo.id)).size !== totalCount
+    ) {
+      if (!hasError) {
+        console.warn(
+          '[SYNC] Inventario incompleto, se conserva la copia local.',
+        );
+      }
       return { data: null, failed: true };
     }
 
@@ -463,6 +508,56 @@ class SyncService {
     } finally {
       releaseLock();
     }
+  }
+
+  async pullInventoryForProperty(propertyId: string) {
+    const network = await NetInfo.fetch();
+    if (!network.isConnected || network.isInternetReachable === false) {
+      throw new Error('Conéctate a internet para descargar el inventario.');
+    }
+
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session) {
+      throw new Error('Vuelve a iniciar sesión para descargar el inventario.');
+    }
+
+    await this.runSerializedSyncOperation(async () => {
+      const { data } = await fetchEquiposPaginated([propertyId], true);
+      if (!data) throw new Error('No se pudo descargar el inventario.');
+
+      const equipamentos = new Map<string, any>();
+      const sistemas = new Map<string, any>();
+      const equipos = data.map(({ equipamentos: tipo, ...equipo }) => {
+        if (equipo.id_equipamento && !tipo) {
+          throw new Error('No se pudo descargar el catálogo de equipos.');
+        }
+        if (tipo) {
+          const { sistemas: sistema, ...equipamento } = tipo;
+          if (equipamento.id_sistema && !sistema) {
+            throw new Error('No se pudo descargar el catálogo de sistemas.');
+          }
+          if (sistema) sistemas.set(sistema.id, sistema);
+          equipamentos.set(equipamento.id, equipamento);
+        }
+        return equipo;
+      });
+
+      const {
+        data: { session: currentSession },
+      } = await supabase.auth.getSession();
+      if (currentSession?.user.id !== session.user.id) {
+        throw new Error('La sesión cambió durante la descarga del inventario.');
+      }
+
+      await syncPropertyInventory(
+        propertyId,
+        equipos,
+        [...equipamentos.values()],
+        [...sistemas.values()],
+      );
+    });
   }
 
   constructor() {
@@ -978,7 +1073,7 @@ class SyncService {
           .from('checklist_response')
           .upsert(payload, {
             onConflict: 'client_submission_id',
-            ignoreDuplicates: false,
+            ignoreDuplicates: true,
           });
 
         if (error) throw error;
@@ -1561,25 +1656,26 @@ class SyncService {
 
         const detail = JSON.parse(item.equipment_detail || '{}');
 
-        // B. Reconstruct/Upsert to Supabase
-        const { error } = await supabase.from('equipos').upsert(
-          {
-            id: item.id_equipo,
-            id_property: item.id_property,
-            id_equipamento: item.id_equipamento,
-            codigo: item.codigo,
-            ubicacion: item.ubicacion,
-            detalle_ubicacion: item.detalle_ubicacion,
-            estatus: item.estatus,
-            equipment_detail: detail,
-            config: item.config === 1,
-          },
-          {
-            onConflict: 'id',
-          },
-        );
+        const payload = {
+          id: item.id_equipo,
+          id_property: item.id_property,
+          id_equipamento: item.id_equipamento,
+          codigo: item.codigo,
+          ubicacion: item.ubicacion,
+          detalle_ubicacion: item.detalle_ubicacion,
+          estatus: item.estatus,
+          equipment_detail: detail,
+          config: item.config === 1,
+        };
+        const equipos = supabase.from('equipos');
+        const { data, error } = await (item.action === 'create'
+          ? equipos.upsert(payload, { onConflict: 'id' })
+          : equipos.update(payload).eq('id', item.id_equipo))
+          .select('id')
+          .maybeSingle();
 
         if (error) throw error;
+        if (!data) throw new Error('No se pudo guardar el activo con los permisos actuales.');
 
         await DatabaseService.updateOfflineEquipmentStatus(
           item.local_id,
@@ -1846,7 +1942,21 @@ class SyncService {
 
         // 1. Fetch user properties FIRST to filter equipments by assigned properties
         log('[SYNC] Fetching user properties...');
-        const userPropertiesResult = await safeFetch(() => {
+        const userPropertiesResult = await safeFetch(async () => {
+          if (currentRole === 'PROVEEDOR' && currentUserId) {
+            const { data, error } = await supabase.rpc('list_gema_provider_properties');
+            return {
+              error,
+              data: data?.map((item: { property_id: string }) => ({
+                id: item.property_id,
+                user_id: currentUserId,
+                property_id: item.property_id,
+                property_role: 'PROVEEDOR',
+                expires_at: null,
+              })) ?? null,
+            };
+          }
+
           let query = supabase
             .from('user_properties')
             .select('*')
@@ -1863,23 +1973,19 @@ class SyncService {
         const isRestricted =
           currentRole === 'TECNICO' ||
           currentRole === 'TECNICO_REMS' ||
-          currentRole === 'AUDITOR';
+          currentRole === 'AUDITOR' || currentRole === 'PROVEEDOR';
 
-        if (
-          userPropertiesResult.data &&
-          userPropertiesResult.data.length > 0 &&
-          isRestricted
-        ) {
-          assignedPropertyIds = userPropertiesResult.data.map(
-            (up: any) => up.property_id,
-          );
+        if (isRestricted) {
+          assignedPropertyIds = (userPropertiesResult.data ?? [])
+            .filter(up => !up.expires_at || new Date(up.expires_at).getTime() > Date.now())
+            .map(up => up.property_id);
           log(
             '[SYNC] Restricting equipos sync to assigned properties:',
             assignedPropertyIds,
           );
         } else {
           log(
-            '[SYNC] Syncing all equipments (no role-restriction or no property assignments)',
+            '[SYNC] Syncing equipos for an unrestricted role',
           );
         }
 
@@ -1903,8 +2009,11 @@ class SyncService {
           checklistWorkdayConfigResult,
           checklistWorkdayExceptionsResult,
           checklistSchedulesResult,
+          checklistPropertyTemplatesResult,
         ] = await Promise.all([
-          fetchEquiposPaginated(assignedPropertyIds || undefined),
+          isRestricted && userPropertiesResult.failed
+            ? Promise.resolve({ data: null, failed: true })
+            : fetchEquiposPaginated(assignedPropertyIds || undefined),
           safeFetch(() =>
             supabase.from('properties').select('*').limit(SYNC_ROW_LIMIT),
           ),
@@ -2009,6 +2118,7 @@ class SyncService {
               .select('*')
               .limit(SYNC_ROW_LIMIT),
           ),
+          fetchChecklistPropertyTemplates(),
         ]);
 
         log('[SYNC] Pull table counts', {
@@ -2048,6 +2158,9 @@ class SyncService {
           failedTables.push('checklist_workday_exceptions');
         if (checklistSchedulesResult.failed)
           failedTables.push('checklist_schedules');
+        if (checklistPropertyTemplatesResult.failed) {
+          failedTables.push('current_checklist_property_templates');
+        }
 
         if (failedTables.length > 0) {
           console.warn(
@@ -2076,12 +2189,55 @@ class SyncService {
           checklistWorkdayConfigResult.data,
           checklistWorkdayExceptionsResult.data,
           checklistSchedulesResult.data,
+          checklistPropertyTemplatesResult.data,
         );
 
         if (auditSessionsResult.data !== null) {
           await DatabaseService.upsertSyncedAuditSessions(
             auditSessionsResult.data as RemoteAuditSession[],
           );
+        }
+
+        if (
+          currentUserId &&
+          ['TECNICO', 'TECNICO_REMS'].includes(currentRole)
+        ) {
+          const result = await safeFetch(async () => {
+            const findings: ProviderFinding[] = [];
+            const pageSize = 500;
+            for (let offset = 0; ; offset += pageSize) {
+              const { data, error } = await supabase
+                .from('provider_equipment_findings')
+                .select('id,asset_id,note,created_at')
+                .is('corroborating_response_id', null)
+                .order('id')
+                .range(offset, offset + pageSize - 1);
+              if (error) return { data: null, error };
+              findings.push(...data);
+              if (data.length < pageSize)
+                return { data: findings, error: null };
+            }
+          });
+          if (result.data !== null) {
+            await replaceProviderFindings(currentUserId, result.data);
+          }
+
+          const assignments = await safeFetch(async () => {
+            const rows: ExtraordinaryChecklist[] = [];
+            const pageSize = 500;
+            for (let offset = 0; ; offset += pageSize) {
+              const { data, error } = await supabase
+                .rpc('list_open_extraordinary_checklists')
+                .order('id')
+                .range(offset, offset + pageSize - 1);
+              if (error) return { data: null, error };
+              rows.push(...data);
+              if (data.length < pageSize) return { data: rows, error: null };
+            }
+          });
+          if (assignments.data !== null) {
+            await replaceExtraordinaryChecklists(currentUserId, assignments.data);
+          }
         }
 
         this.lastPullTimestamp = Date.now();
