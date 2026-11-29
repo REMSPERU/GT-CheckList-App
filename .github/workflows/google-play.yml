@@ -10,6 +10,11 @@ on:
       - 'scripts/google-play-release*.mjs'
       - 'scripts/android-required-migrations.json'
   workflow_dispatch:
+    inputs:
+      check_migrations_only:
+        description: Solo comprobar migraciones de Supabase desde main
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -55,7 +60,7 @@ jobs:
   build-internal:
     name: Compilar candidato de dev
     needs: changes
-    if: github.ref == 'refs/heads/dev' && needs.changes.outputs.mobile == 'true'
+    if: github.ref == 'refs/heads/dev' && needs.changes.outputs.mobile == 'true' && inputs.check_migrations_only != true
     runs-on: ubuntu-latest
     timeout-minutes: 75
     env:
@@ -144,13 +149,11 @@ jobs:
           node-version: 22
       - name: Verificar migraciones en Supabase de producción
         env:
-          PGHOST: ${{ vars.SUPABASE_MIGRATIONS_PGHOST }}
-          PGPORT: ${{ vars.SUPABASE_MIGRATIONS_PGPORT || '5432' }}
-          PGDATABASE: postgres
-          PGUSER: ${{ vars.SUPABASE_MIGRATIONS_PGUSER }}
-          PGPASSWORD: ${{ secrets.SUPABASE_MIGRATIONS_PGPASSWORD }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_MIGRATIONS_TOKEN: ${{ secrets.SUPABASE_MIGRATIONS_TOKEN }}
         run: node scripts/google-play-release.mjs migrations
       - uses: google-github-actions/auth@v3
+        if: inputs.check_migrations_only != true
         id: google
         with:
           workload_identity_provider: ${{ vars.GOOGLE_PLAY_WORKLOAD_IDENTITY_PROVIDER }}
@@ -159,6 +162,7 @@ jobs:
           access_token_scopes: https://www.googleapis.com/auth/androidpublisher
           create_credentials_file: false
       - name: Enviar a revisión pública el AAB probado
+        if: inputs.check_migrations_only != true
         env:
           PLAY_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
         run: node scripts/google-play-release.mjs production

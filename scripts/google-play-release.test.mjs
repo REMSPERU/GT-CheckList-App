@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { fingerprint, release } from './google-play-release.mjs';
+import {
+  checkMigrations,
+  fingerprint,
+  release,
+} from './google-play-release.mjs';
 
 const app = '/androidpublisher/v3/applications/pe.rems.gema';
 const edit = app + '/edits/mock-edit';
@@ -104,5 +109,42 @@ test('Producción requiere el AAB exacto y disponible en Pruebas internas', asyn
     globalThis.fetch = originalFetch;
     if (originalToken === undefined) delete process.env.PLAY_ACCESS_TOKEN;
     else process.env.PLAY_ACCESS_TOKEN = originalToken;
+  }
+});
+
+test('Supabase exige todas las migraciones móviles declaradas', async () => {
+  const previousFetch = globalThis.fetch;
+  const previousToken = process.env.SUPABASE_MIGRATIONS_TOKEN;
+  const previousProject = process.env.SUPABASE_PROJECT_REF;
+  const required = JSON.parse(
+    readFileSync(
+      new URL('./android-required-migrations.json', import.meta.url),
+      'utf8',
+    ),
+  ).map(file => ({ version: file.slice(0, 14) }));
+  let response = Response.json(required);
+  process.env.SUPABASE_MIGRATIONS_TOKEN = 'mock-token';
+  process.env.SUPABASE_PROJECT_REF = 'abcdefghijklmnopqrst';
+  globalThis.fetch = async (url, options) => {
+    assert.equal(
+      url,
+      'https://api.supabase.com/v1/projects/abcdefghijklmnopqrst/database/migrations',
+    );
+    assert.equal(options.headers.Authorization, 'Bearer mock-token');
+    return response;
+  };
+  try {
+    await checkMigrations();
+    response = Response.json(required.slice(1));
+    await assert.rejects(checkMigrations(), new RegExp(required[0].version));
+    response = new Response(null, { status: 403 });
+    await assert.rejects(checkMigrations(), /HTTP 403/);
+  } finally {
+    globalThis.fetch = previousFetch;
+    if (previousToken === undefined)
+      delete process.env.SUPABASE_MIGRATIONS_TOKEN;
+    else process.env.SUPABASE_MIGRATIONS_TOKEN = previousToken;
+    if (previousProject === undefined) delete process.env.SUPABASE_PROJECT_REF;
+    else process.env.SUPABASE_PROJECT_REF = previousProject;
   }
 });
