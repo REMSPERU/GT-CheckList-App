@@ -3,16 +3,36 @@ name: GEMA Android para Google Play
 on:
   push:
     branches: [dev, main]
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - '.github/workflows/google-play.yml'
+      - 'scripts/google-play-release*.mjs'
+      - 'scripts/android-required-migrations.json'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: gema-google-play
+  group: ${{ github.event_name == 'pull_request' && format('gema-google-play-pr-{0}', github.event.pull_request.number) || 'gema-google-play' }}
   queue: max
 
 jobs:
+  verify:
+    name: Verificar publicación Android
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --check scripts/google-play-release.mjs
+      - run: node --test scripts/google-play-release.test.mjs
+
   changes:
     if: github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest

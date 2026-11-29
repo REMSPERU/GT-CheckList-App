@@ -6,6 +6,7 @@ import {
   readFileSync,
   statSync,
 } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 
 const MOBILE_INPUTS = [
   'app',
@@ -34,13 +35,14 @@ const MOBILE_INPUTS = [
 ];
 
 const GOOGLE_API = 'https://androidpublisher.googleapis.com';
-const EDITS = '/androidpublisher/v3/applications/pe.rems.gema/edits';
+const APP = '/androidpublisher/v3/applications/pe.rems.gema';
+const EDITS = APP + '/edits';
 
 function git(...args) {
   return execFileSync('git', args, { encoding: 'utf8' });
 }
 
-function fingerprint(ref) {
+export function fingerprint(ref) {
   const inputs = git('ls-tree', '-z', ref, '--', ...MOBILE_INPUTS);
   return createHash('sha256').update(inputs).digest('hex').slice(0, 40);
 }
@@ -145,7 +147,18 @@ function releaseFor(track, name) {
   );
 }
 
-async function release(mode, bundle) {
+async function releaseStatus(track, name, versionCode) {
+  const { releases } = await play(`${APP}/tracks/${track}/releases`);
+  return releases?.find(
+    item =>
+      item.releaseName === name &&
+      item.activeArtifacts?.some(
+        artifact => String(artifact.versionCode) === versionCode,
+      ),
+  )?.releaseLifecycleState;
+}
+
+export async function release(mode, bundle) {
   const name = `GEMA ${fingerprint('HEAD')}`;
   const { id } = await play(EDITS, 'POST', {});
   const edit = `${EDITS}/${encodeURIComponent(id)}`;
@@ -165,6 +178,23 @@ async function release(mode, bundle) {
       throw new Error('No se encontró el canal de Producción de GEMA.');
     const existing = releaseFor(target, name);
     if (existing) {
+      const state = await releaseStatus(
+        target.track,
+        name,
+        existing.versionCodes[0],
+      );
+      if (
+        !state ||
+        [
+          'RELEASE_LIFECYCLE_STATE_DRAFT',
+          'RELEASE_LIFECYCLE_STATE_NOT_SENT_FOR_REVIEW',
+          'RELEASE_LIFECYCLE_STATE_NOT_APPROVED',
+        ].includes(state)
+      ) {
+        throw new Error(
+          `Play Console requiere revisar el envío anterior: ${state ?? 'estado desconocido'}.`,
+        );
+      }
       console.log(
         `${name} (${existing.versionCodes[0]}) ya está registrada en ${target.track}.`,
       );
@@ -184,6 +214,16 @@ async function release(mode, bundle) {
       if (!versionCode) {
         throw new Error(
           `El AAB de ${name} no está activo en Pruebas internas. Publica y valida ese código en dev antes de promoverlo.`,
+        );
+      }
+      const candidateState = await releaseStatus(
+        internal.track,
+        name,
+        versionCode,
+      );
+      if (candidateState !== 'RELEASE_LIFECYCLE_STATE_PUBLISHED') {
+        throw new Error(
+          `El candidato ${versionCode} todavía no está disponible para los testers (${candidateState ?? 'estado desconocido'}).`,
         );
       }
       if (production.releases?.some(item => item.status !== 'completed')) {
@@ -224,21 +264,26 @@ async function release(mode, bundle) {
   }
 }
 
-const [command, previous] = process.argv.slice(2);
-if (command === 'changed') {
-  const changed =
-    !previous ||
-    /^0+$/.test(previous) ||
-    fingerprint(previous) !== fingerprint('HEAD');
-  appendFileSync(process.env.GITHUB_OUTPUT, `changed=${changed}\n`);
-} else if (command === 'migrations') {
-  checkMigrations();
-} else if (command === 'internal' || command === 'production') {
-  if (command === 'internal' && !previous)
-    throw new Error('Falta la ruta del AAB.');
-  await release(command, previous);
-} else {
-  throw new Error(
-    'Comando desconocido. Usa changed, migrations, internal o production.',
-  );
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+  const [command, previous] = process.argv.slice(2);
+  if (command === 'changed') {
+    const changed =
+      !previous ||
+      /^0+$/.test(previous) ||
+      fingerprint(previous) !== fingerprint('HEAD');
+    appendFileSync(process.env.GITHUB_OUTPUT, `changed=${changed}\n`);
+  } else if (command === 'migrations') {
+    checkMigrations();
+  } else if (command === 'internal' || command === 'production') {
+    if (command === 'internal' && !previous)
+      throw new Error('Falta la ruta del AAB.');
+    await release(command, previous);
+  } else {
+    throw new Error(
+      'Comando desconocido. Usa changed, migrations, internal o production.',
+    );
+  }
 }
