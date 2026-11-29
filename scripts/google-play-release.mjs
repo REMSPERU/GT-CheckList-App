@@ -1,0 +1,244 @@
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import {
+  createReadStream,
+  appendFileSync,
+  readFileSync,
+  statSync,
+} from 'node:fs';
+
+const MOBILE_INPUTS = [
+  'app',
+  'assets',
+  'components',
+  'config',
+  'constants',
+  'contexts',
+  'hooks',
+  'lib',
+  'schemas',
+  'services',
+  'types',
+  'utils',
+  'android',
+  'patches',
+  '.easignore',
+  '.gitignore',
+  'app.config.js',
+  'babel.config.js',
+  'eas.json',
+  'metro.config.js',
+  'package.json',
+  'package-lock.json',
+  'tsconfig.json',
+];
+
+const GOOGLE_API = 'https://androidpublisher.googleapis.com';
+const EDITS = '/androidpublisher/v3/applications/pe.rems.gema/edits';
+
+function git(...args) {
+  return execFileSync('git', args, { encoding: 'utf8' });
+}
+
+function fingerprint(ref) {
+  const inputs = git('ls-tree', '-z', ref, '--', ...MOBILE_INPUTS);
+  return createHash('sha256').update(inputs).digest('hex').slice(0, 40);
+}
+
+function checkMigrations() {
+  if (!process.env.PGHOST || !process.env.PGUSER || !process.env.PGPASSWORD) {
+    throw new Error(
+      'Faltan los datos de conexión del lector de migraciones de Supabase.',
+    );
+  }
+
+  const required = JSON.parse(
+    readFileSync(
+      new URL('./android-required-migrations.json', import.meta.url),
+      'utf8',
+    ),
+  );
+  const tracked = new Set(
+    git('ls-tree', '-r', '--name-only', 'HEAD', '--', 'supabase/migrations')
+      .trim()
+      .split('\n'),
+  );
+  const versions = required.map(file => {
+    const path = `supabase/migrations/${file}`;
+    const version = /^(\d{14})_.+\.sql$/.exec(file)?.[1];
+    if (!version || !tracked.has(path))
+      throw new Error(`Migración requerida inválida o ausente en Git: ${file}`);
+    return version;
+  });
+
+  const history = execFileSync(
+    'psql',
+    [
+      '-XAtw',
+      '-v',
+      'ON_ERROR_STOP=1',
+      '-c',
+      'SELECT version FROM supabase_migrations.schema_migrations ORDER BY version',
+    ],
+    {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        PGOPTIONS:
+          '-c default_transaction_read_only=on -c statement_timeout=10000',
+        PGSSLMODE: 'verify-full',
+        PGSSLROOTCERT: 'system',
+        PGCONNECT_TIMEOUT: '10',
+      },
+    },
+  );
+  const applied = new Set(history.trim().split('\n'));
+  const missing = versions.filter(version => !applied.has(version));
+  if (missing.length) {
+    throw new Error(
+      `Migraciones sin registro en Supabase de producción: ${missing.join(', ')}`,
+    );
+  }
+  console.log(
+    `Migraciones verificadas en Supabase de producción: ${versions.length}`,
+  );
+}
+
+async function play(path, method = 'GET', body) {
+  const { PLAY_ACCESS_TOKEN } = process.env;
+  if (!PLAY_ACCESS_TOKEN)
+    throw new Error('Falta la autenticación de Google Play.');
+
+  const headers = { Authorization: `Bearer ${PLAY_ACCESS_TOKEN}` };
+  const upload = typeof body === 'string';
+  const options = {
+    method,
+    headers,
+    signal: AbortSignal.timeout(upload ? 600_000 : 30_000),
+  };
+  if (upload) {
+    headers['Content-Type'] = 'application/octet-stream';
+    headers['Content-Length'] = String(statSync(body).size);
+    options.body = createReadStream(body);
+    options.duplex = 'half';
+  } else if (body) {
+    headers['Content-Type'] = 'application/json';
+    options.body = JSON.stringify(body);
+  }
+
+  const response = await fetch(GOOGLE_API + path, options);
+  if (!response.ok) {
+    throw new Error(
+      `Google Play ${method} ${path} (${response.status}): ${await response.text()}`,
+    );
+  }
+
+  return response.status === 204 ? undefined : response.json();
+}
+
+function releaseFor(track, name) {
+  return track?.releases?.find(
+    release =>
+      release.status === 'completed' &&
+      release.name === name &&
+      release.versionCodes?.length === 1,
+  );
+}
+
+async function release(mode, bundle) {
+  const name = `GEMA ${fingerprint('HEAD')}`;
+  const { id } = await play(EDITS, 'POST', {});
+  const edit = `${EDITS}/${encodeURIComponent(id)}`;
+  let committed = false;
+
+  try {
+    const { tracks } = await play(`${edit}/tracks`);
+    const internal = tracks.find(track =>
+      ['qa', 'internal'].includes(track.track),
+    );
+    const production = tracks.find(track => track.track === 'production');
+    if (!internal)
+      throw new Error('No se encontró el canal de Pruebas internas de GEMA.');
+
+    const target = mode === 'internal' ? internal : production;
+    if (!target)
+      throw new Error('No se encontró el canal de Producción de GEMA.');
+    const existing = releaseFor(target, name);
+    if (existing) {
+      console.log(
+        `${name} (${existing.versionCodes[0]}) ya está registrada en ${target.track}.`,
+      );
+      return;
+    }
+
+    let versionCode;
+    if (mode === 'internal') {
+      const result = await play(
+        `/upload${edit}/bundles?uploadType=media`,
+        'POST',
+        bundle,
+      );
+      versionCode = String(result.versionCode);
+    } else {
+      versionCode = releaseFor(internal, name)?.versionCodes[0];
+      if (!versionCode) {
+        throw new Error(
+          `El AAB de ${name} no está activo en Pruebas internas. Publica y valida ese código en dev antes de promoverlo.`,
+        );
+      }
+      if (production.releases?.some(item => item.status !== 'completed')) {
+        throw new Error(
+          'Hay una versión en borrador o con despliegue parcial en Producción.',
+        );
+      }
+      if (
+        production.releases?.some(item =>
+          item.versionCodes?.some(code => Number(code) >= Number(versionCode)),
+        )
+      ) {
+        throw new Error(
+          `El versionCode ${versionCode} debe ser mayor que los publicados en Producción.`,
+        );
+      }
+    }
+    if (!/^\d+$/.test(versionCode))
+      throw new Error('Google Play no devolvió un versionCode válido.');
+
+    await play(`${edit}/tracks/${target.track}`, 'PUT', {
+      track: target.track,
+      releases: [{ name, status: 'completed', versionCodes: [versionCode] }],
+    });
+    await play(`${edit}:commit?changesNotSentForReview=false`, 'POST');
+    committed = true;
+
+    const summary = `${name} · versionCode ${versionCode} · commit ${git('rev-parse', 'HEAD').trim()} · enviado a ${target.track}\n`;
+    console.log(summary.trim());
+    if (process.env.GITHUB_STEP_SUMMARY)
+      appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+  } finally {
+    if (!committed) {
+      await play(edit, 'DELETE').catch(() =>
+        console.warn('No se pudo cerrar la edición de Google Play.'),
+      );
+    }
+  }
+}
+
+const [command, previous] = process.argv.slice(2);
+if (command === 'changed') {
+  const changed =
+    !previous ||
+    /^0+$/.test(previous) ||
+    fingerprint(previous) !== fingerprint('HEAD');
+  appendFileSync(process.env.GITHUB_OUTPUT, `changed=${changed}\n`);
+} else if (command === 'migrations') {
+  checkMigrations();
+} else if (command === 'internal' || command === 'production') {
+  if (command === 'internal' && !previous)
+    throw new Error('Falta la ruta del AAB.');
+  await release(command, previous);
+} else {
+  throw new Error(
+    'Comando desconocido. Usa changed, migrations, internal o production.',
+  );
+}

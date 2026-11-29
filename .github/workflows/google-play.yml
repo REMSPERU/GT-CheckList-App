@@ -1,0 +1,144 @@
+name: GEMA Android para Google Play
+
+on:
+  push:
+    branches: [dev, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gema-google-play
+  queue: max
+
+jobs:
+  changes:
+    if: github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      mobile: ${{ steps.mobile.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Detectar cambios en la aplicación móvil
+        id: mobile
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: node scripts/google-play-release.mjs changed "$BEFORE"
+
+  build-internal:
+    name: Compilar candidato de dev
+    needs: changes
+    if: github.ref == 'refs/heads/dev' && needs.changes.outputs.mobile == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      APP_ENV: production
+      GRADLE_OPTS: '-Dorg.gradle.jvmargs="-Xmx4g -XX:+HeapDumpOnOutOfMemoryError"'
+      EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+      EXPO_PUBLIC_SUPABASE_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_KEY }}
+      EXPO_PUBLIC_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_API_BASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - run: npm run lint
+        env:
+          CI: 'true'
+      - name: Compilar AAB firmado de GEMA
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: npx --yes eas-cli@16.32.0 build --platform android --profile production --local --non-interactive --output gema.aab
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gema-candidato-android
+          path: gema.aab
+          if-no-files-found: error
+          retention-days: 7
+
+  release-internal:
+    name: Enviar candidato a Pruebas internas
+    needs: build-internal
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: google-play-internal
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: gema-candidato-android
+      - uses: google-github-actions/auth@v3
+        id: google
+        with:
+          workload_identity_provider: ${{ vars.GOOGLE_PLAY_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GOOGLE_PLAY_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          create_credentials_file: false
+      - name: Enviar el AAB firmado a Play
+        env:
+          PLAY_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
+        run: node scripts/google-play-release.mjs internal gema.aab
+
+  release-production:
+    name: Promover candidato a Producción
+    needs: changes
+    if: github.ref == 'refs/heads/main' && needs.changes.outputs.mobile == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: google-play-production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verificar migraciones en Supabase de producción
+        env:
+          PGHOST: ${{ vars.SUPABASE_MIGRATIONS_PGHOST }}
+          PGPORT: ${{ vars.SUPABASE_MIGRATIONS_PGPORT || '5432' }}
+          PGDATABASE: postgres
+          PGUSER: ${{ vars.SUPABASE_MIGRATIONS_PGUSER }}
+          PGPASSWORD: ${{ secrets.SUPABASE_MIGRATIONS_PGPASSWORD }}
+        run: node scripts/google-play-release.mjs migrations
+      - uses: google-github-actions/auth@v3
+        id: google
+        with:
+          workload_identity_provider: ${{ vars.GOOGLE_PLAY_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GOOGLE_PLAY_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          create_credentials_file: false
+      - name: Enviar a revisión pública el AAB probado
+        env:
+          PLAY_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
+        run: node scripts/google-play-release.mjs production

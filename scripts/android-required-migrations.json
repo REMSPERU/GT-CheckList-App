@@ -1,0 +1,10 @@
+[
+  "20261123170000_checklist_property_templates.sql",
+  "20261126120000_unify_technician_role.sql",
+  "20261126130000_provider_maintenance_access.sql",
+  "20261127100000_enforce_technician_checklist_schedule.sql",
+  "20261127113000_property_hvac_operability.sql",
+  "20261127123000_provider_equipment_findings.sql",
+  "20261127130000_extraordinary_checklist_assignments.sql",
+  "20261127225000_optimize_equipment_read_policy.sql"
+]
