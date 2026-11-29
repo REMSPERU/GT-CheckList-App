@@ -47,10 +47,12 @@ export function fingerprint(ref) {
   return createHash('sha256').update(inputs).digest('hex').slice(0, 40);
 }
 
-function checkMigrations() {
-  if (!process.env.PGHOST || !process.env.PGUSER || !process.env.PGPASSWORD) {
+export async function checkMigrations() {
+  const { SUPABASE_MIGRATIONS_TOKEN: token, SUPABASE_PROJECT_REF: project } =
+    process.env;
+  if (!token || !/^[a-z0-9]{20}$/.test(project ?? '')) {
     throw new Error(
-      'Faltan los datos de conexión del lector de migraciones de Supabase.',
+      'Faltan el token de lectura de migraciones o la referencia del proyecto de Supabase.',
     );
   }
 
@@ -73,28 +75,20 @@ function checkMigrations() {
     return version;
   });
 
-  const history = execFileSync(
-    'psql',
-    [
-      '-XAtw',
-      '-v',
-      'ON_ERROR_STOP=1',
-      '-c',
-      'SELECT version FROM supabase_migrations.schema_migrations ORDER BY version',
-    ],
-    {
-      encoding: 'utf8',
-      env: {
-        ...process.env,
-        PGOPTIONS:
-          '-c default_transaction_read_only=on -c statement_timeout=10000',
-        PGSSLMODE: 'verify-full',
-        PGSSLROOTCERT: 'system',
-        PGCONNECT_TIMEOUT: '10',
-      },
-    },
-  );
-  const applied = new Set(history.trim().split('\n'));
+  const url = `https://api.supabase.com/v1/projects/${project}/database/migrations`;
+  const response = await fetch(url, {
+    headers: { Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!response.ok) {
+    throw new Error(
+      `No se pudo leer el historial de Supabase (HTTP ${response.status}).`,
+    );
+  }
+  const history = await response.json();
+  if (!Array.isArray(history))
+    throw new Error('Supabase no devolvió un historial válido.');
+  const applied = new Set(history.map(entry => entry.version));
   const missing = versions.filter(version => !applied.has(version));
   if (missing.length) {
     throw new Error(
@@ -276,7 +270,7 @@ if (
       fingerprint(previous) !== fingerprint('HEAD');
     appendFileSync(process.env.GITHUB_OUTPUT, `changed=${changed}\n`);
   } else if (command === 'migrations') {
-    checkMigrations();
+    await checkMigrations();
   } else if (command === 'internal' || command === 'production') {
     if (command === 'internal' && !previous)
       throw new Error('Falta la ruta del AAB.');

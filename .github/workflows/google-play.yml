@@ -144,11 +144,8 @@ jobs:
           node-version: 22
       - name: Verificar migraciones en Supabase de producción
         env:
-          PGHOST: ${{ vars.SUPABASE_MIGRATIONS_PGHOST }}
-          PGPORT: ${{ vars.SUPABASE_MIGRATIONS_PGPORT || '5432' }}
-          PGDATABASE: postgres
-          PGUSER: ${{ vars.SUPABASE_MIGRATIONS_PGUSER }}
-          PGPASSWORD: ${{ secrets.SUPABASE_MIGRATIONS_PGPASSWORD }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_MIGRATIONS_TOKEN: ${{ secrets.SUPABASE_MIGRATIONS_TOKEN }}
         run: node scripts/google-play-release.mjs migrations
       - uses: google-github-actions/auth@v3
         id: google
