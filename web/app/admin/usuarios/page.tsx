@@ -35,6 +35,8 @@ const ACCOUNT_HISTORY_LABELS: Record<string, string> = {
   role: 'Rol o empresa cambiados',
   activate: 'Cuenta reactivada',
   deactivate: 'Cuenta desactivada',
+  archive: 'Cuenta archivada',
+  restore: 'Cuenta restaurada como inactiva',
   revoke: 'Sesiones cerradas',
   delete: 'Cuenta eliminada',
   password: 'Contraseña cambiada',
@@ -188,7 +190,13 @@ export default function AdminUsersPage() {
   }
 
   function requestAccountAction(
-    action: 'activate' | 'deactivate' | 'revoke' | 'delete',
+    action:
+      | 'activate'
+      | 'deactivate'
+      | 'revoke'
+      | 'delete'
+      | 'archive'
+      | 'restore',
   ) {
     const account = users.selectedUser;
     if (!account) return;
@@ -210,6 +218,14 @@ export default function AdminUsersPage() {
         label: 'Eliminar cuenta',
         description: `Eliminar a ${name} es permanente. Solo se permite cuando la cuenta no tiene actividad ni registros asociados.`,
       },
+      archive: {
+        label: 'Archivar cuenta',
+        description: `La cuenta de ${name} pasará a Archivadas. Se conservarán su historial y autoría.`,
+      },
+      restore: {
+        label: 'Restaurar cuenta',
+        description: `La cuenta de ${name} volverá a Inactivas con el acceso bloqueado.`,
+      },
     }[action];
 
     setAccountFeedback(null);
@@ -217,7 +233,7 @@ export default function AdminUsersPage() {
       title: copy.label,
       description: copy.description,
       confirmLabel: copy.label,
-      variant: action === 'activate' ? 'default' : 'danger',
+      variant: action === 'activate' || action === 'restore' ? 'default' : 'danger',
       onConfirm: async () => {
         if (await users.manageAccount(account.id, { action })) {
           setAccountFeedback(ACCOUNT_HISTORY_LABELS[action]);
@@ -619,9 +635,10 @@ export default function AdminUsersPage() {
                 onChange={event =>
                   users.setStatus(event.target.value as typeof users.status)
                 }>
-                <option value="all">Todas las cuentas</option>
+                <option value="all">Activas e inactivas</option>
                 <option value="active">Activas</option>
                 <option value="inactive">Inactivas</option>
+                <option value="archived">Archivadas</option>
               </AccountSelect>
             </label>
             <button
@@ -693,7 +710,11 @@ export default function AdminUsersPage() {
                             ? 'bg-emerald-50 text-emerald-800'
                             : 'bg-slate-100 text-slate-500'
                         }`}>
-                        {user.is_active ? 'Activo' : 'Inactivo'}
+                        {user.archived_at
+                          ? 'Archivada'
+                          : user.is_active
+                            ? 'Activo'
+                            : 'Inactivo'}
                       </span>
                     </div>
                   </button>
@@ -704,7 +725,24 @@ export default function AdminUsersPage() {
 
         <aside className="min-w-0 self-start">
           <AdminTableShell summary="Detalle y accesos">
-            {selectedAccount ? (
+            {selectedAccount?.archived_at ? (
+              <section className="space-y-3 px-4 py-4 sm:px-5">
+                <h2 className="text-lg font-semibold text-slate-950">
+                  {getUserName(selectedAccount)}
+                </h2>
+                <p className="m-0 text-sm text-slate-600">
+                  Cuenta archivada. Su historial y accesos asignados se
+                  conservan con el inicio de sesión bloqueado.
+                </p>
+                <button
+                  type="button"
+                  disabled={users.isSaving}
+                  onClick={() => requestAccountAction('restore')}
+                  className={accountButton}>
+                  Restaurar cuenta
+                </button>
+              </section>
+            ) : selectedAccount ? (
               <div className="divide-y divide-slate-100">
                 <header className="flex flex-wrap items-start justify-between gap-3 px-4 py-4 sm:px-5">
                   <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -916,6 +954,15 @@ export default function AdminUsersPage() {
                           ? 'Desactivar cuenta'
                           : 'Reactivar cuenta'}
                       </button>
+                      {!selectedAccount.is_active && (
+                        <button
+                          type="button"
+                          disabled={users.isSaving}
+                          onClick={() => requestAccountAction('archive')}
+                          className={accountButton}>
+                          Archivar cuenta
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={users.isSaving}

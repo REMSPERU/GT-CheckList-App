@@ -30,6 +30,8 @@ const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('deactivate') }),
   z.object({ action: z.literal('revoke') }),
   z.object({ action: z.literal('delete') }),
+  z.object({ action: z.literal('archive') }),
+  z.object({ action: z.literal('restore') }),
 ]);
 
 const errors = {
@@ -47,8 +49,11 @@ const errors = {
   ],
   ACCOUNT_HAS_HISTORY: [
     409,
-    'Esta cuenta tiene actividad o registros asociados. Puedes desactivarla para conservar su historial.',
+    'Esta cuenta tiene actividad o registros asociados. Si está inactiva, puedes archivarla para conservar su historial.',
   ],
+  ACCOUNT_MUST_BE_INACTIVE: [409, 'Desactiva la cuenta antes de archivarla.'],
+  ACCOUNT_ARCHIVED: [409, 'Restaura la cuenta antes de hacer cambios.'],
+  ACCOUNT_ROLE_SUSPENDED: [409, 'El rol Proveedor está suspendido.'],
   ACCOUNT_EMAIL_IN_USE: [409, 'Ese correo ya está asociado a otra cuenta.'],
 } as const;
 
