@@ -49,6 +49,7 @@ function HomeScreen() {
   const {
     userDisplayName,
     selectedBuilding,
+    canSelectBuilding,
     filteredBuildings,
     isLoading,
     isError,
@@ -202,7 +203,7 @@ function HomeScreen() {
 
         <BuildingHeroCard
           building={selectedBuilding}
-          onPress={openBuildingModal}
+          onPress={canSelectBuilding ? openBuildingModal : undefined}
         />
         {isTechnician && selectedBuilding ? (
           <ChecklistTodayCard
