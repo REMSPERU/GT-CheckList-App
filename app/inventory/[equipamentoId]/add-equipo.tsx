@@ -147,7 +147,7 @@ export default function AddEquipoScreen() {
             (isSubmitting || createEquipo.isPending) &&
               styles.saveButtonDisabled,
           ]}
-          onPress={handleSubmit(onSubmit)}
+          onPress={() => handleSubmit(onSubmit)()}
           disabled={isSubmitting || createEquipo.isPending}
           accessibilityRole="button"
           accessibilityLabel="Guardar equipo">
