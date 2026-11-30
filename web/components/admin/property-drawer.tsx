@@ -215,7 +215,7 @@ export function PropertyDrawer({
         aria-labelledby="property-drawer-title"
       >
         {/* Header */}
-        <div className="relative overflow-hidden border-b border-[#05221d] bg-[#072e27] px-6 py-5 text-white">
+        <div className="relative shrink-0 border-b border-[#05221d] bg-[#072e27] px-6 py-5 text-white">
           <div className="relative flex items-center justify-between">
             <div>
               <p className="mb-0.5 text-[0.65rem] font-bold uppercase tracking-[0.22em] text-emerald-400">
@@ -237,8 +237,8 @@ export function PropertyDrawer({
         </div>
 
         {/* Form Content */}
-        <form onSubmit={handleSubmit} className="flex flex-1 flex-col overflow-hidden">
-          <div className="flex-1 overflow-y-auto px-6 py-5">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6">
             {errorMessage && (
               <div className="mb-4 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-xs font-semibold text-red-700">
                 <AlertTriangle className="h-4 w-4 shrink-0 text-red-600" />
@@ -274,7 +274,7 @@ export function PropertyDrawer({
                     onDragOver={handleDragOver}
                     onDrop={handleDrop}
                     onClick={() => fileInputRef.current?.click()}
-                    className="flex aspect-[16/9] w-full cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-white/70 px-4 text-center transition hover:border-emerald-600 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    className="flex min-h-28 w-full cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-white/70 px-4 text-center transition hover:border-emerald-600 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                     aria-label="Seleccionar o arrastrar foto de portada del inmueble"
                   >
                     <Camera className="h-7 w-7 text-slate-400 mb-1.5" />
@@ -308,7 +308,7 @@ export function PropertyDrawer({
               </div>
 
               {/* Code and City */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-4 min-[400px]:grid-cols-2">
                 <div>
                   <label htmlFor="property-code" className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
                     Código (Opcional)
@@ -353,7 +353,7 @@ export function PropertyDrawer({
               </div>
 
               {/* Floors and Basements */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-4 min-[400px]:grid-cols-2">
                 <div>
                   <label htmlFor="property-floor" className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
                     Número de Pisos
@@ -397,10 +397,11 @@ export function PropertyDrawer({
                 <button
                   type="button"
                   onClick={() => setIsActive(!isActive)}
-                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
                     isActive ? 'bg-emerald-600' : 'bg-slate-300'
                   }`}
                   role="switch"
+                  aria-label="Inmueble activo"
                   aria-checked={isActive}
                 >
                   <span
@@ -415,7 +416,7 @@ export function PropertyDrawer({
           </div>
 
           {/* Footer Actions */}
-          <div className="border-t border-slate-200 bg-white px-6 py-4 flex gap-3">
+          <div className="flex shrink-0 gap-3 border-t border-slate-200 bg-white px-4 py-4 sm:px-6">
             <button
               type="button"
               onClick={onClose}

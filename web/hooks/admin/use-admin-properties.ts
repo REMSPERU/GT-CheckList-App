@@ -185,7 +185,8 @@ export function useAdminProperties() {
   };
 
   const addPropertyToList = (newProperty: AdminPropertyRow) => {
-    if (status === 'inactive' && newProperty.is_active !== false) return;
+    const newStatus = newProperty.is_active === false ? 'inactive' : 'active';
+    if (newStatus !== status) return;
     setItems(prev =>
       [newProperty, ...prev].sort((a, b) => a.name.localeCompare(b.name)),
     );

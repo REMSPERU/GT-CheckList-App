@@ -20,7 +20,7 @@ export function PropertiesGrid({
 }: PropertiesGridProps) {
   if (isLoading) {
     return (
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-5 max-[640px]:grid-cols-1">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-5">
         {Array.from({ length: 6 }).map((_, i) => (
           <div
             key={i}
@@ -60,7 +60,7 @@ export function PropertiesGrid({
       <p className="m-0 text-sm font-bold text-slate-500">
         {items.length} inmueble{items.length === 1 ? '' : 's'}
       </p>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-5 max-[640px]:grid-cols-1">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-5">
         {items.map(item => (
           <PropertyCard
             key={item.id}
