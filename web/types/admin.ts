@@ -17,6 +17,25 @@ export interface AdminUserRow {
   id_company: string | null;
 }
 
+export interface AdminAccountProfileUpdate {
+  firstName: string;
+  lastName: string;
+  username: string;
+}
+
+export type AdminAccountAction =
+  | { action: 'profile'; profile: AdminAccountProfileUpdate }
+  | { action: 'email'; email: string }
+  | { action: 'activate' | 'deactivate' | 'revoke' | 'delete' };
+
+export interface AdminAccountHistoryEntry {
+  id: number;
+  actor_id: string;
+  target_id: string;
+  action: string;
+  occurred_at: string;
+}
+
 export interface AdminProviderCompany {
   id: string;
   nombre: string;
@@ -31,6 +50,7 @@ export interface AdminUserCreateInput {
   lastName?: string | null;
   role: AdminRole;
   companyId?: string | null;
+  propertyId?: string | null;
   isActive: boolean;
 }
 
@@ -92,8 +112,6 @@ export interface AdminEquipmentExportRow {
   componentesResumen: string | null;
   rawDetail: Record<string, unknown> | null;
 }
-
-
 
 export interface AdminEquipmentDetailRow extends AdminEquipmentRow {
   id_property: string | null;

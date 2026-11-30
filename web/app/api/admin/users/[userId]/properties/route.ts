@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import {
   assignUserToProperty,
   listUserPropertyAccess,
+  recordAdminAccountAction,
 } from '@/services/admin/users.service';
 import { requireSuperAdminSession } from '@/services/auth/server-auth.service';
 
@@ -19,9 +20,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
     return NextResponse.json({ accesses });
   } catch (error) {
     console.error('[API GET properties] Error:', error);
-    const status = error instanceof Error && error.message === 'UNAUTHENTICATED'
-      ? 401
-      : 403;
+    const status =
+      error instanceof Error && error.message === 'UNAUTHENTICATED' ? 401 : 403;
 
     return NextResponse.json({ error: 'No autorizado' }, { status });
   }
@@ -43,7 +43,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
       );
     }
 
-    const { supabase, user: adminUser } = await requireSuperAdminSession(request);
+    const { supabase, user: adminUser } =
+      await requireSuperAdminSession(request);
     await assignUserToProperty(supabase, {
       userId,
       propertyId: body.propertyId,
@@ -51,15 +52,20 @@ export async function POST(request: NextRequest, context: RouteContext) {
       assignmentReason: body.assignmentReason,
       assignedBy: adminUser.id,
     });
+    await recordAdminAccountAction(
+      supabase,
+      adminUser.id,
+      userId,
+      'assign_property',
+    );
 
     const accesses = await listUserPropertyAccess(supabase, userId);
 
     return NextResponse.json({ accesses });
   } catch (error) {
     console.error('[API POST properties] Error:', error);
-    const status = error instanceof Error && error.message === 'UNAUTHENTICATED'
-      ? 401
-      : 403;
+    const status =
+      error instanceof Error && error.message === 'UNAUTHENTICATED' ? 401 : 403;
 
     return NextResponse.json({ error: 'No autorizado' }, { status });
   }

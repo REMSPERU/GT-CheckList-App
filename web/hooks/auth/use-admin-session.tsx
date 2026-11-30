@@ -42,11 +42,13 @@ export function AdminSessionProvider({ children }: AdminSessionProviderProps) {
         if (!isMounted) return;
 
         if (!currentUser) {
+          setUser(null);
           router.replace('/login');
           return;
         }
 
         setUser(currentUser);
+        setSessionError(null);
         setIsCheckingSession(false);
       } catch {
         if (isMounted) {
@@ -59,9 +61,16 @@ export function AdminSessionProvider({ children }: AdminSessionProviderProps) {
     }
 
     void checkSession();
+    function checkVisibleSession() {
+      if (document.visibilityState === 'visible') void checkSession();
+    }
+    document.addEventListener('visibilitychange', checkVisibleSession);
+    const sessionInterval = window.setInterval(checkVisibleSession, 60_000);
 
     return () => {
       isMounted = false;
+      document.removeEventListener('visibilitychange', checkVisibleSession);
+      window.clearInterval(sessionInterval);
     };
   }, [router]);
 

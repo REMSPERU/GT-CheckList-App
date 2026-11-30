@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { z } from 'zod';
 
 import {
   ADMIN_ROLE_OPTIONS,
@@ -7,10 +8,7 @@ import {
   listAssignableProperties,
   listProviderCompanies,
 } from '@/services/admin/users.service';
-import {
-  createServiceRoleSupabaseClient,
-  requireSuperAdminSession,
-} from '@/services/auth/server-auth.service';
+import { requireSuperAdminSession } from '@/services/auth/server-auth.service';
 import type { AdminUserCreateInput } from '@/types/admin';
 
 const ALLOWED_ROLES = new Set(ADMIN_ROLE_OPTIONS.map(item => item.value));
@@ -28,8 +26,15 @@ function validateUserInput(input: AdminUserCreateInput) {
     return 'Rol invalido';
   }
 
-  if (input.role === 'PROVEEDOR' && !input.companyId) return 'Selecciona la empresa del proveedor';
+  if (input.role === 'PROVEEDOR' && !input.companyId)
+    return 'Selecciona la empresa del proveedor';
 
+  if (
+    input.propertyId != null &&
+    !z.string().uuid().safeParse(input.propertyId).success
+  ) {
+    return 'El inmueble seleccionado no es válido.';
+  }
   if (!input.generatePassword && (input.password?.trim().length ?? 0) < 8) {
     return 'La contraseña debe tener al menos 8 caracteres';
   }
@@ -67,7 +72,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    await requireSuperAdminSession(request);
+    const { supabase, user } = await requireSuperAdminSession(request);
 
     const body = (await request.json()) as AdminUserCreateInput;
     const validationError = validateUserInput(body);
@@ -76,8 +81,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: validationError }, { status: 400 });
     }
 
-    const serviceSupabase = createServiceRoleSupabaseClient();
-    const result = await createAdminUser(serviceSupabase, body);
+    const result = await createAdminUser(supabase, body, user.id);
 
     return NextResponse.json(result, { status: 201 });
   } catch (error) {

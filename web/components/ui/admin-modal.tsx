@@ -87,8 +87,8 @@ export function AdminModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="admin-modal-title"
-        className={`grid max-h-[calc(100vh-48px)] w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl animate-modal-in ${maxWidthClassName}`}>
-        <div className="relative overflow-hidden border-b border-[#05221d] bg-[#072e27] px-6 py-5 text-white">
+        className={`flex max-h-[calc(100dvh-48px)] min-h-0 w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl animate-modal-in ${maxWidthClassName}`}>
+        <div className="relative shrink-0 overflow-hidden border-b border-[#05221d] bg-[#072e27] px-5 py-4 text-white sm:px-6">
           <div className="relative flex items-start justify-between gap-4">
             <div className="min-w-0">
               {eyebrow && (
@@ -117,10 +117,12 @@ export function AdminModal({
           </div>
         </div>
 
-        <div className="min-h-0 overflow-auto px-6 py-5">{children}</div>
+        <div className="min-h-0 flex-auto overflow-y-auto overscroll-contain px-5 py-5 sm:px-6">
+          {children}
+        </div>
 
         {footer && (
-          <div className="border-t border-slate-900/10 bg-white/70 px-6 py-4">
+          <div className="shrink-0 border-t border-slate-900/10 bg-white px-5 py-3 sm:px-6">
             {footer}
           </div>
         )}
