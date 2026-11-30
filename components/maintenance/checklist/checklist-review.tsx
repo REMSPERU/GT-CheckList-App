@@ -231,14 +231,14 @@ export function ChecklistReview() {
                 Historial completo sin sincronizar. Conéctate y actualiza para
                 consultarlo.
               </Text>
-            ) : null
+            ) : undefined
           }
           ListEmptyComponent={
             history.isLoading ? (
               <ActivityIndicator />
             ) : history.data ? (
               <Text>Sin checklists realizados.</Text>
-            ) : null
+            ) : undefined
           }
         />
       ) : (

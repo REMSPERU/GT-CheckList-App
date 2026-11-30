@@ -205,7 +205,7 @@ export default function EquipoDetailScreen() {
                 (isSubmitting || updateEquipo.isPending) &&
                   styles.saveButtonDisabled,
               ]}
-              onPress={handleSubmit(onSubmit)}
+              onPress={() => handleSubmit(onSubmit)()}
               disabled={isSubmitting || updateEquipo.isPending}>
               {updateEquipo.isPending ? (
                 <ActivityIndicator size="small" color="#FFFFFF" />
