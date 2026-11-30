@@ -20,10 +20,10 @@ export const sessionScreenStyles = StyleSheet.create({
     overflow: 'hidden',
   },
   headerImage: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.45)',
   },
   headerContent: {

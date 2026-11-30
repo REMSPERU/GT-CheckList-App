@@ -1714,7 +1714,7 @@ function ChecklistFormScreenContent() {
                 No hay preguntas activas para este tipo de equipo.
               </Text>
             </View>
-          ) : null
+          ) : undefined
         }
         ListFooterComponent={<View style={styles.listFooterSpace} />}
         showsVerticalScrollIndicator={false}

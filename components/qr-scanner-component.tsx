@@ -98,7 +98,7 @@ const styles = StyleSheet.create({
     color: '#666',
   },
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   topOverlay: {
     flex: 1,

@@ -58,8 +58,12 @@ export default function TabLayout() {
         name="index"
         options={{
           title: 'Inicio',
-          tabBarIcon: ({ color }) => (
-            <Feather name="home" size={24} color={color} />
+          tabBarIcon: ({ focused }) => (
+            <Feather
+              name="home"
+              size={24}
+              color={focused ? Colors.light.tint : Colors.light.tabIconDefault}
+            />
           ),
         }}
       />
@@ -77,8 +81,12 @@ export default function TabLayout() {
         options={{
           title: 'Escanear QR',
           href: canScanEquipment ? '/qr-scanner' : null,
-          tabBarIcon: ({ color }) => (
-            <MaterialIcons name="qr-code-scanner" size={24} color={color} />
+          tabBarIcon: ({ focused }) => (
+            <MaterialIcons
+              name="qr-code-scanner"
+              size={24}
+              color={focused ? Colors.light.tint : Colors.light.tabIconDefault}
+            />
           ),
         }}
       />
@@ -96,8 +104,12 @@ export default function TabLayout() {
         name="admin"
         options={{
           title: 'Admin',
-          tabBarIcon: ({ color }) => (
-            <Feather name="settings" size={24} color={color} />
+          tabBarIcon: ({ focused }) => (
+            <Feather
+              name="settings"
+              size={24}
+              color={focused ? Colors.light.tint : Colors.light.tabIconDefault}
+            />
           ),
           href: isAdmin ? '/admin' : null,
         }}

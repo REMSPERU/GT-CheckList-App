@@ -1,12 +1,6 @@
 import React from 'react';
-import { Image } from 'expo-image';
-import {
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
-  ImageSourcePropType,
-} from 'react-native';
+import { Image, type ImageProps } from 'expo-image';
+import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { Colors } from '@/constants/theme';
@@ -15,7 +9,7 @@ interface MaintenanceHeaderProps {
   title: string;
   iconName?: any;
   iconFamily?: 'MaterialIcons' | 'Ionicons';
-  assetSource?: ImageSourcePropType;
+  assetSource?: ImageProps['source'];
   backgroundColor?: string;
   onBack?: () => void;
 }
