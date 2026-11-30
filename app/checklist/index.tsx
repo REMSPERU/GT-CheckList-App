@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { getChecklistLocalDate } from '@/utils/checklist-local-date';
 import { groupEquipmentByEnvironment } from '@/utils/equipment-environment';
+import { ChecklistReview } from '@/components/maintenance/checklist/checklist-review';
 import { GemaPropertyAccess } from '@/components/gema-property-access';
 import { EquipmentAccessBadge } from '@/components/inventory/equipment-access-badge';
 import { useUserRole } from '@/hooks/use-user-role';
@@ -343,13 +344,13 @@ export default function EquipmentChecklistListScreen() {
     buildingId?: string;
     equipoId?: string;
   }>();
-  const { canUseChecklists } = useUserRole();
+  const { canUseChecklists, canSubmitChecklists } = useUserRole();
 
   return (
     <GemaPropertyAccess
       enabled={canUseChecklists}
       propertyId={params.buildingId}>
-      <EquipmentChecklistListScreenContent />
+      {canSubmitChecklists ? <EquipmentChecklistListScreenContent /> : <ChecklistReview />}
     </GemaPropertyAccess>
   );
 }

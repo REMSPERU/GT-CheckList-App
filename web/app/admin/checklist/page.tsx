@@ -300,7 +300,7 @@ function AdminChecklistContent({ routeTab }: AdminChecklistContentProps) {
           onNavigate={() => setActiveTab('responses')}>
           Respuestas recibidas
         </SectionLink>
-        {user?.role !== 'TECNICO' ? <SectionLink
+        {user && user.role !== 'TECNICO' && user.role !== 'AUDITOR' ? <SectionLink
           active={activeTab === 'questions'}
           href={SECTION_ROUTES.questions}
           onNavigate={() => setActiveTab('questions')}>

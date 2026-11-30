@@ -12,6 +12,7 @@ import { useCallback } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { EquipmentStatusBadge } from '@/components/inventory/equipment-status-badge';
 import { UbicacionLabel } from '@/components/inventory/ubicacion-label';
+import { useUserRole } from '@/hooks/use-user-role';
 import { useInventoryEquipoDetail } from '@/hooks/use-inventory-query';
 
 function getSingleParam(value: string | string[] | undefined) {
@@ -59,6 +60,7 @@ function HubActionCard({
 export default function EquipoHubScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
+  const { canUseChecklists, canSubmitChecklists } = useUserRole();
 
   const equipoId = getSingleParam(params.equipoId);
   const propertyId = getSingleParam(params.propertyId);
@@ -201,14 +203,20 @@ export default function EquipoHubScreen() {
 
         {/* Action cards */}
         <View style={styles.actionsGrid}>
-          <HubActionCard
-            icon="checkbox-outline"
-            iconColor="#0891B2"
-            iconBg="#ECFEFF"
-            title="Checklist"
-            description="Registrar revisión periódica"
-            onPress={handleChecklist}
-          />
+          {canUseChecklists ? (
+            <HubActionCard
+              icon="checkbox-outline"
+              iconColor="#0891B2"
+              iconBg="#ECFEFF"
+              title="Checklist"
+              description={
+                canSubmitChecklists
+                  ? 'Registrar revisión periódica'
+                  : 'Consultar checklists del equipo'
+              }
+              onPress={handleChecklist}
+            />
+          ) : null}
           <HubActionCard
             icon="document-text-outline"
             iconColor="#7C3AED"
