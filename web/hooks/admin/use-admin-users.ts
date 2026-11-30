@@ -341,6 +341,7 @@ export function useAdminUsers() {
     users: filteredUsers,
     companies,
     properties: availableProperties,
+    assignableProperties: properties,
     accesses,
     selectedUser,
     selectedUserId,

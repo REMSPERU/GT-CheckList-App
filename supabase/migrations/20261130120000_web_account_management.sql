@@ -16,6 +16,63 @@ grant usage on sequence public.gema_account_history_id_seq to service_role;
 create index gema_account_history_target_idx
   on public.gema_account_history (target_id, id desc);
 
+-- Auth creates the identity first. The profile, optional assignment and audit
+-- entries all succeed together inside the database.
+create function public.gema_complete_account_creation(
+  p_actor uuid, p_user uuid, p_profile jsonb, p_property uuid default null
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  profile public.users%rowtype;
+begin
+  perform pg_catalog.pg_advisory_xact_lock(714261, 1);
+  if not exists (
+    select 1 from public.users where id = p_actor and role = 'SUPERADMIN' and is_active
+  ) then
+    raise exception 'ACCOUNT_FORBIDDEN';
+  end if;
+
+  profile := pg_catalog.jsonb_populate_record(null::public.users, p_profile);
+  select email into profile.email from auth.users where id = p_user for update;
+  if not found then
+    raise exception 'ACCOUNT_NOT_FOUND';
+  end if;
+
+  if p_property is not null then
+    perform 1 from public.properties where id = p_property and is_active for share;
+    if not found then
+      raise exception 'ACCOUNT_INVALID_PROPERTY';
+    end if;
+  end if;
+
+  insert into public.users (id, email, username, first_name, last_name, role, id_company, is_active, updated_at)
+  values (p_user, profile.email, profile.username, profile.first_name, profile.last_name,
+    profile.role, profile.id_company, profile.is_active, now())
+  on conflict (id) do update set email = excluded.email, username = excluded.username,
+    first_name = excluded.first_name, last_name = excluded.last_name, role = excluded.role,
+    id_company = excluded.id_company, is_active = excluded.is_active, updated_at = excluded.updated_at;
+
+  insert into public.gema_account_history (actor_id, target_id, action)
+  values (p_actor, p_user, 'create');
+
+  if p_property is not null then
+    insert into public.user_properties (id, user_id, property_id, assigned_by, assigned_at, updated_at)
+    values (pg_catalog.gen_random_uuid(), p_user, p_property, p_actor, now(), now());
+    insert into public.gema_account_history (actor_id, target_id, action)
+    values (p_actor, p_user, 'assign_property');
+  end if;
+end;
+$$;
+
+revoke all on function public.gema_complete_account_creation(uuid, uuid, jsonb, uuid)
+  from public, anon, authenticated;
+grant execute on function public.gema_complete_account_creation(uuid, uuid, jsonb, uuid)
+  to service_role;
+
 -- Auth owns the login email. Keep the GEMA profile in sync in the same Auth transaction.
 create function public.gema_sync_account_email()
 returns trigger

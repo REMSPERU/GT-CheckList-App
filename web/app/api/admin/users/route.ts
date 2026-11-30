@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { z } from 'zod';
 
 import {
   ADMIN_ROLE_OPTIONS,
@@ -6,7 +7,6 @@ import {
   listAdminUsers,
   listAssignableProperties,
   listProviderCompanies,
-  recordAdminAccountAction,
 } from '@/services/admin/users.service';
 import { requireSuperAdminSession } from '@/services/auth/server-auth.service';
 import type { AdminUserCreateInput } from '@/types/admin';
@@ -29,6 +29,12 @@ function validateUserInput(input: AdminUserCreateInput) {
   if (input.role === 'PROVEEDOR' && !input.companyId)
     return 'Selecciona la empresa del proveedor';
 
+  if (
+    input.propertyId != null &&
+    !z.string().uuid().safeParse(input.propertyId).success
+  ) {
+    return 'El inmueble seleccionado no es válido.';
+  }
   if (!input.generatePassword && (input.password?.trim().length ?? 0) < 8) {
     return 'La contraseña debe tener al menos 8 caracteres';
   }
@@ -75,8 +81,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: validationError }, { status: 400 });
     }
 
-    const result = await createAdminUser(supabase, body);
-    await recordAdminAccountAction(supabase, user.id, result.user.id, 'create');
+    const result = await createAdminUser(supabase, body, user.id);
 
     return NextResponse.json(result, { status: 201 });
   } catch (error) {

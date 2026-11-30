@@ -50,6 +50,7 @@ export interface AdminUserCreateInput {
   lastName?: string | null;
   role: AdminRole;
   companyId?: string | null;
+  propertyId?: string | null;
   isActive: boolean;
 }
 

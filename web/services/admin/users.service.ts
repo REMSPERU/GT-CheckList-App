@@ -167,10 +167,10 @@ export async function listProviderCompanies(
 export async function createAdminUser(
   supabase: SupabaseClient,
   input: AdminUserCreateInput,
+  actorId: string,
 ): Promise<{ user: AdminUserRow; generatedPassword: string | null }> {
   const password = resolvePassword(input);
   const email = input.email.trim().toLowerCase();
-  const now = new Date().toISOString();
 
   if (input.role === 'PROVEEDOR') {
     const { data: company, error } = await supabase
@@ -199,29 +199,45 @@ export async function createAdminUser(
   if (authError) throw authError;
   if (!authData.user) throw new Error('AUTH_USER_NOT_CREATED');
 
-  const { data, error } = await supabase
-    .from('users')
-    .upsert({
-      id: authData.user.id,
-      email,
+  const userId = authData.user.id;
+  const { error } = await supabase.rpc('gema_complete_account_creation', {
+    p_actor: actorId,
+    p_user: userId,
+    p_property: input.propertyId ?? null,
+    p_profile: {
       username: emptyToNull(input.username),
       first_name: emptyToNull(input.firstName),
       last_name: emptyToNull(input.lastName),
       role: input.role,
       id_company: input.role === 'PROVEEDOR' ? input.companyId : null,
       is_active: input.isActive,
-      updated_at: now,
-    })
-    .select(USER_SELECT)
-    .single();
+    },
+  });
 
   if (error) {
-    await supabase.auth.admin.deleteUser(authData.user.id);
-    throw error;
+    // A database rejection rolls back the profile and assignment before Auth cleanup.
+    if (error.code && !error.code.startsWith('PGRST')) {
+      const { error: cleanupError } =
+        await supabase.auth.admin.deleteUser(userId);
+      if (cleanupError) {
+        console.error(
+          '[admin-users] Auth cleanup failed for',
+          userId,
+          cleanupError.code,
+        );
+        throw new Error(
+          'No se completó el alta. Revisa la cuenta antes de reintentar.',
+        );
+      }
+    }
+    if (error.message === 'ACCOUNT_INVALID_PROPERTY') {
+      throw new Error('El inmueble seleccionado ya no está disponible.');
+    }
+    throw new Error('No se pudo completar el alta de la cuenta.');
   }
 
   return {
-    user: data as AdminUserRow,
+    user: await getAdminUser(supabase, userId),
     generatedPassword: input.generatePassword ? password : null,
   };
 }

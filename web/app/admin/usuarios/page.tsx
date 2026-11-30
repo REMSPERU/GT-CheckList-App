@@ -87,6 +87,7 @@ export default function AdminUsersPage() {
   const [lastName, setLastName] = useState('');
   const [role, setRole] = useState<AdminRole>('TECNICO');
   const [companyId, setCompanyId] = useState('');
+  const [initialPropertyId, setInitialPropertyId] = useState('');
   const [providerEdit, setProviderEdit] = useState<{
     userId: string;
     companyId: string;
@@ -109,6 +110,7 @@ export default function AdminUsersPage() {
     setLastName('');
     setRole('TECNICO');
     setCompanyId('');
+    setInitialPropertyId('');
     setIsActive(true);
     setPassword('');
     setGeneratePassword(true);
@@ -220,6 +222,7 @@ export default function AdminUsersPage() {
       lastName,
       role,
       companyId: role === 'PROVEEDOR' ? companyId : null,
+      propertyId: initialPropertyId || null,
       isActive,
       password,
       generatePassword,
@@ -291,6 +294,7 @@ export default function AdminUsersPage() {
         <form
           onSubmit={event => void submitCreateUser(event)}
           className="grid gap-5">
+          <Alert>{users.errorMessage}</Alert>
           {generatedPasswordScope === 'create' && users.generatedPassword && (
             <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-lime-300 bg-lime-50 px-4 py-3 text-sm font-bold text-emerald-950">
               <div className="min-w-0">
@@ -391,6 +395,20 @@ export default function AdminUsersPage() {
                 className="h-11 rounded-2xl border border-slate-200 bg-white px-3.5 text-sm font-bold text-slate-900 outline-none transition focus:border-emerald-700 focus:ring-4 focus:ring-emerald-100">
                 <option value="active">Activo</option>
                 <option value="inactive">Inactivo</option>
+              </select>
+            </label>
+            <label className="grid gap-1.5 text-xs font-semibold text-slate-700">
+              Inmueble (opcional)
+              <select
+                value={initialPropertyId}
+                onChange={event => setInitialPropertyId(event.target.value)}
+                className="h-11 min-w-0 rounded-2xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-emerald-700">
+                <option value="">Sin asignar</option>
+                {users.assignableProperties.map(property => (
+                  <option key={property.id} value={property.id}>
+                    {property.name}
+                  </option>
+                ))}
               </select>
             </label>
           </div>
@@ -688,12 +706,12 @@ export default function AdminUsersPage() {
           </div>
         </AdminTableShell>
 
-        <aside className="sticky top-3 grid h-[calc(100vh-36px)] min-h-0 content-start overflow-hidden max-[1080px]:static max-[1080px]:h-auto max-[1080px]:overflow-visible">
+        <aside className="sticky top-3 flex max-h-[calc(100dvh-6rem)] min-h-0 flex-col self-start max-[1080px]:static max-[1080px]:max-h-none">
           <AdminTableShell
             summary="Detalle y accesos"
             accent
-            className="flex h-full min-h-0 flex-col max-[1080px]:h-auto">
-            <div className="grid min-h-0 flex-1 content-start gap-3 overflow-auto p-3 max-[1080px]:flex-none">
+            className="w-full">
+            <div className="grid min-h-0 auto-rows-max gap-3 overflow-y-auto p-3">
               {users.selectedUser ? (
                 <>
                   <div className="relative overflow-hidden rounded-[24px] bg-slate-950 p-4 text-white">
