@@ -60,7 +60,7 @@ function HubActionCard({
 export default function EquipoHubScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
-  const { canUseChecklists } = useUserRole();
+  const { canUseChecklists, canSubmitChecklists } = useUserRole();
 
   const equipoId = getSingleParam(params.equipoId);
   const propertyId = getSingleParam(params.propertyId);
@@ -209,7 +209,11 @@ export default function EquipoHubScreen() {
               iconColor="#0891B2"
               iconBg="#ECFEFF"
               title="Checklist"
-              description="Registrar revisión periódica"
+              description={
+                canSubmitChecklists
+                  ? 'Registrar revisión periódica'
+                  : 'Consultar checklists del equipo'
+              }
               onPress={handleChecklist}
             />
           ) : null}
