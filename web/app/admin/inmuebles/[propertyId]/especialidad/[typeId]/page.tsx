@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { EquipmentDetailView } from '@/components/admin/equipment-detail-view';
@@ -8,6 +8,7 @@ import { EquipmentExcelTable } from '@/components/admin/equipment-excel-table';
 import { ViewModeToggle } from '@/components/admin/view-mode-toggle';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { mapTipoLabel } from '@/lib/equipment-labels';
+import { getEquipmentDetailType } from '@/lib/equipment-pump-types';
 import {
   ArrowLeft,
   Camera,
@@ -280,13 +281,11 @@ function SpecialtyDetailContent() {
   const [selectedTipo, setSelectedTipo] = useState('');
   const [selectedSubtipo, setSelectedSubtipo] = useState('');
 
-  const getEquipoTipo = (detail: any): string | undefined => {
-    if (!detail || typeof detail !== 'object') return undefined;
-    const rawTipo = detail.tipo || detail.tipo_bomba;
-    return typeof rawTipo === 'string' && rawTipo.trim()
-      ? rawTipo.trim()
-      : undefined;
-  };
+  const abbreviation = equipmentType?.abreviatura;
+  const getEquipoTipo = useCallback(
+    (detail: unknown) => getEquipmentDetailType(detail, abbreviation),
+    [abbreviation],
+  );
 
   const getEquipoSubtipo = (detail: any): string | undefined => {
     if (!detail || typeof detail !== 'object') return undefined;
@@ -313,7 +312,7 @@ function SpecialtyDetailContent() {
       if (selectedSubtipo && st !== selectedSubtipo) return false;
       return true;
     });
-  }, [equipos, selectedTipo, selectedSubtipo]);
+  }, [equipos, selectedTipo, selectedSubtipo, getEquipoTipo]);
 
   const dynamicColumns = useMemo(() => {
     return getDynamicColumns(filteredEquipos);
@@ -326,7 +325,7 @@ function SpecialtyDetailContent() {
       if (t) types.add(t);
     });
     return Array.from(types).sort((a, b) => a.localeCompare(b));
-  }, [equipos]);
+  }, [equipos, getEquipoTipo]);
 
   const distinctSubtipos = useMemo(() => {
     if (!selectedTipo) return [];
@@ -339,7 +338,7 @@ function SpecialtyDetailContent() {
       if (st) subtypes.add(st);
     });
     return Array.from(subtypes).sort((a, b) => a.localeCompare(b));
-  }, [equipos, selectedTipo]);
+  }, [equipos, selectedTipo, getEquipoTipo]);
 
   useEffect(() => {
     if (

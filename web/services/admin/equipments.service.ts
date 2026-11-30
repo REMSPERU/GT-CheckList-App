@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { getEquipmentDetailType } from '@/lib/equipment-pump-types';
 import type {
   AdminEquipmentDetailRow,
   AdminEquipmentExportRow,
@@ -249,8 +250,9 @@ export async function getDistinctEquipmentDetailTypes(
 
     let query = supabase
       .from('equipos')
-      .select('equipment_detail')
+      .select('equipment_detail,equipamentos(abreviatura)')
       .not('equipment_detail', 'is', null)
+      .order('id')
       .range(fromIdx, toIdx);
     query = query.in('id_property', propertyScope.ids.length ? propertyScope.ids : [EMPTY_UUID]);
 
@@ -278,7 +280,7 @@ export async function getDistinctEquipmentDetailTypes(
       data.forEach((item: any) => {
         const detail = item?.equipment_detail;
         if (detail && typeof detail === 'object') {
-          const rawTipo = detail.tipo || detail.tipo_bomba;
+          const rawTipo = getEquipmentDetailType(detail, item.equipamentos?.abreviatura);
           if (typeof rawTipo === 'string') {
             const trimmed = rawTipo.trim();
             if (trimmed) {
@@ -326,8 +328,9 @@ export async function getDistinctEquipmentDetailSubtypes(
 
     let query = supabase
       .from('equipos')
-      .select('equipment_detail')
+      .select('equipment_detail,equipamentos(abreviatura)')
       .not('equipment_detail', 'is', null)
+      .order('id')
       .range(fromIdx, toIdx);
 
     if (filters?.propertyIds?.length) {
@@ -354,7 +357,7 @@ export async function getDistinctEquipmentDetailSubtypes(
       data.forEach((item: any) => {
         const detail = item?.equipment_detail;
         if (detail && typeof detail === 'object') {
-          const rawTipo = detail.tipo || detail.tipo_bomba;
+          const rawTipo = getEquipmentDetailType(detail, item.equipamentos?.abreviatura);
           if (filters?.tipo && rawTipo !== filters.tipo) {
             return;
           }
@@ -1167,9 +1170,7 @@ export async function listAdminEquipmentsForExport(
           ? (item.equipment_detail as Record<string, unknown>)
           : null;
 
-      const rawTipo = detail
-        ? (detail.tipo || detail.tipo_bomba || null)
-        : null;
+      const tipo = getEquipmentDetailType(detail, equipmentType?.abreviatura);
       const rawSubtipo = detail
         ? (detail.subtipo ||
            detail.sub_tipo ||
@@ -1183,10 +1184,7 @@ export async function listAdminEquipmentsForExport(
         codigo: item.codigo ?? null,
         propertyName: property?.name ?? 'Sin inmueble',
         equipmentName: equipmentType?.nombre ?? 'Sin tipo',
-        tipo:
-          typeof rawTipo === 'string' && rawTipo.trim()
-            ? rawTipo.trim()
-            : null,
+        tipo: tipo || null,
         subtipo:
           typeof rawSubtipo === 'string' && rawSubtipo.trim()
             ? rawSubtipo.trim()
