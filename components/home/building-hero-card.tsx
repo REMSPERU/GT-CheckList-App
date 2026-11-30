@@ -5,16 +5,12 @@ import type { PropertyResponse as Property } from '@/types/api';
 
 interface BuildingHeroCardProps {
   building: Property | null;
-  onPress: () => void;
+  onPress?: () => void;
 }
 
 export function BuildingHeroCard({ building, onPress }: BuildingHeroCardProps) {
-  return (
-    <Pressable
-      style={({ pressed }) => [styles.card, pressed && styles.pressed]}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel="Abrir selector de inmueble">
+  const content = (
+    <>
       {building?.image_url ? (
         <Image
           source={{ uri: building.image_url }}
@@ -41,13 +37,29 @@ export function BuildingHeroCard({ building, onPress }: BuildingHeroCardProps) {
 
         <Text style={styles.subtitle} numberOfLines={2}>
           {building?.address ||
-            'Selecciona un inmueble para personalizar las acciones del inicio.'}
+            (onPress
+              ? 'Selecciona un inmueble para personalizar las acciones del inicio.'
+              : 'Inmueble asignado a tu cuenta.')}
         </Text>
       </View>
 
-      <View style={styles.chevronWrap}>
-        <Ionicons name="chevron-forward" size={22} color="#FFFFFF" />
-      </View>
+      {onPress ? (
+        <View style={styles.chevronWrap}>
+          <Ionicons name="chevron-forward" size={22} color="#FFFFFF" />
+        </View>
+      ) : null}
+    </>
+  );
+
+  if (!onPress) return <View style={styles.card}>{content}</View>;
+
+  return (
+    <Pressable
+      style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel="Abrir selector de inmueble">
+      {content}
     </Pressable>
   );
 }
