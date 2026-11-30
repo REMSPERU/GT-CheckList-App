@@ -103,7 +103,7 @@ function PropertyCard({
   const useNextImage = property.image_url
     ? isNextImageSafe(property.image_url)
     : false;
-  const location = property.city?.trim() || property.address?.trim();
+  const address = property.address?.trim();
 
   return (
     <Link
@@ -152,14 +152,14 @@ function PropertyCard({
           percentage={operability?.percent ?? null}
           variant="ring"
         />
-        <div className="grid gap-1">
+        <div className="grid w-full min-w-0 gap-1">
           <h3 className="m-0 min-w-0 break-words text-pretty text-xl font-semibold leading-tight tracking-tight text-[#0b2d25] transition-colors group-hover:text-emerald-800">
             {property.name}
           </h3>
-          {location ? (
+          {address ? (
             <div className="flex items-center justify-center gap-1.5 text-sm text-slate-600">
               <MapPin size={14} aria-hidden="true" className="shrink-0" />
-              <span>{location}</span>
+              <span className="min-w-0 wrap-anywhere">{address}</span>
             </div>
           ) : null}
         </div>

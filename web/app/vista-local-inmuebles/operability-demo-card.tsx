@@ -24,7 +24,8 @@ export function OperabilityDemoCard({
       </h3>
       <p
         className={`mt-1 flex items-center gap-1.5 text-sm text-slate-600 ${circular ? 'justify-center' : ''}`}>
-        <MapPin size={14} aria-hidden="true" /> Lima
+        <MapPin size={14} aria-hidden="true" className="shrink-0" />
+        <span>Av. Principal 120</span>
       </p>
     </div>
   );
