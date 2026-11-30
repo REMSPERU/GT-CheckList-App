@@ -103,6 +103,7 @@ function PropertyCard({
   const useNextImage = property.image_url
     ? isNextImageSafe(property.image_url)
     : false;
+  const location = property.city?.trim() || property.address?.trim();
 
   return (
     <Link
@@ -155,31 +156,13 @@ function PropertyCard({
           <h3 className="m-0 min-w-0 break-words text-pretty text-xl font-semibold leading-tight tracking-tight text-[#0b2d25] transition-colors group-hover:text-emerald-800">
             {property.name}
           </h3>
-        </div>
-
-        <div className="grid gap-1.5">
-          {property.city ? (
+          {location ? (
             <div className="flex items-center justify-center gap-1.5 text-sm text-slate-600">
-              <MapPin
-                size={15}
-                strokeWidth={1.5}
-                className="shrink-0 text-slate-400"
-              />
-              <span className="font-semibold">{property.city}</span>
+              <MapPin size={14} aria-hidden="true" className="shrink-0" />
+              <span>{location}</span>
             </div>
           ) : null}
-          {property.address ? (
-            <p className="m-0 line-clamp-2 text-[0.82rem] leading-relaxed text-slate-500">
-              {property.address}
-            </p>
-          ) : null}
         </div>
-        {operability && operability.hvac_assets > 0 && (
-          <p className="m-0 text-xs text-slate-600">
-            {operability.assessed_assets} de {operability.hvac_assets} activos
-            de climatización evaluados
-          </p>
-        )}
       </div>
     </Link>
   );
