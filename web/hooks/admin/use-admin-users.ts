@@ -356,6 +356,7 @@ export function useAdminUsers() {
     isSaving,
     errorMessage,
     generatedPassword,
+    clearGeneratedPassword: () => setGeneratedPassword(null),
     setSelectedUserId: selectUser,
     setSelectedPropertyId,
     setSearch,
