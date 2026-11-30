@@ -33,6 +33,7 @@ export function getGemaPermissions(role: GemaRole | null) {
   const isProvider = role === 'PROVEEDOR';
 
   return {
+    canSubmitChecklists: isTechnician || isAdmin,
     canUseChecklists: isTechnician || isAuditor || isAdmin,
     canScheduleChecklists: isAdmin,
     canViewInventory: isAuditor || isSupervisor,

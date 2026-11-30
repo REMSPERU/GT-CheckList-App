@@ -159,6 +159,8 @@ export function AdminShell({ children }: AdminShellProps) {
       return pathname !== '/admin/mantenimientos';
     }
 
+    if (user.role === 'AUDITOR' && pathname === '/admin/checklist/preguntas') return true;
+
     if (user.role === 'TECNICO') {
       if (['/admin/checklist/preguntas', '/admin/checklist/programaciones', '/admin/checklist/calendario'].includes(pathname)) return true;
       return pathname !== '/admin/checklist' &&

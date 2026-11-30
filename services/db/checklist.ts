@@ -1,3 +1,4 @@
+import { getGemaPermissions, normalizeGemaRole } from '@/types/gema-role';
 import type { ChecklistPropertyTemplate } from '@/types/checklist';
 
 import { dbPromise, ensureInitialized, withLock } from './connection';
@@ -116,17 +117,17 @@ export async function saveOfflineChecklistResponse(
     const db = await dbPromise;
     let localId = 0;
 
-    console.log(
-      '[DEBUG] saveOfflineChecklistResponse db before tx:',
-      db,
-      typeof db,
-    );
     await db.withTransactionAsync(async () => {
-      console.log(
-        '[DEBUG] saveOfflineChecklistResponse db inside tx:',
-        db,
-        typeof db,
+      const user = await db.getFirstAsync<{ role: string }>(
+        `SELECT role FROM local_users WHERE id = ?
+         AND id = (SELECT user_id FROM app_session ORDER BY last_active DESC LIMIT 1)`,
+        [input.userCreated],
       );
+      if (
+        !getGemaPermissions(normalizeGemaRole(user?.role)).canSubmitChecklists
+      ) {
+        throw new Error('Tu rol solo permite consultar checklists.');
+      }
       const result = await db.runAsync(
         `INSERT INTO offline_checklist_responses (
           client_submission_id,
