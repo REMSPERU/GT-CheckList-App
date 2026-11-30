@@ -6,6 +6,7 @@ import {
   readFileSync,
   statSync,
 } from 'node:fs';
+import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 
 const MOBILE_INPUTS = [
@@ -37,6 +38,19 @@ const MOBILE_INPUTS = [
 const GOOGLE_API = 'https://androidpublisher.googleapis.com';
 const APP = '/androidpublisher/v3/applications/pe.rems.gema';
 const EDITS = APP + '/edits';
+const IN_REVIEW = 'RELEASE_LIFECYCLE_STATE_IN_REVIEW';
+const PUBLISHED = 'RELEASE_LIFECYCLE_STATE_PUBLISHED';
+
+class InternalCandidateInReview extends Error {
+  constructor(track, name, versionCode) {
+    super(
+      `El candidato ${versionCode} todavía no está disponible para los testers (${IN_REVIEW}).`,
+    );
+    this.track = track;
+    this.releaseName = name;
+    this.versionCode = versionCode;
+  }
+}
 
 function git(...args) {
   return execFileSync('git', args, { encoding: 'utf8' });
@@ -152,7 +166,7 @@ async function releaseStatus(track, name, versionCode) {
   )?.releaseLifecycleState;
 }
 
-export async function release(mode, bundle) {
+export async function release(mode, bundle, expectedVersionCode) {
   const name = `GEMA ${fingerprint('HEAD')}`;
   const { id } = await play(EDITS, 'POST', {});
   const edit = `${EDITS}/${encodeURIComponent(id)}`;
@@ -210,12 +224,20 @@ export async function release(mode, bundle) {
           `El AAB de ${name} no está activo en Pruebas internas. Publica y valida ese código en dev antes de promoverlo.`,
         );
       }
+      if (expectedVersionCode && versionCode !== expectedVersionCode) {
+        throw new Error(
+          `El candidato interno cambió de ${expectedVersionCode} a ${versionCode} mientras se esperaba su publicación.`,
+        );
+      }
       const candidateState = await releaseStatus(
         internal.track,
         name,
         versionCode,
       );
-      if (candidateState !== 'RELEASE_LIFECYCLE_STATE_PUBLISHED') {
+      if (candidateState === IN_REVIEW) {
+        throw new InternalCandidateInReview(internal.track, name, versionCode);
+      }
+      if (candidateState !== PUBLISHED) {
         throw new Error(
           `El candidato ${versionCode} todavía no está disponible para los testers (${candidateState ?? 'estado desconocido'}).`,
         );
@@ -258,6 +280,40 @@ export async function release(mode, bundle) {
   }
 }
 
+export async function releaseProduction({
+  waitMs = 45 * 60_000,
+  intervalMs = 60_000,
+  sleep = delay,
+} = {}) {
+  try {
+    await release('production');
+  } catch (error) {
+    if (!(error instanceof InternalCandidateInReview)) throw error;
+
+    const deadline = Date.now() + waitMs;
+    let state = IN_REVIEW;
+    console.log(
+      `Esperando a que Google Play publique el candidato interno ${error.versionCode}.`,
+    );
+    while (state === IN_REVIEW && Date.now() < deadline) {
+      await sleep(Math.min(intervalMs, Math.max(0, deadline - Date.now())));
+      state = await releaseStatus(
+        error.track,
+        error.releaseName,
+        error.versionCode,
+      );
+    }
+
+    if (state !== PUBLISHED) {
+      throw new Error(
+        `El candidato interno ${error.versionCode} sigue sin estar disponible (${state ?? 'estado desconocido'}).`,
+      );
+    }
+
+    await release('production', undefined, error.versionCode);
+  }
+}
+
 if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
@@ -271,9 +327,10 @@ if (
     appendFileSync(process.env.GITHUB_OUTPUT, `changed=${changed}\n`);
   } else if (command === 'migrations') {
     await checkMigrations();
-  } else if (command === 'internal' || command === 'production') {
-    if (command === 'internal' && !previous)
-      throw new Error('Falta la ruta del AAB.');
+  } else if (command === 'production') {
+    await releaseProduction();
+  } else if (command === 'internal') {
+    if (!previous) throw new Error('Falta la ruta del AAB.');
     await release(command, previous);
   } else {
     throw new Error(

@@ -5,6 +5,7 @@ import {
   checkMigrations,
   fingerprint,
   release,
+  releaseProduction,
 } from './google-play-release.mjs';
 
 const app = '/androidpublisher/v3/applications/pe.rems.gema';
@@ -88,8 +89,27 @@ test('Producción requiere el AAB exacto y disponible en Pruebas internas', asyn
     );
 
     name = candidate;
-    lifecycle = 'RELEASE_LIFECYCLE_STATE_PUBLISHED';
-    await release('production');
+    lifecycle = 'RELEASE_LIFECYCLE_STATE_NOT_SENT_FOR_REVIEW';
+    await assert.rejects(
+      releaseProduction({
+        sleep: () => assert.fail('Este estado exige intervención'),
+      }),
+      /no está disponible para los testers/,
+    );
+
+    lifecycle = 'RELEASE_LIFECYCLE_STATE_IN_REVIEW';
+    let waits = 0;
+    await releaseProduction({
+      sleep: async () => {
+        assert.equal(
+          calls.some(([method]) => method === 'PUT'),
+          false,
+        );
+        waits++;
+        lifecycle = 'RELEASE_LIFECYCLE_STATE_PUBLISHED';
+      },
+    });
+    assert.equal(waits, 1);
 
     lifecycle = 'RELEASE_LIFECYCLE_STATE_IN_REVIEW';
     await release('production');
