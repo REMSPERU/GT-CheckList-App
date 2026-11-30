@@ -541,7 +541,7 @@ function SpecialtyDetailContent() {
   return (
     <main className="grid gap-6 px-8 pb-8 pt-4 max-[640px]:px-[14px]">
       {/* Header Breadcrumb Navigation */}
-      <header className="flex items-center gap-3 border-b border-slate-100 pb-3">
+      <header className="flex flex-wrap items-center gap-2 border-b border-slate-100 pb-3">
         <Link
           className="group inline-flex items-center gap-2 rounded-xl bg-white border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-50 hover:text-slate-900 shadow-sm"
           href={`/admin/inmuebles/${property.id}`}>
@@ -608,7 +608,7 @@ function SpecialtyDetailContent() {
                 )}
               </button>
 
-              <div className="relative grid gap-5 p-6 text-white md:grid-cols-[1fr_auto] md:items-end">
+              <div className="relative grid gap-5 px-5 pb-6 pt-20 text-white lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
                 <div className="grid gap-3">
                   <div className="flex flex-wrap items-center gap-2 text-[10px] font-black uppercase tracking-widest text-emerald-100/90">
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 backdrop-blur">
@@ -665,7 +665,7 @@ function SpecialtyDetailContent() {
                   <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
 
                   {showTipoFilter && distinctTipos.length > 0 && (
-                    <div className="w-[180px]">
+                    <div className="w-full min-w-0 sm:w-[180px]">
                       <SearchableSelect
                         value={selectedTipo}
                         options={tipoOptions}
@@ -675,7 +675,7 @@ function SpecialtyDetailContent() {
                     </div>
                   )}
                   {selectedTipo && distinctSubtipos.length > 0 && (
-                    <div className="w-[180px]">
+                    <div className="w-full min-w-0 sm:w-[180px]">
                       <SearchableSelect
                         value={selectedSubtipo}
                         options={subtipoOptions}
@@ -702,7 +702,7 @@ function SpecialtyDetailContent() {
                       seleccionado.
                     </div>
                   ) : viewMode === 'grid' ? (
-                    <div className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-3 animate-in fade-in duration-200">
+                    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,250px),1fr))] gap-3 animate-in fade-in duration-200">
                       {filteredEquipos.map(equipo => (
                         <Link
                           key={equipo.id}

@@ -9,52 +9,98 @@ import { SearchInput } from '@/components/ui/search-input';
 import { SelectField } from '@/components/ui/select-field';
 import { useAdminProperties } from '@/hooks/admin/use-admin-properties';
 
-import { Plus } from 'lucide-react';
+import { ChevronDown, Plus, Search } from 'lucide-react';
+
+const filterLabelClass =
+  'grid min-w-0 gap-1.5 text-sm font-semibold text-slate-700';
+const selectClass =
+  'h-11 w-full min-w-0 appearance-none rounded-lg border border-slate-300 bg-white pl-3 pr-10 text-base font-normal text-slate-900 focus:border-emerald-700 focus:outline-2 focus:outline-emerald-700';
+const chevronClass =
+  'pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-500';
 
 function AdminPropertiesContent() {
   const properties = useAdminProperties();
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
   return (
-    <main className="grid gap-5 px-6 lg:px-8 py-6">
-      <section className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-1 items-center gap-3 max-w-2xl max-[640px]:flex-col max-[640px]:items-stretch">
-          <div className="flex-1">
-            <SearchInput
-              placeholder="Buscar nombre, ciudad o dirección..."
-              value={properties.search}
-              onChange={properties.setSearch}
-            />
-          </div>
-          <button
-            type="button"
-            onClick={() =>
-              properties.handleStatusChange(
-                properties.status === 'inactive' ? 'active' : 'inactive',
-              )
-            }
-            className="flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-[10px] border border-slate-300 bg-white px-3.5 text-xs font-bold text-slate-700 shadow-sm transition hover:bg-slate-50">
-            <span className={`h-2 w-2 rounded-full ${properties.status === 'inactive' ? 'bg-slate-400' : 'bg-emerald-500'}`} />
-            {properties.status === 'inactive' ? 'Ver Activos' : 'Ver Inactivos'}
-          </button>
-          <SelectField
-            value={properties.operabilityOrder}
-            onChange={properties.setOperabilityOrder}
-            ariaLabel="Ordenar por operatividad HVAC"
-            options={[
-              { value: '', label: 'Orden por nombre' },
-              { value: 'asc', label: 'Operatividad de menor a mayor' },
-              { value: 'desc', label: 'Operatividad de mayor a menor' },
-            ]}
-          />
-        </div>
+    <div className="@container grid min-w-0 gap-5 px-4 py-5 sm:px-6 lg:px-8">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="m-0 text-2xl font-semibold tracking-tight text-[#0b2d25]">
+          Inmuebles
+        </h1>
         <button
           type="button"
           onClick={() => setIsDrawerOpen(true)}
-          className="flex h-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-[#072e27] px-5 text-sm font-bold text-white shadow-xs border border-emerald-950/20 transition hover:bg-[#05221d] max-[640px]:w-full">
-          <Plus size={18} strokeWidth={2} />
-          <span>Nuevo Inmueble</span>
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#072e27] px-4 text-sm font-semibold text-white transition hover:bg-[#104638] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700">
+          <Plus size={17} aria-hidden="true" />
+          Nuevo inmueble
         </button>
+      </header>
+      <section
+        aria-label="Filtros de inmuebles"
+        className="grid min-w-0 gap-3 rounded-xl border border-slate-200 bg-white p-4 @min-[22rem]:grid-cols-[minmax(6.5rem,0.7fr)_minmax(0,1.3fr)] @min-[28rem]:grid-cols-2 @min-[48rem]:grid-cols-[minmax(16rem,1fr)_9rem_15rem]">
+        <label className="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-700 @min-[22rem]:col-span-2 @min-[48rem]:col-span-1">
+          Buscar inmueble
+          <span className="relative">
+            <Search
+              size={17}
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
+            />
+            <SearchInput
+              ariaLabel="Buscar inmueble"
+              placeholder="Nombre, ciudad o dirección"
+              value={properties.search}
+              onChange={properties.setSearch}
+              className="h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white pl-10 pr-3 text-base font-normal text-slate-900 placeholder:text-slate-500 focus:border-emerald-700 focus:outline-2 focus:outline-emerald-700"
+            />
+          </span>
+        </label>
+        <label className={filterLabelClass}>
+          Estado
+          <span className="relative">
+            <SelectField
+              value={properties.status}
+              ariaLabel="Estado"
+              onChange={value =>
+                properties.handleStatusChange(
+                  value === 'inactive' ? 'inactive' : 'active',
+                )
+              }
+              options={[
+                { value: 'active', label: 'Activos' },
+                { value: 'inactive', label: 'Inactivos' },
+              ]}
+              className={selectClass}
+            />
+            <ChevronDown
+              size={16}
+              aria-hidden="true"
+              className={chevronClass}
+            />
+          </span>
+        </label>
+        <label className={filterLabelClass}>
+          Ordenar por
+          <span className="relative">
+            <SelectField
+              value={properties.operabilityOrder}
+              ariaLabel="Ordenar por"
+              onChange={properties.setOperabilityOrder}
+              options={[
+                { value: '', label: 'Nombre (A–Z)' },
+                { value: 'asc', label: 'Menor operatividad' },
+                { value: 'desc', label: 'Mayor operatividad' },
+              ]}
+              className={selectClass}
+            />
+            <ChevronDown
+              size={16}
+              aria-hidden="true"
+              className={chevronClass}
+            />
+          </span>
+        </label>
       </section>
       <Alert>{properties.errorMessage}</Alert>
       {properties.operabilityUnavailable ? (
@@ -71,7 +117,7 @@ function AdminPropertiesContent() {
         onClose={() => setIsDrawerOpen(false)}
         onSaveSuccess={prop => properties.addPropertyToList(prop)}
       />
-    </main>
+    </div>
   );
 }
 

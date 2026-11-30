@@ -698,13 +698,13 @@ function PropertyDetailContent() {
       {/* Property Banner Card */}
       <section className="relative overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-sm">
         {/* Cover Background */}
-        <div className="relative h-[240px] md:h-[280px] w-full overflow-hidden bg-gradient-to-br from-[#0c3c2e] via-[#082920] to-[#04120e]">
+        <div className="relative flex min-h-56 w-full flex-col items-start justify-end overflow-hidden p-4 pt-20 sm:min-h-64 sm:p-5 sm:pt-20 bg-gradient-to-br from-[#0c3c2e] via-[#082920] to-[#04120e]">
           {/* Geometrical construction blueprint grid pattern (CSS pattern) */}
           <div className="absolute inset-0 opacity-10 bg-[linear-gradient(rgba(255,255,255,0.1)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.1)_1px,transparent_1px)] bg-[size:20px_20px]" />
 
           {property.image_url ? (
             <img
-              className="h-full w-full object-cover opacity-75 transition-all duration-300"
+              className="absolute inset-0 h-full w-full object-cover opacity-75 transition-all duration-300"
               src={property.image_url}
               alt={property.name}
             />
@@ -730,7 +730,7 @@ function PropertyDetailContent() {
           </button>
 
           {/* Glassmorphic Title Plate */}
-          <div className="absolute bottom-5 left-5 right-5 flex flex-wrap items-end justify-between gap-4 rounded-2xl bg-slate-950/40 p-5 text-white backdrop-blur-md border border-white/10 shadow-lg">
+          <div className="relative w-full break-words rounded-2xl bg-slate-950/55 p-4 sm:p-5 text-white backdrop-blur-md border border-white/10 shadow-lg">
             <div className="grid gap-1">
               {/* Status Badge inside banner */}
               <div className="flex items-center gap-2">
@@ -769,9 +769,9 @@ function PropertyDetailContent() {
       </section>
 
       {/* Quick Stats Grid Widgets */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <section className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-3">
         {/* Active Systems */}
-        <div className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm hover:shadow-md transition-shadow">
+        <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm hover:shadow-md transition-shadow">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-100">
             <FolderOpen className="h-6 w-6" />
           </div>
@@ -786,7 +786,7 @@ function PropertyDetailContent() {
         </div>
 
         {/* Total Devices */}
-        <div className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm hover:shadow-md transition-shadow">
+        <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm hover:shadow-md transition-shadow">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-800 border border-blue-100">
             <Cpu className="h-6 w-6" />
           </div>
@@ -801,7 +801,7 @@ function PropertyDetailContent() {
         </div>
 
         {/* Floors */}
-        <div className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm hover:shadow-md transition-shadow">
+        <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm hover:shadow-md transition-shadow">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-purple-50 text-purple-800 border border-purple-100">
             <Layers className="h-6 w-6" />
           </div>
@@ -818,7 +818,7 @@ function PropertyDetailContent() {
         </div>
 
         {/* Basements */}
-        <div className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm hover:shadow-md transition-shadow">
+        <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm hover:shadow-md transition-shadow">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-800 border border-amber-100">
             <Layers className="h-6 w-6 rotate-180" />
           </div>
@@ -836,19 +836,19 @@ function PropertyDetailContent() {
       </section>
 
       {/* Tabs Control */}
-      <section className="flex border-b border-slate-200/80">
+      <section className="grid grid-cols-2 border-b border-slate-200/80 sm:flex">
         <button
           type="button"
           onClick={() => {
             setQueryParams({ tab: 'systems' });
             setIsEditing(false);
           }}
-          className={`flex items-center gap-2 border-b-2 px-6 py-4 text-sm font-bold transition-all -mb-[2px] ${
+          className={`flex items-center justify-center gap-2 border-b-2 px-3 py-3 sm:px-5 text-sm font-bold transition-all -mb-[2px] ${
             activeTab === 'systems'
               ? 'border-emerald-800 text-emerald-800'
               : 'border-transparent text-slate-500 hover:text-slate-800'
           }`}>
-          <span>🗂️ Especialidades y Activos</span>
+          <span>Especialidades y activos</span>
           <span
             className={`rounded-full px-2 py-0.5 text-[10px] font-black shadow-sm ${
               activeTab === 'systems'
@@ -864,12 +864,12 @@ function PropertyDetailContent() {
             setQueryParams({ tab: 'info' });
             setIsEditing(false);
           }}
-          className={`flex items-center gap-2 border-b-2 px-6 py-4 text-sm font-bold transition-all -mb-[2px] ${
+          className={`flex items-center justify-center gap-2 border-b-2 px-3 py-3 sm:px-5 text-sm font-bold transition-all -mb-[2px] ${
             activeTab === 'info'
               ? 'border-emerald-800 text-emerald-800'
               : 'border-transparent text-slate-500 hover:text-slate-800'
           }`}>
-          <span>ℹ️ Información del Inmueble</span>
+          <span>Información del inmueble</span>
         </button>
       </section>
 
