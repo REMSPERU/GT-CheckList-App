@@ -1,18 +1,40 @@
-import { Stack, useGlobalSearchParams, usePathname } from 'expo-router';
+import type { ReactNode } from 'react';
+import { Stack } from 'expo-router';
 import { GemaPropertyAccess } from '@/components/gema-property-access';
 import { useUserRole } from '@/hooks/use-user-role';
 
-export default function InventoryLayout() {
+function InventoryScreenAccess({
+  children,
+  routeName,
+  params,
+}: {
+  children: ReactNode;
+  routeName: string;
+  params?: { propertyId?: string; equipoId?: string };
+}) {
   const { canViewInventory, canCreateMobileAssets } = useUserRole();
-  const pathname = usePathname();
-  const isAddEquipment = pathname.endsWith('/add-equipo');
-  const { propertyId, equipoId } = useGlobalSearchParams<{
-    propertyId?: string;
-    equipoId?: string;
-  }>();
+  const isAddEquipment = routeName === '[equipamentoId]/add-equipo';
 
-  const stack = (
-    <Stack screenOptions={{ headerShown: false }}>
+  return (
+    <GemaPropertyAccess
+      enabled={isAddEquipment ? canCreateMobileAssets : canViewInventory}
+      propertyId={params?.propertyId}
+      equipmentId={params?.equipoId}>
+      {children}
+    </GemaPropertyAccess>
+  );
+}
+
+export default function InventoryLayout() {
+  return (
+    <Stack
+      screenOptions={{ headerShown: false }}
+      // La espera por permisos de una pantalla no debe desmontar la pila.
+      screenLayout={({ children, route }) => (
+        <InventoryScreenAccess routeName={route.name} params={route.params}>
+          {children}
+        </InventoryScreenAccess>
+      )}>
       <Stack.Screen name="systems" />
       <Stack.Screen name="[sistemaId]/equipamentos" />
       <Stack.Screen name="[equipamentoId]/equipos" />
@@ -21,16 +43,5 @@ export default function InventoryLayout() {
       <Stack.Screen name="[equipoId]/detail" />
       <Stack.Screen name="[equipoId]/history" />
     </Stack>
-  );
-
-  if (!pathname.startsWith('/inventory')) return stack;
-
-  return (
-    <GemaPropertyAccess
-      enabled={isAddEquipment ? canCreateMobileAssets : canViewInventory}
-      propertyId={propertyId}
-      equipmentId={equipoId}>
-      {stack}
-    </GemaPropertyAccess>
   );
 }
