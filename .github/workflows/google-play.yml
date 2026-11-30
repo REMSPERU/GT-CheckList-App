@@ -89,7 +89,20 @@ jobs:
       - name: Compilar AAB firmado de GEMA
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-        run: npx --yes eas-cli@27.11.0 build --platform android --profile production --local --non-interactive --output gema.aab
+        run: |
+          set -eo pipefail
+          build_log=$(mktemp)
+          trap 'rm -f "$build_log"' EXIT
+          start=$SECONDS
+          npx --yes eas-cli@27.11.0 build --platform android --profile production --local --non-interactive --output gema.aab 2>&1 | tee "$build_log"
+          elapsed=$((SECONDS - start))
+          gradle_time=$(grep -oE 'BUILD SUCCESSFUL in ([0-9]+[hms] ?)+' "$build_log" | tail -n 1 || true)
+          gradle_time=${gradle_time#BUILD SUCCESSFUL in }
+          {
+            printf '### Duración de la compilación Android\n\n'
+            printf -- '- Compilación EAS completa: %d min %02d s\n' "$((elapsed / 60))" "$((elapsed % 60))"
+            printf -- '- Gradle: %s\n' "${gradle_time:-sin duración en el registro}"
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: gema-candidato-android
