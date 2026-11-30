@@ -1,5 +1,5 @@
 import * as FileSystem from 'expo-file-system/legacy';
-import * as MediaLibrary from 'expo-media-library';
+import * as MediaLibrary from 'expo-media-library/legacy';
 
 const PHOTOS_DIR = `${FileSystem.documentDirectory}app-photos/`;
 
@@ -47,7 +47,9 @@ export async function saveToGallery(uri: string): Promise<void> {
   try {
     const { status } = await MediaLibrary.requestPermissionsAsync(true);
     if (status !== 'granted') {
-      console.warn('Media Library permission not granted, skipping gallery save.');
+      console.warn(
+        'Media Library permission not granted, skipping gallery save.',
+      );
       return;
     }
     await MediaLibrary.saveToLibraryAsync(uri);

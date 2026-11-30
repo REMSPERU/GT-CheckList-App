@@ -73,8 +73,8 @@ export function TimeWheelPickerModal({
   );
 
   const [draftTime, setDraftTime] = useState(value);
-  const hourScrollRef = useRef<ScrollView>(null);
-  const minuteScrollRef = useRef<ScrollView>(null);
+  const hourScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const minuteScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
   useEffect(() => {
     if (!visible) return;

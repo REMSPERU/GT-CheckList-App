@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { GemaBrand } from '@/components/gema-brand';
 import { useRouter } from 'expo-router';
 import type { Href } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -30,7 +30,7 @@ export default function LoginScreen() {
   const [focusedInput, setFocusedInput] = useState<'email' | 'password' | null>(
     null,
   );
-  const passwordInputRef = useRef<TextInput>(null);
+  const passwordInputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const forgotPasswordHref = '/auth/forgot-password' as Href;
 
   const handleInputFocus = (field: 'email' | 'password') => {

@@ -177,7 +177,7 @@ export default function AddPropertyScreen() {
 
           <Pressable
             style={[styles.button, isSubmitting && styles.buttonDisabled]}
-            onPress={handleSubmit(onSubmit)}
+            onPress={() => handleSubmit(onSubmit)()}
             disabled={isSubmitting}
             accessibilityRole="button">
             <Text style={styles.buttonText}>

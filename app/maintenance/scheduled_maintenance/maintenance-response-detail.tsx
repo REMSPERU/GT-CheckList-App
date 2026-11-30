@@ -406,7 +406,12 @@ export default function MaintenanceResponseDetailScreen() {
       <ScrollView
         style={styles.content}
         refreshControl={
-          <RefreshControl refreshing={isRefetching} onRefresh={refetch} />
+          <RefreshControl
+            refreshing={isRefetching}
+            onRefresh={() => {
+              void refetch();
+            }}
+          />
         }>
         {/* Meta Info */}
         <View style={styles.card}>
