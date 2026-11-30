@@ -7,6 +7,14 @@ import type { AdminEquipmentDetailRow } from '@/types/admin';
 import { getSupabaseClient } from '@/lib/supabase-browser';
 import { updateAdminEquipment } from '@/services/admin/equipments.service';
 import { DynamicJsonEditor } from './dynamic-json-editor';
+import { SelectField } from '@/components/ui/select-field';
+import {
+  getEquipmentDetailType,
+  isPumpType,
+  PUMP_TYPES,
+  setPumpType,
+  usesPumpTypes,
+} from '@/lib/equipment-pump-types';
 import { UBICACION_OPTIONS } from '@/lib/ubicacion';
 
 interface EquipmentFormProps {
@@ -30,6 +38,19 @@ export function EquipmentForm({ equipment, backHref }: EquipmentFormProps) {
   const [equipmentDetail, setEquipmentDetail] = useState<unknown>(
     equipment.equipment_detail ?? {},
   );
+
+  const hasPumpType = usesPumpTypes(equipment.equipmentAbbreviation);
+  const pumpDetail =
+    equipmentDetail &&
+    typeof equipmentDetail === 'object' &&
+    !Array.isArray(equipmentDetail)
+      ? (equipmentDetail as Record<string, unknown>)
+      : {};
+  const pumpType = getEquipmentDetailType(
+    pumpDetail,
+    equipment.equipmentAbbreviation,
+  );
+  const { tipo: originalPumpType, ...otherPumpDetails } = pumpDetail;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -209,9 +230,46 @@ export function EquipmentForm({ equipment, backHref }: EquipmentFormProps) {
             </p>
           </div>
 
+          {hasPumpType && (
+            <label className="grid gap-1 text-sm font-semibold">
+              Tipo de bomba
+              <SelectField
+                ariaLabel="Tipo de bomba"
+                value={pumpType}
+                onChange={value => {
+                  if (isPumpType(value))
+                    setEquipmentDetail(setPumpType(pumpDetail, value));
+                }}
+                options={[
+                  ...(pumpType
+                    ? []
+                    : [{ value: '', label: 'Pendiente de clasificar' }]),
+                  ...PUMP_TYPES.map(type => ({ value: type, label: type })),
+                ]}
+              />
+              {!pumpType &&
+                typeof originalPumpType === 'string' &&
+                originalPumpType.trim() && (
+                  <span className="text-xs font-normal text-slate-600">
+                    Valor registrado: {originalPumpType}
+                  </span>
+                )}
+            </label>
+          )}
           <DynamicJsonEditor
-            data={equipmentDetail}
-            onChange={setEquipmentDetail}
+            data={hasPumpType ? otherPumpDetails : equipmentDetail}
+            onChange={details => {
+              setEquipmentDetail(
+                hasPumpType
+                  ? {
+                      ...(details as Record<string, unknown>),
+                      ...(originalPumpType === undefined
+                        ? {}
+                        : { tipo: originalPumpType }),
+                    }
+                  : details,
+              );
+            }}
           />
         </div>
       </div>

@@ -9,6 +9,7 @@ import { SearchableSelectField } from '@/components/ui/searchable-select-field';
 import { SelectField } from '@/components/ui/select-field';
 import { useAdminSession } from '@/hooks/auth/use-admin-session';
 import { getSupabaseClient } from '@/lib/supabase-browser';
+import { isPumpType, PUMP_TYPES, usesPumpTypes } from '@/lib/equipment-pump-types';
 import { UBICACION_OPTIONS } from '@/lib/ubicacion';
 import { listAdminEquipmentTypes } from '@/services/admin/equipment-types.service';
 import { listAdminEquipmentProperties } from '@/services/admin/properties.service';
@@ -23,6 +24,8 @@ export default function NewEquipmentPage() {
   const [types, setTypes] = useState<AdminEquipmentTypeRow[]>([]);
   const [propertyId, setPropertyId] = useState('');
   const [typeId, setTypeId] = useState('');
+  const [pumpType, setPumpType] = useState('');
+  const hasPumpType = usesPumpTypes(types.find(type => type.id === typeId)?.abreviatura);
   const [code, setCode] = useState('');
   const [location, setLocation] = useState('');
   const [detail, setDetail] = useState('');
@@ -46,12 +49,14 @@ export default function NewEquipmentPage() {
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (hasPumpType && !isPumpType(pumpType)) return;
     setSubmitting(true);
     setError(null);
     try {
-      const { data: id, error: failure } = await getSupabaseClient().rpc('create_gema_web_equipment', {
+      const { data: id, error: failure } = await getSupabaseClient().rpc(hasPumpType ? 'create_gema_web_pump' : 'create_gema_web_equipment', {
         p_property_id: propertyId, p_equipment_type_id: typeId, p_code: code,
         p_location: location, p_location_detail: detail,
+        ...(hasPumpType ? { p_pump_type: pumpType } : {}),
       });
       if (failure) throw failure;
       router.push(`/admin/equipos/${id}/edit`);
@@ -78,11 +83,30 @@ export default function NewEquipmentPage() {
         <label className="grid gap-1 text-sm font-semibold">
           Tipo de activo
           <SearchableSelectField
-            value={typeId} onChange={setTypeId} ariaLabel="Tipo de activo"
+            value={typeId}
+            onChange={value => {
+              setTypeId(value);
+              setPumpType('');
+            }}
+            ariaLabel="Tipo de activo"
             placeholder="Selecciona un tipo"
             options={types.map(type => ({ value: type.id, label: `${type.systemName} · ${type.nombre}` }))}
           />
         </label>
+        {hasPumpType && (
+          <label className="grid gap-1 text-sm font-semibold">
+            Tipo de bomba
+            <SelectField
+              value={pumpType}
+              onChange={setPumpType}
+              ariaLabel="Tipo de bomba"
+              options={[
+                { value: '', label: 'Selecciona un tipo de bomba' },
+                ...PUMP_TYPES.map(type => ({ value: type, label: type })),
+              ]}
+            />
+          </label>
+        )}
         <label className="grid gap-1 text-sm font-semibold">
           Código de inventario
           <input className="min-h-11 rounded-lg border border-slate-300 px-3"
@@ -101,7 +125,7 @@ export default function NewEquipmentPage() {
         </label>
         <div className="flex items-center justify-between">
           <Link href="/admin/equipos" className="text-sm font-semibold text-slate-700">Cancelar</Link>
-          <button type="submit" disabled={submitting || !propertyId || !typeId || !location}
+          <button type="submit" disabled={submitting || !propertyId || !typeId || !location || (hasPumpType && !isPumpType(pumpType))}
             className="rounded-lg bg-[#072e27] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
             {submitting ? 'Registrando…' : 'Registrar activo'}
           </button>

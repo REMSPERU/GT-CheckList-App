@@ -23,6 +23,7 @@ function formatLabel(key: string): string {
     aceite: 'Tipo de Aceite',
     filtro: 'Filtro',
     ubicacion_exacta: 'Ubicación Exacta',
+    detalle_tipo_bomba: 'Detalle del tipo de bomba',
   };
 
   return dictionary[lowerKey] ?? key.replace(/_/g, ' ');
