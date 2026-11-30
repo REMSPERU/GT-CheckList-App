@@ -6,5 +6,7 @@
   "20261127113000_property_hvac_operability.sql",
   "20261127123000_provider_equipment_findings.sql",
   "20261127130000_extraordinary_checklist_assignments.sql",
-  "20261127225000_optimize_equipment_read_policy.sql"
+  "20261127225000_optimize_equipment_read_policy.sql",
+  "20261130160000_read_only_auditor_checklists.sql",
+  "20261130161000_read_only_auditor_checklist_content.sql"
 ]

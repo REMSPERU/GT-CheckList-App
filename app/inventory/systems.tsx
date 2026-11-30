@@ -200,7 +200,7 @@ const InventorySystemCard = memo(function InventorySystemCard({
 export default function InventorySystemsScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
-  const { canManageAssets } = useUserRole();
+  const { canCreateMobileAssets } = useUserRole();
   const queryClient = useQueryClient();
   const insets = useSafeAreaInsets();
 
@@ -520,7 +520,7 @@ export default function InventorySystemsScreen() {
       )}
 
       {/* FAB - Agregar tipo de equipo */}
-      {canManageAssets ? <Pressable
+      {canCreateMobileAssets ? <Pressable
         style={({ pressed }) => [
           styles.fab,
           { bottom: insets.bottom + 32 },
@@ -537,7 +537,7 @@ export default function InventorySystemsScreen() {
 
       {/* Modal para seleccionar tipo de equipo */}
       <Modal
-        visible={modalVisible}
+        visible={canCreateMobileAssets && modalVisible}
         animationType="slide"
         transparent={true}
         onRequestClose={() => setModalVisible(false)}>

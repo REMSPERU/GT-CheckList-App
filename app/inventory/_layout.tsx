@@ -3,7 +3,7 @@ import { GemaPropertyAccess } from '@/components/gema-property-access';
 import { useUserRole } from '@/hooks/use-user-role';
 
 export default function InventoryLayout() {
-  const { canViewInventory, canManageAssets } = useUserRole();
+  const { canViewInventory, canCreateMobileAssets } = useUserRole();
   const pathname = usePathname();
   const isAddEquipment = pathname.endsWith('/add-equipo');
   const { propertyId, equipoId } = useGlobalSearchParams<{
@@ -27,7 +27,7 @@ export default function InventoryLayout() {
 
   return (
     <GemaPropertyAccess
-      enabled={isAddEquipment ? canManageAssets : canViewInventory}
+      enabled={isAddEquipment ? canCreateMobileAssets : canViewInventory}
       propertyId={propertyId}
       equipmentId={equipoId}>
       {stack}

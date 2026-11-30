@@ -216,6 +216,14 @@ export async function initDatabase() {
           updated_at TEXT
         );
 
+        CREATE TABLE IF NOT EXISTS local_checklist_review_cache (
+          user_id TEXT NOT NULL,
+          scope TEXT NOT NULL,
+          response_id TEXT NOT NULL,
+          response_json TEXT,
+          PRIMARY KEY (user_id, scope, response_id)
+        );
+
         CREATE TABLE IF NOT EXISTS local_extraordinary_checklists (
           id TEXT PRIMARY KEY,
           asset_id TEXT NOT NULL,

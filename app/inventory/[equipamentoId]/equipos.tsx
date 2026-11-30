@@ -51,7 +51,7 @@ function normalizeSearch(val: string) {
 export default function InventoryEquiposScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
-  const { canManageAssets } = useUserRole();
+  const { canCreateMobileAssets } = useUserRole();
   const queryClient = useQueryClient();
   const insets = useSafeAreaInsets();
 
@@ -372,7 +372,7 @@ export default function InventoryEquiposScreen() {
       )}
 
       {/* FAB - Agregar equipo */}
-      {canManageAssets ? (
+      {canCreateMobileAssets ? (
         <Pressable
           style={({ pressed }) => [
             styles.fab,

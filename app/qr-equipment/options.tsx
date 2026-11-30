@@ -34,7 +34,7 @@ export default function QREquipmentOptionsScreen() {
 }
 
 function QREquipmentOptionsScreenContent() {
-  const { canUseChecklists, isTechnician } = useUserRole();
+  const { canUseChecklists, canSubmitChecklists, isTechnician } = useUserRole();
   const router = useRouter();
   const params = useLocalSearchParams<QREquipmentRouteParams>();
 
@@ -92,7 +92,9 @@ function QREquipmentOptionsScreenContent() {
           {
             key: 'checklist',
             title: 'Checklist',
-            description: 'Registrar la inspeccion operativa de este equipo.',
+            description: canSubmitChecklists
+              ? 'Registrar la inspección operativa de este equipo.'
+              : 'Consultar los checklists realizados de este equipo.',
             iconName: 'fact-check',
             onPress: () => {
               router.push({ pathname: '/checklist/form', params: routeParams });
@@ -112,7 +114,7 @@ function QREquipmentOptionsScreenContent() {
           },
         ] satisfies QREquipmentAction[]
       ).filter(action => showChecklist || action.key !== 'checklist'),
-    [showChecklist, routeParams, router],
+    [showChecklist, canSubmitChecklists, routeParams, router],
   );
 
   return (
