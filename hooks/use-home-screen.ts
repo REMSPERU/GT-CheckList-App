@@ -30,16 +30,17 @@ export function useHomeScreen() {
   const { data, isLoading, isError, refetch } = useProperties();
   const hasSynced = useRef(false);
 
-  const [selectedBuilding, setSelectedBuilding] = useState<Property | null>(
-    null,
-  );
+  const [buildingSelection, setBuildingSelection] = useState<{
+    userId: string;
+    buildingId: string | null;
+  } | null>(null);
   const [isBuildingModalVisible, setIsBuildingModalVisible] = useState(false);
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [lastSelectedBuildingId, setLastSelectedBuildingId] = useState<
-    string | null
-  >(null);
-  const [cachedBuildings, setCachedBuildings] = useState<Property[]>([]);
+  const [buildingCache, setBuildingCache] = useState<{
+    userId: string;
+    items: Property[];
+  } | null>(null);
   const [isMissingBuildingAlertVisible, setIsMissingBuildingAlertVisible] =
     useState(false);
   const [isLogoutModalVisible, setIsLogoutModalVisible] = useState(false);
@@ -130,38 +131,33 @@ export function useHomeScreen() {
   }, [lastSyncTimestamp, tick]);
 
   useEffect(() => {
-    if (!user?.id) return;
+    const userId = user?.id;
+    if (!userId) return;
+    let isCurrent = true;
 
     const loadCachedHomeData = async () => {
       try {
-        const lastBuildingKey = `@home:last-selected-building-id:${user.id}`;
-        const cachedBuildingsKey = `@home:cached-buildings:${user.id}`;
+        const lastBuildingKey = `@home:last-selected-building-id:${userId}`;
+        const cachedBuildingsKey = `@home:cached-buildings:${userId}`;
 
         const [savedBuildingId, savedBuildings] = await Promise.all([
           AsyncStorage.getItem(lastBuildingKey),
           AsyncStorage.getItem(cachedBuildingsKey),
         ]);
 
-        if (savedBuildingId) {
-          setLastSelectedBuildingId(savedBuildingId);
-          logHomeFlow('restored last selected building', {
-            buildingId: savedBuildingId,
-          });
-        } else {
-          setLastSelectedBuildingId(null);
-          setSelectedBuilding(null);
-        }
+        if (!isCurrent) return;
 
-        if (savedBuildings) {
-          const parsed = JSON.parse(savedBuildings) as Property[];
-          if (Array.isArray(parsed)) {
-            setCachedBuildings(parsed);
-            logHomeFlow('restored cached buildings from AsyncStorage', {
-              cachedCount: parsed.length,
-            });
-          }
-        } else {
-          setCachedBuildings([]);
+        setBuildingSelection(current =>
+          current?.userId === userId
+            ? current
+            : { userId, buildingId: savedBuildingId },
+        );
+
+        const parsed = savedBuildings ? JSON.parse(savedBuildings) : null;
+        if (Array.isArray(parsed)) {
+          setBuildingCache(current =>
+            current?.userId === userId ? current : { userId, items: parsed },
+          );
         }
       } catch (error) {
         console.error('Failed to restore cached home data:', error);
@@ -169,6 +165,9 @@ export function useHomeScreen() {
     };
 
     void loadCachedHomeData();
+    return () => {
+      isCurrent = false;
+    };
   }, [user?.id]);
 
   // Ref to track the last hash we persisted, avoiding redundant writes
@@ -179,7 +178,7 @@ export function useHomeScreen() {
     const liveBuildings = data.items;
 
     // Simple hash: length + first/last IDs. Skip write if unchanged.
-    const hash = `${liveBuildings.length}:${liveBuildings[0]?.id || ''}:${liveBuildings[liveBuildings.length - 1]?.id || ''}`;
+    const hash = `${user.id}:${liveBuildings.length}:${liveBuildings[0]?.id || ''}:${liveBuildings[liveBuildings.length - 1]?.id || ''}`;
     if (hash === lastPersistedHashRef.current) return;
     lastPersistedHashRef.current = hash;
 
@@ -187,7 +186,7 @@ export function useHomeScreen() {
       liveCount: liveBuildings.length,
     });
 
-    setCachedBuildings(liveBuildings);
+    setBuildingCache({ userId: user.id, items: liveBuildings });
 
     // Debounced write (500ms) — coalesces rapid updates
     const timeoutId = setTimeout(async () => {
@@ -206,50 +205,45 @@ export function useHomeScreen() {
   }, [data, user?.id]);
 
   const sourceBuildings = useMemo(() => {
-    // If the query has finished loading, use its list (even if empty)
-    if (data?.items) {
-      return data.items;
-    }
-    return cachedBuildings;
-  }, [cachedBuildings, data?.items]);
+    if (!user?.id) return [];
+    if (data?.items) return data.items;
+    return buildingCache?.userId === user.id ? buildingCache.items : [];
+  }, [buildingCache, data?.items, user?.id]);
 
   useEffect(() => {
     const liveCount = data?.items?.length ?? 0;
     logHomeFlow('source buildings updated', {
       liveCount,
-      cachedCount: cachedBuildings.length,
+      cachedCount: buildingCache?.items.length ?? 0,
       sourceCount: sourceBuildings.length,
       source: data?.items ? 'react-query/live' : 'async-storage/cached',
     });
-  }, [cachedBuildings.length, data, sourceBuildings.length]);
+  }, [buildingCache?.items.length, data, sourceBuildings.length]);
+
+  const canSelectBuilding = sourceBuildings.length !== 1;
+  const selectedBuildingId =
+    buildingSelection?.userId === user?.id
+      ? buildingSelection?.buildingId
+      : null;
+  const selectedBuilding = canSelectBuilding
+    ? (sourceBuildings.find(item => String(item.id) === selectedBuildingId) ??
+      null)
+    : sourceBuildings[0];
 
   useEffect(() => {
-    if (
-      !lastSelectedBuildingId ||
-      sourceBuildings.length === 0 ||
-      selectedBuilding
-    ) {
-      return;
-    }
-
-    const restoredBuilding = sourceBuildings.find(
-      building => String(building.id) === lastSelectedBuildingId,
-    );
-
-    if (restoredBuilding) {
-      setSelectedBuilding(restoredBuilding);
-    }
-  }, [sourceBuildings, lastSelectedBuildingId, selectedBuilding]);
+    if (!canSelectBuilding) setIsBuildingModalVisible(false);
+  }, [canSelectBuilding]);
 
   const handleBuildingSelect = useCallback(
     (building: Property) => {
-      setSelectedBuilding(building);
       if (!user?.id) return;
+      const buildingId = String(building.id);
+      setBuildingSelection({ userId: user.id, buildingId });
 
       const persistSelection = async () => {
         try {
           const lastBuildingKey = `@home:last-selected-building-id:${user.id}`;
-          await AsyncStorage.setItem(lastBuildingKey, String(building.id));
+          await AsyncStorage.setItem(lastBuildingKey, buildingId);
         } catch (error) {
           console.error('Failed to save last selected building:', error);
         }
@@ -282,8 +276,8 @@ export function useHomeScreen() {
   }, [selectedBuilding]);
 
   const openBuildingModal = useCallback(() => {
-    setIsBuildingModalVisible(true);
-  }, []);
+    if (canSelectBuilding) setIsBuildingModalVisible(true);
+  }, [canSelectBuilding]);
 
   const closeBuildingModal = useCallback(() => {
     setIsBuildingModalVisible(false);
@@ -399,12 +393,13 @@ export function useHomeScreen() {
   return {
     userDisplayName,
     selectedBuilding,
+    canSelectBuilding,
     filteredBuildings,
     isLoading: isInitialLoading,
     isError: hasInitialError,
     searchInput,
     setSearchInput,
-    isBuildingModalVisible,
+    isBuildingModalVisible: canSelectBuilding && isBuildingModalVisible,
     isMissingBuildingAlertVisible,
     isLogoutModalVisible,
     openBuildingModal,
