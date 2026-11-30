@@ -41,7 +41,9 @@ export function useAdminUsers() {
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [selectedPropertyId, setSelectedPropertyId] = useState('');
   const [search, setSearch] = useState('');
-  const [status, setStatus] = useState<'all' | 'active' | 'inactive'>('all');
+  const [status, setStatus] = useState<
+    'all' | 'active' | 'inactive' | 'archived'
+  >('all');
   const [history, setHistory] = useState<AdminAccountHistoryEntry[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
@@ -63,7 +65,8 @@ export function useAdminUsers() {
     const query = normalizeSearchText(search);
     return users.filter(
       user =>
-        (status === 'all' || user.is_active === (status === 'active')) &&
+        Boolean(user.archived_at) === (status === 'archived') &&
+        (status === 'all' || status === 'archived' || user.is_active === (status === 'active')) &&
         (!query ||
           [
             user.email,
@@ -124,7 +127,14 @@ export function useAdminUsers() {
         );
       } else {
         setUsers(current => current.filter(item => item.id !== userId));
-        if (selectedUserId === userId) await selectUser(null);
+      }
+      if (
+        selectedUserId === userId &&
+        (input.action === 'archive' ||
+          input.action === 'restore' ||
+          user === null)
+      ) {
+        await selectUser(null);
       }
       return true;
     } catch (error) {
@@ -181,7 +191,7 @@ export function useAdminUsers() {
         setUsers(data.users);
         setCompanies(data.companies);
         setProperties(data.properties);
-        void selectUser(data.users[0]?.id ?? null);
+        void selectUser(data.users.find(user => !user.archived_at)?.id ?? null);
       })
       .catch(error => {
         if (isCurrent) {

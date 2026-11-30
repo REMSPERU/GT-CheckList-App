@@ -14,6 +14,7 @@ export interface AdminUserRow {
   last_name: string | null;
   role: AdminRole;
   is_active: boolean;
+  archived_at: string | null;
   id_company: string | null;
 }
 
@@ -26,7 +27,9 @@ export interface AdminAccountProfileUpdate {
 export type AdminAccountAction =
   | { action: 'profile'; profile: AdminAccountProfileUpdate }
   | { action: 'email'; email: string }
-  | { action: 'activate' | 'deactivate' | 'revoke' | 'delete' };
+  | {
+      action: 'activate' | 'deactivate' | 'revoke' | 'delete' | 'archive' | 'restore';
+    };
 
 export interface AdminAccountHistoryEntry {
   id: number;

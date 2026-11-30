@@ -14,7 +14,7 @@ import type { AdminRole } from '@/types/auth';
 import { PROVIDER_ROLE_AVAILABLE_FOR_ASSIGNMENT } from '../../../types/gema-role';
 
 const USER_SELECT =
-  'id, email, username, first_name, last_name, role, is_active, id_company';
+  'id, email, username, first_name, last_name, role, is_active, id_company, archived_at';
 
 export async function getAdminUser(
   supabase: SupabaseClient,
@@ -40,6 +40,8 @@ export async function manageAdminAccount(
     | 'activate'
     | 'deactivate'
     | 'revoke'
+    | 'archive'
+    | 'restore'
     | 'delete',
   values: Record<string, string | null> = {},
 ): Promise<void> {
@@ -58,6 +60,9 @@ export async function updateAdminAccountEmail(
   userId: string,
   email: string,
 ): Promise<void> {
+  const account = await getAdminUser(supabase, userId);
+  if (account.archived_at) throw new Error('ACCOUNT_ARCHIVED');
+
   const { data: current, error: lookupError } =
     await supabase.auth.admin.getUserById(userId);
   if (lookupError?.status === 404 || (!lookupError && !current.user)) {
