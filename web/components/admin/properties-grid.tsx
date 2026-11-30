@@ -4,6 +4,7 @@ import { Building2, MapPin } from 'lucide-react';
 
 import type { AdminPropertyRow } from '@/types/admin';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { OperabilityIndicator } from '@/components/admin/operability-indicator';
 import type { PropertyHvacOperability } from '@/services/admin/properties.service';
 
 interface PropertiesGridProps {
@@ -12,7 +13,11 @@ interface PropertiesGridProps {
   operability: Record<string, PropertyHvacOperability>;
 }
 
-export function PropertiesGrid({ items, isLoading, operability }: PropertiesGridProps) {
+export function PropertiesGrid({
+  items,
+  isLoading,
+  operability,
+}: PropertiesGridProps) {
   if (isLoading) {
     return (
       <div className="grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-5 max-[640px]:grid-cols-1">
@@ -57,7 +62,11 @@ export function PropertiesGrid({ items, isLoading, operability }: PropertiesGrid
       </p>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-5 max-[640px]:grid-cols-1">
         {items.map(item => (
-          <PropertyCard key={item.id} property={item} operability={operability[item.id]} />
+          <PropertyCard
+            key={item.id}
+            property={item}
+            operability={operability[item.id]}
+          />
         ))}
       </div>
     </>
@@ -84,7 +93,13 @@ function isNextImageSafe(url: string): boolean {
   }
 }
 
-function PropertyCard({ property, operability }: { property: AdminPropertyRow; operability?: PropertyHvacOperability }) {
+function PropertyCard({
+  property,
+  operability,
+}: {
+  property: AdminPropertyRow;
+  operability?: PropertyHvacOperability;
+}) {
   const useNextImage = property.image_url
     ? isNextImageSafe(property.image_url)
     : false;
@@ -92,13 +107,13 @@ function PropertyCard({ property, operability }: { property: AdminPropertyRow; o
   return (
     <Link
       href={`/admin/inmuebles/${property.id}`}
-      className={`group block overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs transition-all duration-300 hover:-translate-y-1 hover:shadow-md no-underline text-inherit ${
+      className={`group flex min-w-0 flex-col overflow-hidden rounded-xl border border-[#d9e3de] bg-white text-inherit no-underline shadow-xs transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-700 ${
         property.is_active === false
           ? 'opacity-70 grayscale-[25%] hover:grayscale-0 hover:opacity-100'
           : ''
       }`}>
       {/* Image section */}
-      <div className="relative aspect-[16/10] overflow-hidden bg-gradient-to-br from-slate-100 to-slate-200">
+      <div className="relative aspect-[16/10] max-h-56 overflow-hidden bg-gradient-to-br from-slate-100 to-slate-200">
         {/* Status Badge */}
         {property.is_active === false ? (
           <StatusBadge
@@ -131,27 +146,25 @@ function PropertyCard({ property, operability }: { property: AdminPropertyRow; o
       </div>
 
       {/* Content section */}
-      <div className="grid gap-3 p-5">
-        <div>
-          <h3 className="m-0 text-[1.05rem] font-black leading-tight tracking-[-0.02em] text-slate-950 group-hover:text-emerald-800 transition-colors">
+      <div className="relative -mt-8 flex flex-1 flex-col items-center gap-3 px-5 pb-4 text-center sm:px-6">
+        <OperabilityIndicator
+          percentage={operability?.percent ?? null}
+          variant="ring"
+        />
+        <div className="grid gap-1">
+          <h3 className="m-0 min-w-0 break-words text-pretty text-xl font-semibold leading-tight tracking-tight text-[#0b2d25] transition-colors group-hover:text-emerald-800">
             {property.name}
           </h3>
-          <p className="mb-0 mt-2 text-sm font-semibold text-slate-700">
-            Operatividad HVAC · {operability?.percent == null
-              ? 'Sin evaluaciones'
-              : new Intl.NumberFormat('es-PE', { maximumFractionDigits: 1 }).format(operability.percent) + '%'}
-          </p>
-          {operability && operability.hvac_assets > 0 ? (
-            <p className="m-0 text-xs text-slate-600">
-              {operability.assessed_assets} de {operability.hvac_assets} activos evaluados
-            </p>
-          ) : null}
         </div>
 
         <div className="grid gap-1.5">
           {property.city ? (
-            <div className="flex items-center gap-1.5 text-sm text-slate-600">
-              <MapPin size={15} strokeWidth={1.5} className="shrink-0 text-slate-400" />
+            <div className="flex items-center justify-center gap-1.5 text-sm text-slate-600">
+              <MapPin
+                size={15}
+                strokeWidth={1.5}
+                className="shrink-0 text-slate-400"
+              />
               <span className="font-semibold">{property.city}</span>
             </div>
           ) : null}
@@ -161,6 +174,12 @@ function PropertyCard({ property, operability }: { property: AdminPropertyRow; o
             </p>
           ) : null}
         </div>
+        {operability && operability.hvac_assets > 0 && (
+          <p className="m-0 text-xs text-slate-600">
+            {operability.assessed_assets} de {operability.hvac_assets} activos
+            de climatización evaluados
+          </p>
+        )}
       </div>
     </Link>
   );
