@@ -1,3 +1,4 @@
+import { getGemaPermissions, normalizeGemaRole } from '@/types/gema-role';
 import { supabase } from '@/lib/supabase';
 import { DatabaseService } from './db';
 import { supabaseMaintenanceService } from './supabase-maintenance.service';
@@ -956,9 +957,27 @@ class SyncService {
 
     if (pendingItems.length === 0) return;
 
-    log(`[SYNC-CHECKLIST] Syncing ${pendingItems.length} responses`);
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session) return;
+    const ownItems = pendingItems.filter(
+      item => item.user_created === session.user.id,
+    );
+    if (ownItems.length === 0) return;
+    const { data: profile, error } = await supabase
+      .from('users')
+      .select('role, is_active')
+      .eq('id', session.user.id)
+      .single();
+    if (
+      error ||
+      !profile?.is_active ||
+      !getGemaPermissions(normalizeGemaRole(profile.role)).canSubmitChecklists
+    )
+      return;
 
-    for (const item of pendingItems) {
+    for (const item of ownItems) {
       try {
         await DatabaseService.updateOfflineChecklistResponseStatus(
           item.local_id,
@@ -1668,14 +1687,19 @@ class SyncService {
           config: item.config === 1,
         };
         const equipos = supabase.from('equipos');
-        const { data, error } = await (item.action === 'create'
-          ? equipos.upsert(payload, { onConflict: 'id' })
-          : equipos.update(payload).eq('id', item.id_equipo))
+        const { data, error } = await (
+          item.action === 'create'
+            ? equipos.upsert(payload, { onConflict: 'id' })
+            : equipos.update(payload).eq('id', item.id_equipo)
+        )
           .select('id')
           .maybeSingle();
 
         if (error) throw error;
-        if (!data) throw new Error('No se pudo guardar el activo con los permisos actuales.');
+        if (!data)
+          throw new Error(
+            'No se pudo guardar el activo con los permisos actuales.',
+          );
 
         await DatabaseService.updateOfflineEquipmentStatus(
           item.local_id,
@@ -1944,16 +1968,19 @@ class SyncService {
         log('[SYNC] Fetching user properties...');
         const userPropertiesResult = await safeFetch(async () => {
           if (currentRole === 'PROVEEDOR' && currentUserId) {
-            const { data, error } = await supabase.rpc('list_gema_provider_properties');
+            const { data, error } = await supabase.rpc(
+              'list_gema_provider_properties',
+            );
             return {
               error,
-              data: data?.map((item: { property_id: string }) => ({
-                id: item.property_id,
-                user_id: currentUserId,
-                property_id: item.property_id,
-                property_role: 'PROVEEDOR',
-                expires_at: null,
-              })) ?? null,
+              data:
+                data?.map((item: { property_id: string }) => ({
+                  id: item.property_id,
+                  user_id: currentUserId,
+                  property_id: item.property_id,
+                  property_role: 'PROVEEDOR',
+                  expires_at: null,
+                })) ?? null,
             };
           }
 
@@ -1973,20 +2000,23 @@ class SyncService {
         const isRestricted =
           currentRole === 'TECNICO' ||
           currentRole === 'TECNICO_REMS' ||
-          currentRole === 'AUDITOR' || currentRole === 'PROVEEDOR';
+          currentRole === 'AUDITOR' ||
+          currentRole === 'PROVEEDOR';
 
         if (isRestricted) {
           assignedPropertyIds = (userPropertiesResult.data ?? [])
-            .filter(up => !up.expires_at || new Date(up.expires_at).getTime() > Date.now())
+            .filter(
+              up =>
+                !up.expires_at ||
+                new Date(up.expires_at).getTime() > Date.now(),
+            )
             .map(up => up.property_id);
           log(
             '[SYNC] Restricting equipos sync to assigned properties:',
             assignedPropertyIds,
           );
         } else {
-          log(
-            '[SYNC] Syncing equipos for an unrestricted role',
-          );
+          log('[SYNC] Syncing equipos for an unrestricted role');
         }
 
         // Fetch all other tables in parallel WITH limits and error checking
@@ -2236,7 +2266,10 @@ class SyncService {
             }
           });
           if (assignments.data !== null) {
-            await replaceExtraordinaryChecklists(currentUserId, assignments.data);
+            await replaceExtraordinaryChecklists(
+              currentUserId,
+              assignments.data,
+            );
           }
         }
 

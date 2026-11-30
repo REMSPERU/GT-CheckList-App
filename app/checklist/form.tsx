@@ -8,6 +8,7 @@ import React, {
 } from 'react';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { ChecklistReview } from '@/components/maintenance/checklist/checklist-review';
 import { GemaPropertyAccess } from '@/components/gema-property-access';
 import {
   FlatList,
@@ -423,14 +424,14 @@ export default function ChecklistFormScreen() {
     buildingId?: string;
     equipoId?: string;
   }>();
-  const { canUseChecklists } = useUserRole();
+  const { canUseChecklists, canSubmitChecklists } = useUserRole();
 
   return (
     <GemaPropertyAccess
       enabled={canUseChecklists}
       propertyId={params.buildingId}
       equipmentId={params.equipoId}>
-      <ChecklistFormScreenContent />
+      {canSubmitChecklists ? <ChecklistFormScreenContent /> : <ChecklistReview />}
     </GemaPropertyAccess>
   );
 }
