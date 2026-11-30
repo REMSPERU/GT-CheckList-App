@@ -1,10 +1,10 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
-import { updateAdminUserPassword } from '@/services/admin/users.service';
 import {
-  createServiceRoleSupabaseClient,
-  requireSuperAdminSession,
-} from '@/services/auth/server-auth.service';
+  recordAdminAccountAction,
+  updateAdminUserPassword,
+} from '@/services/admin/users.service';
+import { requireSuperAdminSession } from '@/services/auth/server-auth.service';
 import type { AdminUserPasswordUpdateInput } from '@/types/admin';
 
 interface RouteContext {
@@ -22,7 +22,7 @@ function validatePasswordInput(input: AdminUserPasswordUpdateInput) {
 export async function PATCH(request: NextRequest, context: RouteContext) {
   try {
     const { userId } = await context.params;
-    await requireSuperAdminSession(request);
+    const { supabase, user } = await requireSuperAdminSession(request);
 
     const body = (await request.json()) as AdminUserPasswordUpdateInput;
     const validationError = validatePasswordInput(body);
@@ -31,8 +31,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: validationError }, { status: 400 });
     }
 
-    const serviceSupabase = createServiceRoleSupabaseClient();
-    const result = await updateAdminUserPassword(serviceSupabase, userId, body);
+    const result = await updateAdminUserPassword(supabase, userId, body);
+    await recordAdminAccountAction(supabase, user.id, userId, 'password');
 
     return NextResponse.json(result);
   } catch (error) {

@@ -1,6 +1,5 @@
 import { getSiteUrl, getSupabaseClient } from '@/lib/supabase-browser';
 import type { AdminUser, AuthResult } from '@/types/auth';
-import { normalizeGemaRole } from '../../../types/gema-role';
 
 export function getAdminStartPath(role?: AdminUser['role']) {
   if (role === 'SUPERADMIN') return '/admin';
@@ -69,25 +68,14 @@ export async function getCurrentAdminUser(): Promise<AdminUser | null> {
 
   if (!session?.user) return null;
 
-  const { data } = await supabase
-    .from('users')
-    .select('id, email, username, first_name, last_name, role, is_active')
-    .eq('id', session.user.id)
-    .single();
-
-  if (!data?.is_active) return null;
-  const role = normalizeGemaRole(data.role);
-  if (!role || role === 'GUEST') return null;
-
-  return {
-    id: data.id,
-    email: data.email ?? session.user.email ?? 'Usuario',
-    username: data.username,
-    first_name: data.first_name,
-    last_name: data.last_name,
-    role,
-    is_active: data.is_active,
-  };
+  const response = await fetch('/api/auth/session', {
+    headers: { Authorization: `Bearer ${session.access_token}` },
+    cache: 'no-store',
+  });
+  if (response.status === 401 || response.status === 403) return null;
+  if (!response.ok) throw new Error('No se pudo comprobar la sesión de GEMA.');
+  const { user } = (await response.json()) as { user: AdminUser };
+  return user;
 }
 
 export async function signInWithPassword(

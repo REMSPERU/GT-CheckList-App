@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { fetchWithAuth } from '@/services/auth/auth.service';
 import type {
+  AdminAccountAction,
+  AdminAccountHistoryEntry,
   AdminPropertyRow,
   AdminUserCreateInput,
   AdminProviderCompany,
@@ -39,6 +41,10 @@ export function useAdminUsers() {
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [selectedPropertyId, setSelectedPropertyId] = useState('');
   const [search, setSearch] = useState('');
+  const [status, setStatus] = useState<'all' | 'active' | 'inactive'>('all');
+  const [history, setHistory] = useState<AdminAccountHistoryEntry[]>([]);
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingAccesses, setIsLoadingAccesses] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -46,6 +52,7 @@ export function useAdminUsers() {
   const [generatedPassword, setGeneratedPassword] = useState<string | null>(
     null,
   );
+  const accessRequest = useRef(0);
 
   const selectedUser = useMemo(
     () => users.find(user => user.id === selectedUserId) ?? null,
@@ -54,52 +61,32 @@ export function useAdminUsers() {
 
   const filteredUsers = useMemo(() => {
     const query = normalizeSearchText(search);
-    if (!query) return users;
-
-    return users.filter(user =>
-      [
-        user.email,
-        user.username,
-        user.first_name,
-        user.last_name,
-        user.role,
-      ].some(value => normalizeSearchText(value).includes(query)),
+    return users.filter(
+      user =>
+        (status === 'all' || user.is_active === (status === 'active')) &&
+        (!query ||
+          [
+            user.email,
+            user.username,
+            user.first_name,
+            user.last_name,
+            user.role,
+          ].some(value => normalizeSearchText(value).includes(query))),
     );
-  }, [search, users]);
+  }, [search, status, users]);
 
   const availableProperties = useMemo(() => {
     const assignedIds = new Set(accesses.map(item => item.property_id));
     return properties.filter(property => !assignedIds.has(property.id));
   }, [accesses, properties]);
 
-  async function loadUsers() {
-    try {
-      setErrorMessage(null);
-      setIsLoading(true);
-      const data = await fetchAdminApi<{
-        users: AdminUserRow[];
-        properties: AdminPropertyRow[];
-        companies: AdminProviderCompany[];
-      }>('/api/admin/users');
-
-      setUsers(data.users);
-      setCompanies(data.companies);
-      setProperties(data.properties);
-      setSelectedUserId(current => current ?? data.users[0]?.id ?? null);
-    } catch (error) {
-      setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : 'No se pudieron cargar usuarios',
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  }
-
-  async function loadAccesses(userId: string | null) {
+  const selectUser = useCallback(async (userId: string | null) => {
+    const requestId = ++accessRequest.current;
+    setSelectedUserId(userId);
+    setSelectedPropertyId('');
+    setAccesses([]);
     if (!userId) {
-      setAccesses([]);
+      setIsLoadingAccesses(false);
       return;
     }
 
@@ -110,28 +97,115 @@ export function useAdminUsers() {
         accesses: AdminUserPropertyAccessRow[];
       }>(`/api/admin/users/${userId}/properties`);
 
-      setAccesses(data.accesses);
+      if (accessRequest.current === requestId) setAccesses(data.accesses);
     } catch (error) {
+      if (accessRequest.current !== requestId) return;
       setErrorMessage(
         error instanceof Error
           ? error.message
           : 'No se pudieron cargar accesos',
       );
     } finally {
-      setIsLoadingAccesses(false);
+      if (accessRequest.current === requestId) setIsLoadingAccesses(false);
+    }
+  }, []);
+
+  async function manageAccount(userId: string, input: AdminAccountAction) {
+    setErrorMessage(null);
+    setIsSaving(true);
+    try {
+      const { user } = await fetchAdminApi<{ user: AdminUserRow | null }>(
+        `/api/admin/users/${userId}`,
+        { method: 'PATCH', body: JSON.stringify(input) },
+      );
+      if (user) {
+        setUsers(current =>
+          current.map(item => (item.id === userId ? user : item)),
+        );
+      } else {
+        setUsers(current => current.filter(item => item.id !== userId));
+        if (selectedUserId === userId) await selectUser(null);
+      }
+      return true;
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : 'No se pudo gestionar la cuenta.',
+      );
+      return false;
+    } finally {
+      setIsSaving(false);
     }
   }
 
-  useEffect(() => {
-    void loadUsers();
-  }, []);
+  async function loadHistory() {
+    setHistoryError(null);
+    setIsLoadingHistory(true);
+    try {
+      const data = await fetchAdminApi<{ history: AdminAccountHistoryEntry[] }>(
+        '/api/admin/users/history',
+      );
+      setHistory(data.history);
+    } catch (error) {
+      setHistoryError(
+        error instanceof Error
+          ? error.message
+          : 'No se pudo cargar el historial.',
+      );
+    } finally {
+      setIsLoadingHistory(false);
+    }
+  }
+
+  function getAccountLabel(id: string) {
+    const account = users.find(user => user.id === id);
+    if (!account) return `Cuenta ${id.slice(0, 8)}`;
+    return (
+      [account.first_name, account.last_name].filter(Boolean).join(' ') ||
+      account.username ||
+      account.email
+    );
+  }
 
   useEffect(() => {
-    setSelectedPropertyId('');
-    void loadAccesses(selectedUserId);
-  }, [selectedUserId]);
+    let isCurrent = true;
+    const requestCounter = accessRequest;
+    void fetchAdminApi<{
+      users: AdminUserRow[];
+      properties: AdminPropertyRow[];
+      companies: AdminProviderCompany[];
+    }>('/api/admin/users')
+      .then(data => {
+        if (!isCurrent) return;
+        setUsers(data.users);
+        setCompanies(data.companies);
+        setProperties(data.properties);
+        void selectUser(data.users[0]?.id ?? null);
+      })
+      .catch(error => {
+        if (isCurrent) {
+          setErrorMessage(
+            error instanceof Error
+              ? error.message
+              : 'No se pudieron cargar usuarios',
+          );
+        }
+      })
+      .finally(() => {
+        if (isCurrent) setIsLoading(false);
+      });
+    return () => {
+      isCurrent = false;
+      ++requestCounter.current;
+    };
+  }, [selectUser]);
 
-  async function updateRole(userId: string, role: AdminRole, companyId?: string) {
+  async function updateRole(
+    userId: string,
+    role: AdminRole,
+    companyId?: string,
+  ) {
     try {
       setErrorMessage(null);
       setIsSaving(true);
@@ -169,7 +243,7 @@ export function useAdminUsers() {
       });
 
       setUsers(current => [...current, data.user]);
-      setSelectedUserId(data.user.id);
+      await selectUser(data.user.id);
       setGeneratedPassword(data.generatedPassword);
       return true;
     } catch (error) {
@@ -272,14 +346,22 @@ export function useAdminUsers() {
     selectedUserId,
     selectedPropertyId,
     search,
+    status,
+    history,
+    historyError,
+    isLoadingHistory,
     isLoading,
     isLoadingAccesses,
     isSaving,
     errorMessage,
     generatedPassword,
-    setSelectedUserId,
+    setSelectedUserId: selectUser,
     setSelectedPropertyId,
     setSearch,
+    setStatus,
+    manageAccount,
+    loadHistory,
+    getAccountLabel,
     updateRole,
     createUser,
     updatePassword,

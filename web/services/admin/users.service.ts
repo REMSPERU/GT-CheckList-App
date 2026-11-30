@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import type {
+  AdminAccountHistoryEntry,
   AdminPropertyRow,
   AdminUserCreateInput,
   AdminProviderCompany,
@@ -14,6 +15,92 @@ import { PROVIDER_ROLE_AVAILABLE_FOR_ASSIGNMENT } from '../../../types/gema-role
 
 const USER_SELECT =
   'id, email, username, first_name, last_name, role, is_active, id_company';
+
+export async function getAdminUser(
+  supabase: SupabaseClient,
+  userId: string,
+): Promise<AdminUserRow> {
+  const { data, error } = await supabase
+    .from('users')
+    .select(USER_SELECT)
+    .eq('id', userId)
+    .single();
+  if (error) throw error;
+  return data as AdminUserRow;
+}
+
+export async function manageAdminAccount(
+  supabase: SupabaseClient,
+  actorId: string,
+  userId: string,
+  action:
+    | 'profile'
+    | 'email'
+    | 'role'
+    | 'activate'
+    | 'deactivate'
+    | 'revoke'
+    | 'delete',
+  values: Record<string, string | null> = {},
+): Promise<void> {
+  const { error } = await supabase.rpc('gema_manage_account', {
+    p_actor: actorId,
+    p_target: userId,
+    p_action: action,
+    p_values: values,
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function updateAdminAccountEmail(
+  supabase: SupabaseClient,
+  actorId: string,
+  userId: string,
+  email: string,
+): Promise<void> {
+  const { data: current, error: lookupError } =
+    await supabase.auth.admin.getUserById(userId);
+  if (lookupError?.status === 404 || (!lookupError && !current.user)) {
+    throw new Error('ACCOUNT_NOT_FOUND');
+  }
+  if (lookupError) throw lookupError;
+
+  if (current.user.email?.toLowerCase() !== email) {
+    // The Auth trigger synchronizes the email used by the GEMA profile.
+    const { error } = await supabase.auth.admin.updateUserById(userId, {
+      email,
+    });
+    if (error?.code === 'email_exists') throw new Error('ACCOUNT_EMAIL_IN_USE');
+    if (error) throw error;
+  }
+  await manageAdminAccount(supabase, actorId, userId, 'email');
+}
+
+export async function recordAdminAccountAction(
+  supabase: SupabaseClient,
+  actorId: string,
+  userId: string,
+  action: 'create' | 'password' | 'assign_property' | 'remove_property',
+): Promise<void> {
+  const { error } = await supabase.from('gema_account_history').insert({
+    actor_id: actorId,
+    target_id: userId,
+    action,
+  });
+  if (error) throw error;
+}
+
+export async function listAdminAccountHistory(
+  supabase: SupabaseClient,
+): Promise<AdminAccountHistoryEntry[]> {
+  const { data, error } = await supabase
+    .from('gema_account_history')
+    .select('id, actor_id, target_id, action, occurred_at')
+    .order('id', { ascending: false })
+    .limit(50);
+  if (error) throw error;
+  return (data ?? []) as AdminAccountHistoryEntry[];
+}
 
 export const ADMIN_ROLE_OPTIONS: { label: string; value: AdminRole }[] = [
   { label: 'Técnico', value: 'TECNICO' },
@@ -69,7 +156,10 @@ export async function listProviderCompanies(
   supabase: SupabaseClient,
 ): Promise<AdminProviderCompany[]> {
   if (!PROVIDER_ROLE_AVAILABLE_FOR_ASSIGNMENT) return [];
-  const { data, error } = await supabase.from('company').select('id, nombre').order('nombre');
+  const { data, error } = await supabase
+    .from('company')
+    .select('id, nombre')
+    .order('nombre');
   if (error) throw error;
   return data ?? [];
 }
@@ -88,7 +178,8 @@ export async function createAdminUser(
       .select('id')
       .eq('id', input.companyId)
       .maybeSingle();
-    if (error || !company) throw new Error('La empresa del proveedor no es válida');
+    if (error || !company)
+      throw new Error('La empresa del proveedor no es válida');
   }
 
   const { data: authData, error: authError } =
@@ -96,6 +187,7 @@ export async function createAdminUser(
       email,
       password,
       email_confirm: true,
+      ...(!input.isActive ? { ban_duration: '876000h' } : {}),
       user_metadata: {
         username: emptyToNull(input.username),
         first_name: emptyToNull(input.firstName),
@@ -149,48 +241,14 @@ export async function updateAdminUserPassword(
   return { generatedPassword: input.generatePassword ? password : null };
 }
 
-export async function updateAdminUserRole(
-  supabase: SupabaseClient,
-  userId: string,
-  role: AdminRole,
-  companyId?: string | null,
-): Promise<AdminUserRow> {
-  const { data, error } = await supabase
-    .from('users')
-    .update({
-      role,
-      ...(role === 'PROVEEDOR' ? { id_company: companyId } : {}),
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', userId)
-    .select(USER_SELECT)
-    .single();
-
-  if (error) throw error;
-
-  return data as AdminUserRow;
-}
-
-export async function countActiveSuperadmins(
-  supabase: SupabaseClient,
-): Promise<number> {
-  const { count, error } = await supabase
-    .from('users')
-    .select('id', { count: 'exact', head: true })
-    .eq('role', 'SUPERADMIN')
-    .eq('is_active', true);
-
-  if (error) throw error;
-
-  return count ?? 0;
-}
-
 export async function listAssignableProperties(
   supabase: SupabaseClient,
 ): Promise<AdminPropertyRow[]> {
   const { data, error } = await supabase
     .from('properties')
-    .select('id, code, name, address, city, is_active, maintenance_priority, image_url')
+    .select(
+      'id, code, name, address, city, is_active, maintenance_priority, image_url',
+    )
     .eq('is_active', true)
     .order('name', { ascending: true })
     .limit(500);

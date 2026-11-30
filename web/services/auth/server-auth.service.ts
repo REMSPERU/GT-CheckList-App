@@ -2,8 +2,9 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { NextRequest } from 'next/server';
 
 import { getPublicSupabaseEnv } from '@/lib/supabase-env';
+import { normalizeGemaRole } from '../../../types/gema-role';
 
-import type { AdminRole, AdminUser } from '@/types/auth';
+import type { AdminUser } from '@/types/auth';
 
 interface SuperAdminSession {
   /** Cliente con service_role para operaciones internas del servidor. */
@@ -64,7 +65,7 @@ export function createServiceRoleSupabaseClient() {
   });
 }
 
-export async function requireSuperAdminSession(
+export async function requireWebSession(
   request: NextRequest,
 ): Promise<SuperAdminSession> {
   const accessToken = getBearerToken(request);
@@ -79,6 +80,19 @@ export async function requireSuperAdminSession(
   if (userError || !user) throw new Error('UNAUTHENTICATED');
 
   const supabase = createServiceRoleSupabaseClient();
+  // The Auth API has verified the JWT before we read its session identifier.
+  const claims = JSON.parse(
+    Buffer.from(accessToken.split('.')[1], 'base64url').toString(),
+  ) as {
+    session_id?: string;
+  };
+  const { data: activeSession, error: sessionError } = await supabase.rpc(
+    'gema_web_session_is_active',
+    { p_user: user.id, p_session: claims.session_id ?? '' },
+  );
+  if (sessionError) throw sessionError;
+  if (!activeSession) throw new Error('UNAUTHENTICATED');
+
   const { data: profile, error: profileError } = await supabase
     .from('users')
     .select('id, email, username, first_name, last_name, role, is_active')
@@ -86,7 +100,8 @@ export async function requireSuperAdminSession(
     .single();
 
   if (profileError || !profile?.is_active) throw new Error('FORBIDDEN');
-  if (profile.role !== 'SUPERADMIN') throw new Error('FORBIDDEN');
+  const role = normalizeGemaRole(profile.role);
+  if (!role || role === 'GUEST') throw new Error('FORBIDDEN');
 
   return {
     supabase,
@@ -97,49 +112,27 @@ export async function requireSuperAdminSession(
       username: profile.username,
       first_name: profile.first_name,
       last_name: profile.last_name,
-      role: profile.role as AdminRole,
+      role,
       is_active: profile.is_active,
     },
   };
 }
 
+export async function requireSuperAdminSession(
+  request: NextRequest,
+): Promise<SuperAdminSession> {
+  const session = await requireWebSession(request);
+  if (session.user.role !== 'SUPERADMIN') throw new Error('FORBIDDEN');
+  return session;
+}
+
 export async function requireAlexpertoAccessSession(
   request: NextRequest,
 ): Promise<AlexpertoAccessSession> {
-  const accessToken = getBearerToken(request);
-  if (!accessToken) throw new Error('UNAUTHENTICATED');
-
-  const authSupabase = createServerSupabaseClient(accessToken);
-  const {
-    data: { user },
-    error: userError,
-  } = await authSupabase.auth.getUser(accessToken);
-
-  if (userError || !user) throw new Error('UNAUTHENTICATED');
-
-  const supabase = createServiceRoleSupabaseClient();
-  const { data: profile, error: profileError } = await supabase
-    .from('users')
-    .select('id, email, username, first_name, last_name, role, is_active')
-    .eq('id', user.id)
-    .single();
-
-  if (profileError || !profile?.is_active) throw new Error('FORBIDDEN');
-  if (profile.role !== 'AUDITOR' && profile.role !== 'SUPERADMIN') {
+  const session = await requireWebSession(request);
+  if (session.user.role !== 'AUDITOR' && session.user.role !== 'SUPERADMIN') {
     throw new Error('FORBIDDEN');
   }
 
-  return {
-    supabase,
-    userSupabase: authSupabase,
-    user: {
-      id: profile.id,
-      email: profile.email ?? user.email ?? 'Usuario',
-      username: profile.username,
-      first_name: profile.first_name,
-      last_name: profile.last_name,
-      role: profile.role as AdminRole,
-      is_active: profile.is_active,
-    },
-  };
+  return session;
 }

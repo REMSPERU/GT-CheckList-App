@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import {
   Building2,
   Copy,
+  History,
   KeyRound,
   ShieldCheck,
   UserCog,
@@ -11,16 +12,37 @@ import {
 } from 'lucide-react';
 
 import { AdminTableShell } from '@/components/admin/admin-table-shell';
+import { AccountProfileModal } from '@/components/admin/account-profile-modal';
 import { AdminModal } from '@/components/ui/admin-modal';
 import { Alert } from '@/components/ui/alert';
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import { SearchInput } from '@/components/ui/search-input';
 import { SearchableSelectField } from '@/components/ui/searchable-select-field';
 import { useAdminUsers } from '@/hooks/admin/use-admin-users';
+import { useAdminSession } from '@/hooks/auth/use-admin-session';
 import { ADMIN_ROLE_OPTIONS } from '@/services/admin/users.service';
 import { PROVIDER_ROLE_AVAILABLE_FOR_ASSIGNMENT } from '../../../../types/gema-role';
 import type { AdminUserPropertyAccessRow, AdminUserRow } from '@/types/admin';
 import type { AdminRole } from '@/types/auth';
+
+const ACCOUNT_HISTORY_LABELS: Record<string, string> = {
+  create: 'Cuenta creada',
+  profile: 'Datos editados',
+  email: 'Correo cambiado',
+  role: 'Rol o empresa cambiados',
+  activate: 'Cuenta reactivada',
+  deactivate: 'Cuenta desactivada',
+  revoke: 'Sesiones cerradas',
+  delete: 'Cuenta eliminada',
+  password: 'Contraseña cambiada',
+  assign_property: 'Inmueble asignado',
+  remove_property: 'Acceso a inmueble retirado',
+};
+const historyDateFormat = new Intl.DateTimeFormat('es-PE', {
+  dateStyle: 'short',
+  timeStyle: 'short',
+  timeZone: 'America/Lima',
+});
 
 interface PendingConfirmation {
   title: string;
@@ -48,6 +70,10 @@ function getUserInitials(user: AdminUserRow) {
 
 export default function AdminUsersPage() {
   const users = useAdminUsers();
+  const { user: operator, handleSignOut } = useAdminSession();
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [accountFeedback, setAccountFeedback] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<PendingConfirmation | null>(
     null,
   );
@@ -61,10 +87,12 @@ export default function AdminUsersPage() {
   const [lastName, setLastName] = useState('');
   const [role, setRole] = useState<AdminRole>('TECNICO');
   const [companyId, setCompanyId] = useState('');
-  const [providerEdit, setProviderEdit] = useState<{ userId: string; companyId: string } | null>(null);
-  const editingProvider = providerEdit?.userId === users.selectedUser?.id
-    ? providerEdit
-    : null;
+  const [providerEdit, setProviderEdit] = useState<{
+    userId: string;
+    companyId: string;
+  } | null>(null);
+  const editingProvider =
+    providerEdit?.userId === users.selectedUser?.id ? providerEdit : null;
   const [isActive, setIsActive] = useState(true);
   const [password, setPassword] = useState('');
   const [generatePassword, setGeneratePassword] = useState(true);
@@ -129,6 +157,47 @@ export default function AdminUsersPage() {
       confirmLabel: 'Quitar',
       variant: 'danger',
       onConfirm: () => users.removeAccess(access.property_id),
+    });
+  }
+
+  function requestAccountAction(
+    action: 'activate' | 'deactivate' | 'revoke' | 'delete',
+  ) {
+    const account = users.selectedUser;
+    if (!account) return;
+    const name = getUserName(account);
+    const copy = {
+      activate: {
+        label: 'Reactivar cuenta',
+        description: `${name} recuperará el acceso con sus permisos actuales.`,
+      },
+      deactivate: {
+        label: 'Desactivar cuenta',
+        description: `Se bloqueará el acceso de ${name}, se cerrarán sus sesiones y se conservará su historial.`,
+      },
+      revoke: {
+        label: 'Cerrar sesiones',
+        description: `${name} deberá iniciar sesión nuevamente en sus dispositivos.`,
+      },
+      delete: {
+        label: 'Eliminar cuenta',
+        description: `Eliminar a ${name} es permanente. Solo se permite cuando la cuenta no tiene actividad ni registros asociados.`,
+      },
+    }[action];
+
+    setAccountFeedback(null);
+    setConfirmation({
+      title: copy.label,
+      description: copy.description,
+      confirmLabel: copy.label,
+      variant: action === 'activate' ? 'default' : 'danger',
+      onConfirm: async () => {
+        if (await users.manageAccount(account.id, { action })) {
+          setAccountFeedback(ACCOUNT_HISTORY_LABELS[action]);
+          if (action === 'revoke' && account.id === operator?.id)
+            await handleSignOut();
+        }
+      },
     });
   }
 
@@ -307,7 +376,9 @@ export default function AdminUsersPage() {
                   className="h-11 rounded-2xl border border-slate-200 bg-white px-3.5 text-sm font-bold text-slate-900">
                   <option value="">Seleccionar empresa</option>
                   {users.companies.map(company => (
-                    <option key={company.id} value={company.id}>{company.nombre}</option>
+                    <option key={company.id} value={company.id}>
+                      {company.nombre}
+                    </option>
                   ))}
                 </select>
               </label>
@@ -447,7 +518,69 @@ export default function AdminUsersPage() {
         </div>
       </AdminModal>
 
-      <Alert>{users.errorMessage}</Alert>
+      {isProfileOpen && users.selectedUser && (
+        <AccountProfileModal
+          key={users.selectedUser.id}
+          user={users.selectedUser}
+          error={users.errorMessage}
+          isSaving={users.isSaving}
+          onClose={() => setIsProfileOpen(false)}
+          onSave={async input => {
+            const account = users.selectedUser;
+            if (!account) return false;
+            const saved = await users.manageAccount(account.id, input);
+            if (saved) {
+              setAccountFeedback(ACCOUNT_HISTORY_LABELS[input.action]);
+              if (input.action === 'email' && account.id === operator?.id)
+                await handleSignOut();
+            }
+            return saved;
+          }}
+        />
+      )}
+      <AdminModal
+        open={isHistoryOpen}
+        title="Historial de cuentas"
+        description="Últimos 50 cambios registrados en Usuarios."
+        onClose={() => setIsHistoryOpen(false)}>
+        <div className="max-h-[60vh] overflow-auto px-6 py-4">
+          <Alert onRetry={users.loadHistory}>{users.historyError}</Alert>
+          {users.isLoadingHistory ? (
+            <p role="status" className="text-sm text-slate-600">
+              Cargando historial…
+            </p>
+          ) : users.history.length === 0 ? (
+            !users.historyError && (
+              <p className="text-sm text-slate-600">
+                Aún no hay cambios registrados.
+              </p>
+            )
+          ) : (
+            <ol className="m-0 divide-y divide-slate-100 p-0">
+              {users.history.map(entry => (
+                <li key={entry.id} className="grid gap-1 py-3 text-sm">
+                  <div className="flex flex-wrap justify-between gap-2">
+                    <strong className="text-slate-900">
+                      {ACCOUNT_HISTORY_LABELS[entry.action] ?? entry.action}
+                    </strong>
+                    <time
+                      className="text-slate-600"
+                      dateTime={entry.occurred_at}>
+                      {historyDateFormat.format(new Date(entry.occurred_at))}
+                    </time>
+                  </div>
+                  <span className="text-slate-600">
+                    {users.getAccountLabel(entry.target_id)} · Por{' '}
+                    {users.getAccountLabel(entry.actor_id)}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+      </AdminModal>
+      {!isProfileOpen && <Alert>{users.errorMessage}</Alert>}
+      <Alert variant="success">{accountFeedback}</Alert>
 
       <section className="grid min-h-0 grid-cols-[minmax(360px,520px)_minmax(420px,1fr)] gap-4 max-[1080px]:grid-cols-1">
         <AdminTableShell summary="Usuarios registrados" accent>
@@ -466,6 +599,30 @@ export default function AdminUsersPage() {
               className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#072e27] px-4 text-sm font-bold text-white shadow-xs border border-emerald-950/20 transition hover:bg-[#05221d]">
               <UserPlus size={17} />
               Nuevo usuario
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-2">
+            <label className="flex items-center gap-2 text-xs font-semibold text-slate-600">
+              Estado
+              <select
+                className="h-9 rounded-lg border border-slate-200 bg-white px-2 text-sm text-slate-800"
+                value={users.status}
+                onChange={event =>
+                  users.setStatus(event.target.value as typeof users.status)
+                }>
+                <option value="all">Todas las cuentas</option>
+                <option value="active">Activas</option>
+                <option value="inactive">Inactivas</option>
+              </select>
+            </label>
+            <button
+              type="button"
+              onClick={() => {
+                setIsHistoryOpen(true);
+                void users.loadHistory();
+              }}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-emerald-900 hover:bg-emerald-50">
+              <History size={16} aria-hidden="true" /> Historial
             </button>
           </div>
           <div className="max-h-[calc(100vh-178px)] min-h-[420px] overflow-auto divide-y divide-slate-100 max-[1080px]:max-h-none">
@@ -489,6 +646,7 @@ export default function AdminUsersPage() {
                   <button
                     key={user.id}
                     type="button"
+                    disabled={users.isSaving}
                     onClick={() => users.setSelectedUserId(user.id)}
                     className={`grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 text-left transition hover:bg-emerald-50/80 max-[620px]:grid-cols-1 ${
                       isSelected ? 'bg-emerald-50' : 'bg-transparent'
@@ -535,7 +693,7 @@ export default function AdminUsersPage() {
             summary="Detalle y accesos"
             accent
             className="flex h-full min-h-0 flex-col max-[1080px]:h-auto">
-            <div className="grid min-h-0 flex-1 grid-rows-[auto_auto_auto_auto_minmax(0,1fr)] gap-3 p-3 max-[1080px]:flex-none max-[1080px]:grid-rows-none">
+            <div className="grid min-h-0 flex-1 content-start gap-3 overflow-auto p-3 max-[1080px]:flex-none">
               {users.selectedUser ? (
                 <>
                   <div className="relative overflow-hidden rounded-[24px] bg-slate-950 p-4 text-white">
@@ -557,6 +715,57 @@ export default function AdminUsersPage() {
                     </div>
                   </div>
 
+                  <section className="grid gap-2 rounded-2xl border border-slate-200 bg-white p-3">
+                    <h2 className="m-0 text-sm font-bold text-slate-900">
+                      Gestión de cuenta
+                    </h2>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={users.isSaving}
+                        onClick={() => {
+                          setAccountFeedback(null);
+                          setIsProfileOpen(true);
+                        }}
+                        className="min-h-9 rounded-lg border border-slate-200 px-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50">
+                        Editar datos
+                      </button>
+                      <button
+                        type="button"
+                        disabled={users.isSaving}
+                        onClick={() => requestAccountAction('revoke')}
+                        className="min-h-9 rounded-lg border border-slate-200 px-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50">
+                        Cerrar sesiones
+                      </button>
+                      {users.selectedUser.id !== operator?.id && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={users.isSaving}
+                            onClick={() =>
+                              requestAccountAction(
+                                users.selectedUser!.is_active
+                                  ? 'deactivate'
+                                  : 'activate',
+                              )
+                            }
+                            className="min-h-9 rounded-lg border border-slate-200 px-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50">
+                            {users.selectedUser.is_active
+                              ? 'Desactivar'
+                              : 'Reactivar'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={users.isSaving}
+                            onClick={() => requestAccountAction('delete')}
+                            className="min-h-9 rounded-lg px-2.5 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">
+                            Eliminar cuenta
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </section>
+
                   <section className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-3">
                     <label className="grid gap-1 text-[0.68rem] font-black uppercase tracking-wider text-slate-500">
                       Rol
@@ -575,27 +784,43 @@ export default function AdminUsersPage() {
                       </select>
                     </label>
                     {PROVIDER_ROLE_AVAILABLE_FOR_ASSIGNMENT &&
-                    (users.selectedUser.role === 'PROVEEDOR' || editingProvider) ? (
+                    (users.selectedUser.role === 'PROVEEDOR' ||
+                      editingProvider) ? (
                       <div className="grid gap-2">
                         <label className="grid gap-1 text-xs font-bold text-slate-600">
                           Empresa del proveedor
                           <select
-                            value={editingProvider?.companyId ?? users.selectedUser.id_company ?? ''}
-                            onChange={event => setProviderEdit({
-                              userId: users.selectedUser!.id,
-                              companyId: event.target.value,
-                            })}
+                            value={
+                              editingProvider?.companyId ??
+                              users.selectedUser.id_company ??
+                              ''
+                            }
+                            onChange={event =>
+                              setProviderEdit({
+                                userId: users.selectedUser!.id,
+                                companyId: event.target.value,
+                              })
+                            }
                             className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm">
                             <option value="">Seleccionar empresa</option>
                             {users.companies.map(company => (
-                              <option key={company.id} value={company.id}>{company.nombre}</option>
+                              <option key={company.id} value={company.id}>
+                                {company.nombre}
+                              </option>
                             ))}
                           </select>
                         </label>
                         <button
                           type="button"
-                          disabled={!editingProvider?.companyId || users.isSaving}
-                          onClick={() => requestRoleChange('PROVEEDOR', editingProvider?.companyId)}
+                          disabled={
+                            !editingProvider?.companyId || users.isSaving
+                          }
+                          onClick={() =>
+                            requestRoleChange(
+                              'PROVEEDOR',
+                              editingProvider?.companyId,
+                            )
+                          }
                           className="justify-self-start rounded-xl bg-emerald-800 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">
                           Guardar proveedor
                         </button>
