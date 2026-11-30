@@ -38,6 +38,7 @@ export function getGemaPermissions(role: GemaRole | null) {
     canViewInventory: isAuditor || isSupervisor,
     canEditAssets: isAuditor || isSupervisor,
     canManageAssets: isSupervisor,
+    canCreateMobileAssets: isAdmin,
     canScheduleMaintenance: isSupervisor || isProvider,
     canExecuteMaintenance: isSupervisor || isProvider,
     canGenerateMaintenanceReports: isSupervisor || isProvider,

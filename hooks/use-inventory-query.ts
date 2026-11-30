@@ -154,10 +154,10 @@ export function useAllInventoryEquipamentos() {
 export function useCreateEquipo() {
   const queryClient = useQueryClient();
 
-  const { canManageAssets } = useUserRole();
+  const { canCreateMobileAssets } = useUserRole();
   return useMutation<unknown, Error, CreateEquipmentData>({
     mutationFn: data => {
-      if (!canManageAssets)
+      if (!canCreateMobileAssets)
         throw new Error('No tienes permiso para crear activos.');
       return createEquipment(data);
     },
