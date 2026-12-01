@@ -19,7 +19,7 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, type ComponentRef } from 'react';
 import { useTechnicians, useCreateMaintenance } from '@/hooks/use-maintenance';
 import { useUserRole } from '@/hooks/use-user-role';
 import { MaintenanceTypeEnum } from '@/types/api';
@@ -61,10 +61,10 @@ export default function ScheduleMaintenanceScreen() {
 
   // Prevent double submission
   const isSubmitting = useRef(false);
-  const formScrollRef = useRef<ScrollView>(null);
-  const hourScrollRef = useRef<ScrollView>(null);
-  const minuteScrollRef = useRef<ScrollView>(null);
-  const periodScrollRef = useRef<ScrollView>(null);
+  const formScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const hourScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const minuteScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const periodScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
 
   // Role check
   const { canScheduleMaintenance, isLoaded: roleLoaded } = useUserRole();
@@ -916,18 +916,18 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   bannerImage: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     width: '100%',
     height: '100%',
   },
   bannerPlaceholder: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: '#374151',
     justifyContent: 'center',
     alignItems: 'center',
   },
   bannerOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.4)',
   },
   bannerContent: {

@@ -124,7 +124,7 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(17, 24, 39, 0.12)',
   },
   menuContainer: {

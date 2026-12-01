@@ -29,10 +29,10 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7.1.0
         with:
           node-version: 22
       - run: node --check scripts/google-play-release.mjs
@@ -44,11 +44,11 @@ jobs:
     outputs:
       mobile: ${{ steps.mobile.outputs.changed }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7.1.0
         with:
           node-version: 22
       - name: Detectar cambios en la aplicación móvil
@@ -65,23 +65,25 @@ jobs:
     timeout-minutes: 75
     env:
       APP_ENV: production
-      GRADLE_OPTS: '-Dorg.gradle.jvmargs="-Xmx4g -XX:+HeapDumpOnOutOfMemoryError"'
+      GRADLE_OPTS: '-Dorg.gradle.caching=true -Dorg.gradle.jvmargs="-Xmx4g -XX:+HeapDumpOnOutOfMemoryError"'
       EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
       EXPO_PUBLIC_SUPABASE_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_KEY }}
       EXPO_PUBLIC_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_API_BASE_URL }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7.1.0
         with:
           node-version: 22
           cache: npm
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6.3.0
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6.4.1
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/dev' }}
       - run: npm ci
       - run: npm run lint
         env:
@@ -89,8 +91,21 @@ jobs:
       - name: Compilar AAB firmado de GEMA
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-        run: npx --yes eas-cli@16.32.0 build --platform android --profile production --local --non-interactive --output gema.aab
-      - uses: actions/upload-artifact@v4
+        run: |
+          set -eo pipefail
+          build_log=$(mktemp)
+          trap 'rm -f "$build_log"' EXIT
+          start=$SECONDS
+          npx --yes eas-cli@27.11.0 build --platform android --profile production --local --non-interactive --output gema.aab 2>&1 | tee "$build_log"
+          elapsed=$((SECONDS - start))
+          gradle_time=$(grep -oE 'BUILD SUCCESSFUL in ([0-9]+[hms] ?)+' "$build_log" | tail -n 1 || true)
+          gradle_time=${gradle_time#BUILD SUCCESSFUL in }
+          {
+            printf '### Duración de la compilación Android\n\n'
+            printf -- '- Compilación EAS completa: %d min %02d s\n' "$((elapsed / 60))" "$((elapsed % 60))"
+            printf -- '- Gradle: %s\n' "${gradle_time:-sin duración en el registro}"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: gema-candidato-android
           path: gema.aab
@@ -108,13 +123,13 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7.1.0
         with:
           node-version: 22
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: gema-candidato-android
       - uses: google-github-actions/auth@v3
@@ -141,10 +156,10 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7.1.0
         with:
           node-version: 22
       - name: Verificar migraciones en Supabase de producción

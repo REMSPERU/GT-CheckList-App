@@ -4,7 +4,7 @@ import {
   DarkTheme,
   DefaultTheme,
   ThemeProvider,
-} from '@react-navigation/native';
+} from 'expo-router/react-navigation';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
@@ -47,10 +47,10 @@ Sentry.init({
 
 // Global handler for unhandled promise rejections — captures to Sentry
 // instead of letting the app crash silently.
-if (typeof global !== 'undefined') {
-  const originalHandler = (global as any).ErrorUtils?.getGlobalHandler?.();
+if (typeof globalThis !== 'undefined') {
+  const originalHandler = (globalThis as any).ErrorUtils?.getGlobalHandler?.();
 
-  (global as any).ErrorUtils?.setGlobalHandler?.(
+  (globalThis as any).ErrorUtils?.setGlobalHandler?.(
     (error: Error, isFatal?: boolean) => {
       Sentry.captureException(error, {
         tags: { fatal: String(!!isFatal), handler: 'global' },

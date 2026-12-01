@@ -338,8 +338,8 @@ export function EquipmentList<T extends BaseEquipment>({
       data={items}
       renderItem={renderItem}
       keyExtractor={item => item.id}
-      ListHeaderComponent={ListHeaderComponent}
-      ListFooterComponent={ListFooterComponent}
+      ListHeaderComponent={ListHeaderComponent ?? undefined}
+      ListFooterComponent={ListFooterComponent ?? undefined}
       ListEmptyComponent={ListEmpty}
       refreshControl={
         onRefresh ? (
