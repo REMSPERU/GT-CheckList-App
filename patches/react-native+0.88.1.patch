@@ -1,0 +1,169 @@
+diff --git a/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/views/view/WindowUtil.kt b/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/views/view/WindowUtil.kt
+index b6fd707..ded7516 100644
+--- a/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/views/view/WindowUtil.kt
++++ b/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/views/view/WindowUtil.kt
+@@ -8,7 +8,6 @@
+ package com.facebook.react.views.view
+ 
+ import android.app.Activity
+-import android.graphics.Color
+ import android.os.Build
+ import android.view.View
+ import android.view.Window
+@@ -22,15 +21,6 @@ import androidx.core.view.WindowInsetsControllerCompat
+ import com.facebook.react.util.AndroidVersion
+ import com.facebook.react.views.common.UiModeUtils
+ 
+-// The light scrim color used in the platform API 29+
+-// https://cs.android.com/android/platform/superproject/+/master:frameworks/base/core/java/com/android/internal/policy/DecorView.java;drc=6ef0f022c333385dba2c294e35b8de544455bf19;l=142
+-internal val LightNavigationBarColor = Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
+-
+-// The dark scrim color used in the platform.
+-// https://cs.android.com/android/platform/superproject/+/master:frameworks/base/core/res/res/color/system_bar_background_semi_transparent.xml
+-// https://cs.android.com/android/platform/superproject/+/master:frameworks/base/core/res/remote_color_resources_res/values/colors.xml;l=67
+-internal val DarkNavigationBarColor = Color.argb(0x80, 0x1b, 0x1b, 0x1b)
+-
+ /**
+  * This does not enable or apply edge-to-edge behavior, it simply tracks whether it has been flagged
+  * as enabled elsewhere in the application.
+@@ -133,10 +123,7 @@ private fun Window.statusBarHide() {
+     }
+   } else {
+     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+-      // Ensure the content extends into the cutout area
+-      attributes.layoutInDisplayCutoutMode =
+-          WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+-      setDecorFitsSystemWindows(false)
++      WindowCompat.setDecorFitsSystemWindows(this, false)
+     }
+     addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+     clearFlags(WindowManager.LayoutParams.FLAG_FORCE_NOT_FULLSCREEN)
+@@ -153,9 +140,7 @@ private fun Window.statusBarShow() {
+     }
+   } else {
+     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+-      attributes.layoutInDisplayCutoutMode =
+-          WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+-      setDecorFitsSystemWindows(true)
++      WindowCompat.setDecorFitsSystemWindows(this, true)
+     }
+     addFlags(WindowManager.LayoutParams.FLAG_FORCE_NOT_FULLSCREEN)
+     clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+@@ -169,10 +154,8 @@ internal fun Window.enableEdgeToEdge() {
+   val insetsController = WindowInsetsControllerCompat(this, decorView)
+   val isDarkMode = UiModeUtils.isDarkMode(context)
+ 
+-  statusBarColor = Color.TRANSPARENT
+-
++  // The Activity and Dialog themes supply the bar colors and cutout policy.
+   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+-    navigationBarColor = Color.TRANSPARENT
+ 
+     val attributes = intArrayOf(android.R.attr.enforceNavigationBarContrast)
+     val typedArray = context.theme.obtainStyledAttributes(attributes)
+@@ -194,19 +177,8 @@ internal fun Window.enableEdgeToEdge() {
+     val isAppearanceLightNavigationBars =
+         Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !isDarkMode
+ 
+-    navigationBarColor =
+-        if (isAppearanceLightNavigationBars) LightNavigationBarColor else DarkNavigationBarColor
+     insetsController.isAppearanceLightNavigationBars = isAppearanceLightNavigationBars
+   }
+-
+-  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+-    attributes.layoutInDisplayCutoutMode =
+-        when {
+-          Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ->
+-              WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+-          else -> WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+-        }
+-  }
+ }
+ 
+ internal fun Window.disableEdgeToEdge() {
+diff --git a/node_modules/react-native/ReactAndroid/src/main/res/views/modal/values-night-v26/edge-to-edge.xml b/node_modules/react-native/ReactAndroid/src/main/res/views/modal/values-night-v26/edge-to-edge.xml
+new file mode 100644
+index 0000000..b98b7cb
+--- /dev/null
++++ b/node_modules/react-native/ReactAndroid/src/main/res/views/modal/values-night-v26/edge-to-edge.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++  <color name="rn_edge_to_edge_navigation_bar">#801B1B1B</color>
++</resources>
+diff --git a/node_modules/react-native/ReactAndroid/src/main/res/views/modal/values-night-v29/edge-to-edge.xml b/node_modules/react-native/ReactAndroid/src/main/res/views/modal/values-night-v29/edge-to-edge.xml
+new file mode 100644
+index 0000000..a0819fd
+--- /dev/null
++++ b/node_modules/react-native/ReactAndroid/src/main/res/views/modal/values-night-v29/edge-to-edge.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++  <color name="rn_edge_to_edge_navigation_bar">#00000000</color>
++</resources>
+diff --git a/node_modules/react-native/ReactAndroid/src/main/res/views/modal/values-v26/edge-to-edge.xml b/node_modules/react-native/ReactAndroid/src/main/res/views/modal/values-v26/edge-to-edge.xml
+new file mode 100644
+index 0000000..40aea52
+--- /dev/null
++++ b/node_modules/react-native/ReactAndroid/src/main/res/views/modal/values-v26/edge-to-edge.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++  <color name="rn_edge_to_edge_navigation_bar">#E6FFFFFF</color>
++</resources>
+diff --git a/node_modules/react-native/ReactAndroid/src/main/res/views/modal/values-v28/edge-to-edge.xml b/node_modules/react-native/ReactAndroid/src/main/res/views/modal/values-v28/edge-to-edge.xml
+new file mode 100644
+index 0000000..fe1d66c
+--- /dev/null
++++ b/node_modules/react-native/ReactAndroid/src/main/res/views/modal/values-v28/edge-to-edge.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++  <!-- API 28–29 supports shortEdges. -->
++  <integer name="rn_edge_to_edge_cutout_mode">1</integer>
++</resources>
+diff --git a/node_modules/react-native/ReactAndroid/src/main/res/views/modal/values-v29/edge-to-edge.xml b/node_modules/react-native/ReactAndroid/src/main/res/views/modal/values-v29/edge-to-edge.xml
+new file mode 100644
+index 0000000..a0819fd
+--- /dev/null
++++ b/node_modules/react-native/ReactAndroid/src/main/res/views/modal/values-v29/edge-to-edge.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++  <color name="rn_edge_to_edge_navigation_bar">#00000000</color>
++</resources>
+diff --git a/node_modules/react-native/ReactAndroid/src/main/res/views/modal/values-v30/edge-to-edge.xml b/node_modules/react-native/ReactAndroid/src/main/res/views/modal/values-v30/edge-to-edge.xml
+new file mode 100644
+index 0000000..38cc38f
+--- /dev/null
++++ b/node_modules/react-native/ReactAndroid/src/main/res/views/modal/values-v30/edge-to-edge.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++  <!-- always is available starting at API 30. -->
++  <integer name="rn_edge_to_edge_cutout_mode">3</integer>
++</resources>
+diff --git a/node_modules/react-native/ReactAndroid/src/main/res/views/modal/values/edge-to-edge.xml b/node_modules/react-native/ReactAndroid/src/main/res/views/modal/values/edge-to-edge.xml
+new file mode 100644
+index 0000000..449f607
+--- /dev/null
++++ b/node_modules/react-native/ReactAndroid/src/main/res/views/modal/values/edge-to-edge.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++  <color name="rn_edge_to_edge_navigation_bar">#801B1B1B</color>
++  <integer name="rn_edge_to_edge_cutout_mode">0</integer>
++</resources>
+diff --git a/node_modules/react-native/ReactAndroid/src/main/res/views/modal/values/themes.xml b/node_modules/react-native/ReactAndroid/src/main/res/views/modal/values/themes.xml
+index 24d5b63..9efa0b3 100644
+--- a/node_modules/react-native/ReactAndroid/src/main/res/views/modal/values/themes.xml
++++ b/node_modules/react-native/ReactAndroid/src/main/res/views/modal/values/themes.xml
+@@ -8,6 +8,8 @@
+     <item name="android:windowBackground">@android:color/transparent</item>
+     <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+     <item name="android:statusBarColor">@android:color/transparent</item>
++    <item name="android:navigationBarColor">@color/rn_edge_to_edge_navigation_bar</item>
++    <item name="android:windowLayoutInDisplayCutoutMode">@integer/rn_edge_to_edge_cutout_mode</item>
+   </style>
+ 
+   <style name="Theme.FullScreenDialogAnimatedSlide" parent="Theme.FullScreenDialog">

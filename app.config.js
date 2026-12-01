@@ -1,4 +1,32 @@
-import { withAppBuildGradle } from 'expo/config-plugins';
+import {
+  AndroidConfig,
+  withAndroidStyles,
+  withAppBuildGradle,
+} from 'expo/config-plugins';
+
+function withEdgeToEdgeTheme(config) {
+  return withAndroidStyles(config, config => {
+    const items = {
+      'android:navigationBarColor': '@color/rn_edge_to_edge_navigation_bar',
+      'android:windowLayoutInDisplayCutoutMode':
+        '@integer/rn_edge_to_edge_cutout_mode',
+    };
+
+    for (const [name, value] of Object.entries(items)) {
+      config.modResults = AndroidConfig.Styles.assignStylesValue(
+        config.modResults,
+        {
+          add: true,
+          name,
+          value,
+          parent: AndroidConfig.Styles.getAppThemeGroup(),
+        },
+      );
+    }
+
+    return config;
+  });
+}
 
 function withMaterialComponents(config) {
   return withAppBuildGradle(config, config => {
@@ -101,6 +129,8 @@ export default ({ config }) => {
         'expo-build-properties',
         {
           android: {
+            // El AAR precompilado de React Native no incluye el parche de WindowUtil.
+            buildReactNativeFromSource: true,
             minSdkVersion: 24,
             enableMinifyInReleaseBuilds: true,
             enableShrinkResourcesInReleaseBuilds: true,
@@ -111,6 +141,7 @@ export default ({ config }) => {
       'expo-web-browser',
       'expo-sqlite',
       withMaterialComponents,
+      withEdgeToEdgeTheme,
       // Sentry: uploads source maps on EAS build and configures the native SDK
       // [
       //   '@sentry/react-native/expo',

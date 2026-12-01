@@ -3,6 +3,7 @@
   "main": "expo-router/entry",
   "version": "1.0.128",
   "scripts": {
+    "postinstall": "patch-package --error-on-fail",
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",
@@ -71,9 +72,19 @@
     "baseline-browser-mapping": "^2.9.11",
     "eslint": "^9.25.0",
     "eslint-config-expo": "~58.0.4",
+    "patch-package": "8.0.1",
     "prettier": "^3.7.4",
     "react-native-svg-transformer": "^1.5.3",
     "typescript": "~6.0.3"
+  },
+  "expo": {
+    "autolinking": {
+      "android": {
+        "buildFromSource": [
+          "expo-image-picker"
+        ]
+      }
+    }
   },
   "private": true
 }

@@ -1,0 +1,77 @@
+diff --git a/node_modules/expo-image-picker/android/src/main/AndroidManifest.xml b/node_modules/expo-image-picker/android/src/main/AndroidManifest.xml
+index 2daeb01..ce34db2 100644
+--- a/node_modules/expo-image-picker/android/src/main/AndroidManifest.xml
++++ b/node_modules/expo-image-picker/android/src/main/AndroidManifest.xml
+@@ -29,7 +29,7 @@
+       tools:replace="android:exported" />
+     <activity
+       android:name="expo.modules.imagepicker.ExpoCropImageActivity"
+-      android:theme="@style/Theme.AppCompat.DayNight"
++      android:theme="@style/Theme.ExpoImagePicker.Crop"
+       android:exported="false"
+       tools:replace="android:exported" />
+     <!-- https://developer.android.com/guide/topics/manifest/provider-element.html -->
+diff --git a/node_modules/expo-image-picker/android/src/main/java/expo/modules/imagepicker/ExpoCropImageActivity.kt b/node_modules/expo-image-picker/android/src/main/java/expo/modules/imagepicker/ExpoCropImageActivity.kt
+index d919a8d..73d6192 100644
+--- a/node_modules/expo-image-picker/android/src/main/java/expo/modules/imagepicker/ExpoCropImageActivity.kt
++++ b/node_modules/expo-image-picker/android/src/main/java/expo/modules/imagepicker/ExpoCropImageActivity.kt
+@@ -155,6 +155,7 @@ class ExpoCropImageActivity :
+     }
+   }
+ 
++  @Suppress("DEPRECATION")
+   private fun applyWindowCustomization(colors: CustomizationColors) {
+     // Remove action bar elevation for a flat design
+     supportActionBar?.elevation = 0f
+@@ -163,8 +164,12 @@ class ExpoCropImageActivity :
+       // Create a view that will sit behind the status bar, colored to match the toolbar
+       val statusBarView = View(context).apply { setBackgroundColor(colors.toolbarColor) }
+ 
+-      // Draw content edge-to-edge, behind system bars
+-      WindowCompat.enableEdgeToEdge(this)
++      // The crop Activity theme supplies transparent bars and the cutout policy.
++      WindowCompat.setDecorFitsSystemWindows(this, false)
++      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
++        isStatusBarContrastEnforced = false
++        isNavigationBarContrastEnforced = false
++      }
+ 
+       // Set system bar icon colors based on the current theme (dark icons on light bg, and vice versa)
+       WindowInsetsControllerCompat(this, decorView).run {
+diff --git a/node_modules/expo-image-picker/android/src/main/res/values-v28/edge-to-edge.xml b/node_modules/expo-image-picker/android/src/main/res/values-v28/edge-to-edge.xml
+new file mode 100644
+index 0000000..cb689f9
+--- /dev/null
++++ b/node_modules/expo-image-picker/android/src/main/res/values-v28/edge-to-edge.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++  <!-- API 28–29 supports shortEdges. -->
++  <integer name="expo_crop_cutout_mode">1</integer>
++</resources>
+diff --git a/node_modules/expo-image-picker/android/src/main/res/values-v30/edge-to-edge.xml b/node_modules/expo-image-picker/android/src/main/res/values-v30/edge-to-edge.xml
+new file mode 100644
+index 0000000..995f240
+--- /dev/null
++++ b/node_modules/expo-image-picker/android/src/main/res/values-v30/edge-to-edge.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++  <!-- always is available starting at API 30. -->
++  <integer name="expo_crop_cutout_mode">3</integer>
++</resources>
+diff --git a/node_modules/expo-image-picker/android/src/main/res/values/edge-to-edge.xml b/node_modules/expo-image-picker/android/src/main/res/values/edge-to-edge.xml
+new file mode 100644
+index 0000000..50c2d9b
+--- /dev/null
++++ b/node_modules/expo-image-picker/android/src/main/res/values/edge-to-edge.xml
+@@ -0,0 +1,9 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++  <style name="Theme.ExpoImagePicker.Crop" parent="Theme.AppCompat.DayNight">
++    <item name="android:statusBarColor">@android:color/transparent</item>
++    <item name="android:navigationBarColor">@android:color/transparent</item>
++    <item name="android:windowLayoutInDisplayCutoutMode">@integer/expo_crop_cutout_mode</item>
++  </style>
++  <integer name="expo_crop_cutout_mode">0</integer>
++</resources>
