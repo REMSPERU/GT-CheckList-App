@@ -1,5 +1,8 @@
 import { withAppBuildGradle } from 'expo/config-plugins';
 
+const { build: easBuild } = require('./eas.json');
+const EAS_PROJECT_ID = 'b24cca70-6ef8-452b-b7ef-fe01ba8a46bb';
+
 function withMaterialComponents(config) {
   return withAppBuildGradle(config, config => {
     const gradle = config.modResults;
@@ -27,6 +30,11 @@ export default ({ config }) => {
 
   const isProd = env === 'production';
   const isPreview = env === 'preview';
+  const updateChannel = isProd
+    ? easBuild.production.channel
+    : isPreview
+      ? easBuild.preview.channel
+      : undefined;
 
   return {
     ...config,
@@ -42,6 +50,16 @@ export default ({ config }) => {
     scheme: 'gema',
 
     userInterfaceStyle: 'automatic',
+    runtimeVersion: { policy: 'fingerprint' },
+    updates: {
+      enabled: Boolean(updateChannel),
+      url: `https://u.expo.dev/${EAS_PROJECT_ID}`,
+      checkAutomatically: 'ON_LOAD',
+      fallbackToCacheTimeout: 0,
+      requestHeaders: updateChannel
+        ? { 'expo-channel-name': updateChannel }
+        : undefined,
+    },
 
     android: {
       adaptiveIcon: {
@@ -129,7 +147,7 @@ export default ({ config }) => {
     extra: {
       router: {},
       eas: {
-        projectId: 'b24cca70-6ef8-452b-b7ef-fe01ba8a46bb',
+        projectId: EAS_PROJECT_ID,
       },
     },
 
