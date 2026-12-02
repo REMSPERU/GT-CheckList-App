@@ -80,7 +80,7 @@ test('Producción requiere el AAB exacto y disponible en Pruebas internas', asyn
       false,
     );
 
-    name = 'candidato-de-otro-commit';
+    name = 'GEMA OTA ' + fingerprint('HEAD');
     await assert.rejects(release('production'), /no está activo/);
     assert.equal(
       calls.some(([method]) => method === 'PUT'),

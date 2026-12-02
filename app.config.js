@@ -31,7 +31,7 @@ export default ({ config }) => {
   const isProd = env === 'production';
   const isPreview = env === 'preview';
   const updateChannel = isProd
-    ? easBuild.production.channel
+    ? process.env.GEMA_UPDATE_CHANNEL || easBuild.production.channel
     : isPreview
       ? easBuild.preview.channel
       : undefined;

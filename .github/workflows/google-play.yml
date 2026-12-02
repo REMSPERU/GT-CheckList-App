@@ -96,7 +96,7 @@ jobs:
           build_log=$(mktemp)
           trap 'rm -f "$build_log"' EXIT
           start=$SECONDS
-          npx --yes eas-cli@27.11.0 build --platform android --profile production --local --non-interactive --output gema.aab 2>&1 | tee "$build_log"
+          npx --yes eas-cli@27.11.0 build --platform android --profile play-test --local --non-interactive --output gema.aab 2>&1 | tee "$build_log"
           elapsed=$((SECONDS - start))
           gradle_time=$(grep -oE 'BUILD SUCCESSFUL in ([0-9]+[hms] ?)+' "$build_log" | tail -n 1 || true)
           gradle_time=${gradle_time#BUILD SUCCESSFUL in }
@@ -143,7 +143,7 @@ jobs:
       - name: Enviar el AAB firmado a Play
         env:
           PLAY_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
-        run: node scripts/google-play-release.mjs internal gema.aab
+        run: node scripts/google-play-release.mjs internal-ota gema.aab
 
   release-production:
     name: Promover candidato a Producción
