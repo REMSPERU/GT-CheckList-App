@@ -393,6 +393,7 @@ class SyncService {
   private reconnectPullTimeoutId: ReturnType<typeof setTimeout> | null = null;
   private initialized = false;
   private lastPullTimestamp = 0;
+  private pullWaitingForSession = false;
 
   // --- Centralized sync orchestrator state ---
   /** Monotonic counter for correlating sync operations in logs */
@@ -619,6 +620,7 @@ class SyncService {
     this.pendingSyncRequest = null;
     this.lastFullSyncTimestamp = 0;
     this.lastFullSyncAttemptTimestamp = 0;
+    this.pullWaitingForSession = false;
     this.syncCounter = 0;
     this._isInitialSyncDone = false;
     this.readyListeners.clear();
@@ -822,6 +824,14 @@ class SyncService {
     }
 
     await this._executeFullSync(reason, normalizedOptions);
+  }
+
+  /** Resume a download deferred while Supabase was restoring the session. */
+  async resumePendingPull() {
+    if (!this.pullWaitingForSession) return;
+
+    this.pullWaitingForSession = false;
+    await this.triggerSync('auth-session-restored', { force: true });
   }
 
   /**
@@ -1938,6 +1948,17 @@ class SyncService {
           return false;
         }
 
+        const {
+          data: { session },
+          error: sessionError,
+        } = await supabase.auth.getSession();
+        if (sessionError || !session) {
+          this.pullWaitingForSession = true;
+          log('[SYNC] Pull deferred — Supabase session unavailable');
+          return false;
+        }
+        this.pullWaitingForSession = false;
+
         // Throttle: skip if last pull was less than MIN_PULL_INTERVAL_MS ago
         const now = Date.now();
         if (!force && now - this.lastPullTimestamp < MIN_PULL_INTERVAL_MS) {
@@ -1948,11 +1969,9 @@ class SyncService {
         this.isSyncing = true;
         log('Starting Down-Sync...');
 
-        const localSession = await DatabaseService.getSession();
-        const currentUserId = localSession?.user_id || null;
-        const currentLocalUser = currentUserId
-          ? await DatabaseService.getLocalUserById(currentUserId)
-          : null;
+        const currentUserId = session.user.id;
+        const currentLocalUser =
+          await DatabaseService.getLocalUserById(currentUserId);
         const currentRole =
           currentLocalUser &&
           typeof currentLocalUser === 'object' &&
@@ -2196,6 +2215,14 @@ class SyncService {
           console.warn(
             `[SYNC] ${failedTables.length} table(s) failed to fetch: ${failedTables.join(', ')}. Local data preserved for failed tables.`,
           );
+        }
+
+        const {
+          data: { session: currentSession },
+        } = await supabase.auth.getSession();
+        if (currentSession?.user.id !== currentUserId) {
+          log('[SYNC] Pull discarded — Supabase session changed');
+          return false;
         }
 
         // Pass null for failed tables — bulkInsertMirrorData will skip them
