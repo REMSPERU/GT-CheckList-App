@@ -25,6 +25,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { persistLocalPhoto, saveToGallery } from '@/lib/photo-storage';
 import { Ionicons } from '@expo/vector-icons';
+import NetInfo from '@react-native-community/netinfo';
 
 import { AppAlertModal } from '@/components/app-alert-modal';
 import { CameraSourceSheet } from '@/components/maintenance/camera-source-sheet';
@@ -599,6 +600,24 @@ function ChecklistFormScreenContent() {
             );
 
         if (rows.length === 0) {
+          const network = await NetInfo.fetch();
+          const isOnline =
+            network.isConnected && network.isInternetReachable !== false;
+          const session = isOnline
+            ? (await supabase.auth.getSession()).data.session
+            : null;
+          if (!session) {
+            if (isMounted) {
+              setQuestions([]);
+              setAnswers({});
+              showAppAlert(
+                'Preguntas no disponibles',
+                'Conéctate e inicia sesión para descargar las preguntas del checklist.',
+              );
+            }
+            return;
+          }
+
           const { data, error } = await supabase
             .from('preguntas_equipamento')
             .select('*')

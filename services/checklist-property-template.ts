@@ -20,6 +20,12 @@ export async function getChecklistPropertyTemplate(
     return null;
   }
 
+  const {
+    data: { session },
+    error: sessionError,
+  } = await supabase.auth.getSession();
+  if (sessionError || !session) return null;
+
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 3500);
 
