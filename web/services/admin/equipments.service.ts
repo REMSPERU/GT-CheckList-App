@@ -7,7 +7,9 @@ import type {
   AdminEquipmentFilters,
   AdminEquipmentQrRow,
   AdminEquipmentRow,
+  AdminEquipmentTypeRow,
   AdminPaginatedResult,
+  AdminPropertyRow,
 } from '@/types/admin';
 
 import {
@@ -638,13 +640,100 @@ export async function listAdminEquipments(
   };
 }
 
+type QrEquipmentDetailRow = {
+  id_equipamento: string | null;
+  tipo: unknown;
+  tipo_bomba: unknown;
+  subtipo: unknown;
+  sub_tipo: unknown;
+};
+
+/** Loads both detail filters for one property without returning the full JSON. */
+export async function listQrEquipmentDetailOptions(
+  supabase: SupabaseClient,
+  filters: { propertyId: string; systemId: string; equipmentTypeId: string },
+  equipmentTypes: AdminEquipmentTypeRow[],
+  signal: AbortSignal,
+): Promise<Map<string, string[]>> {
+  const options = new Map<string, Set<string>>();
+  if (!filters.propertyId) return new Map();
+
+  const systemTypeIds = filters.systemId
+    ? equipmentTypes
+        .filter(type => type.systemId === filters.systemId)
+        .map(type => type.id)
+    : null;
+  if (systemTypeIds?.length === 0) return new Map();
+  const abbreviations = new Map(
+    equipmentTypes.map(type => [type.id, type.abreviatura]),
+  );
+
+  const pageSize = 1000;
+  for (let offset = 0; ; offset += pageSize) {
+    let query = supabase
+      .from('equipos')
+      .select(
+        'id_equipamento,tipo:equipment_detail->tipo,tipo_bomba:equipment_detail->tipo_bomba,subtipo:equipment_detail->subtipo,sub_tipo:equipment_detail->sub_tipo',
+      )
+      .eq('id_property', filters.propertyId)
+      .not('equipment_detail', 'is', null)
+      .order('id')
+      .range(offset, offset + pageSize - 1)
+      .abortSignal(signal);
+
+    if (systemTypeIds) query = query.in('id_equipamento', systemTypeIds);
+    if (filters.equipmentTypeId) {
+      query = query.eq('id_equipamento', filters.equipmentTypeId);
+    }
+
+    const { data, error } = await query;
+    if (error) throw error;
+
+    const rows = (data ?? []) as QrEquipmentDetailRow[];
+    for (const row of rows) {
+      const tipo = getEquipmentDetailType(
+        row,
+        row.id_equipamento ? abbreviations.get(row.id_equipamento) : null,
+      );
+      if (!tipo) continue;
+
+      const subtypes = options.get(tipo) ?? new Set<string>();
+      options.set(tipo, subtypes);
+      const rawSubtipo =
+        row.subtipo ||
+        row.sub_tipo ||
+        (row.tipo !== row.tipo_bomba ? row.tipo_bomba : undefined);
+      if (typeof rawSubtipo === 'string' && rawSubtipo.trim()) {
+        subtypes.add(rawSubtipo.trim());
+      }
+    }
+
+    if (rows.length < pageSize) break;
+  }
+
+  return new Map(
+    [...options]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([tipo, subtypes]) => [
+        tipo,
+        [...subtypes].sort((a, b) => a.localeCompare(b)),
+      ]),
+  );
+}
+
 export async function listAdminEquipmentsForQr(
   supabase: SupabaseClient,
   filters: Omit<AdminEquipmentFilters, 'page' | 'pageSize'>,
+  {
+    properties,
+    equipmentTypes,
+  }: {
+    properties: AdminPropertyRow[];
+    equipmentTypes: AdminEquipmentTypeRow[];
+  },
 ): Promise<AdminEquipmentQrRow[]> {
   const search = filters.search?.trim();
-  const propertyScope = await getEquipmentPropertyIds(supabase);
-  const equipmentTypes = await listAdminEquipmentTypes(supabase);
+  const propertyIds = properties.map(property => property.id);
   const equipmentTypesById = new Map(
     equipmentTypes.map(item => [item.id, item]),
   );
@@ -655,26 +744,26 @@ export async function listAdminEquipmentsForQr(
       ascending: true,
     });
 
-  query = query.in(
-    'id_property',
-    propertyScope.ids.length > 0 ? propertyScope.ids : [EMPTY_UUID],
-  );
-
   if (filters.status && filters.status !== 'TODOS') {
     query = query.eq('estatus', filters.status);
   }
 
-  if (filters.propertyIds?.length) {
-    query = query.in('id_property', filters.propertyIds);
-  } else if (filters.propertyId) {
+  if (filters.propertyId && !filters.propertyIds?.length) {
+    if (!propertyIds.includes(filters.propertyId)) return [];
     query = query.eq('id_property', filters.propertyId);
+  } else {
+    const requestedIds = filters.propertyIds;
+    const scope = requestedIds?.length
+      ? propertyIds.filter(id => requestedIds.includes(id))
+      : propertyIds;
+    if (!scope.length) return [];
+    query = query.in('id_property', scope);
   }
 
   if (filters.systemId) {
-    const matchedIds = await getEquipmentTypeIdsBySystem(
-      supabase,
-      filters.systemId,
-    );
+    const matchedIds = equipmentTypes
+      .filter(type => type.systemId === filters.systemId)
+      .map(type => type.id);
     query = query.in(
       'id_equipamento',
       matchedIds.length > 0 ? matchedIds : [EMPTY_UUID],
@@ -690,7 +779,7 @@ export async function listAdminEquipmentsForQr(
   }
 
   if (filters.city) {
-    const matchedPropIds = propertyScope.properties
+    const matchedPropIds = properties
       .filter(p => p.city === filters.city)
       .map(p => p.id);
     query = query.in(
