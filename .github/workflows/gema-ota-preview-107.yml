@@ -1,0 +1,72 @@
+name: Prueba OTA de GEMA Android 107
+
+on:
+  push:
+    branches: [feat/gema-ota-preview-107]
+    paths: [.github/workflows/gema-ota-preview-107.yml]
+
+permissions:
+  contents: read
+
+concurrency: gema-ota-preview-107
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      APP_ENV: production
+      GEMA_UPDATE_CHANNEL: preview
+      EXPO_NO_DOTENV: '1'
+      EXPECTED_RUNTIME: 37eaea4a30a22dde79d03c5e004c86daa473084b
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: 483b5466f89746cf2d280b5838c7a7862cb9346d
+          persist-credentials: false
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Exportar el bundle de Android con los valores de Pruebas internas
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_KEY }}
+          EXPO_PUBLIC_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_API_BASE_URL }}
+        run: |
+          : "${EXPO_PUBLIC_SUPABASE_URL:?}" "${EXPO_PUBLIC_SUPABASE_KEY:?}" "${EXPO_PUBLIC_API_BASE_URL:?}"
+          npx expo export --platform android --dump-assetmap --output-dir "$RUNNER_TEMP/gema-ota"
+      - name: Verificar el canal y el runtime de Android 107
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          npx --yes eas-cli@27.11.0 channel:view preview --json > "$RUNNER_TEMP/preview.json"
+          if ! npx --yes eas-cli@27.11.0 channel:view production --json > "$RUNNER_TEMP/production.json" 2> "$RUNNER_TEMP/production-error.txt"; then
+            if ! grep -Fq 'Could not find channel with the name production' "$RUNNER_TEMP/production-error.txt"; then
+              cat "$RUNNER_TEMP/production-error.txt" >&2
+              exit 1
+            fi
+            printf '{"currentPage":{"updateBranches":[]}}\n' > "$RUNNER_TEMP/production.json"
+          fi
+          jq -e --slurpfile production "$RUNNER_TEMP/production.json" '
+            .currentPage as $preview |
+            $preview.name == "preview" and $preview.isPaused != true and
+            ($preview.updateBranches | length) == 1 and
+            ($preview.updateBranches[0].id as $id |
+              all($production[0].currentPage.updateBranches[]; .id != $id))
+          ' "$RUNNER_TEMP/preview.json" > /dev/null
+
+          npx --yes eas-cli@27.11.0 fingerprint:generate --platform android --environment production --json > "$RUNNER_TEMP/fingerprint.json"
+          fingerprint=$(jq -er '.hash' "$RUNNER_TEMP/fingerprint.json")
+          if [[ "$fingerprint" != "$EXPECTED_RUNTIME" ]]; then
+            printf 'Runtime calculado %s. Runtime esperado de Android 107 %s.\n' "$fingerprint" "$EXPECTED_RUNTIME"
+            exit 1
+          fi
+      - name: Publicar la prueba en preview
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          npx --yes eas-cli@27.11.0 update --channel preview --platform android \
+            --environment production --message 'Prueba OTA para Android 107' \
+            --skip-bundler --input-dir "$RUNNER_TEMP/gema-ota" --non-interactive
