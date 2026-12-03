@@ -58,7 +58,7 @@ jobs:
           ' "$RUNNER_TEMP/preview.json" > /dev/null
 
           npx --yes eas-cli@27.11.0 fingerprint:generate --platform android --environment production --json > "$RUNNER_TEMP/fingerprint.json"
-          fingerprint=$(jq -er '.hash' "$RUNNER_TEMP/fingerprint.json")
+          fingerprint=$(sed -n '/^[{]/,/^[}]/p' "$RUNNER_TEMP/fingerprint.json" | jq -er '.hash')
           if [[ "$fingerprint" != "$EXPECTED_RUNTIME" ]]; then
             printf 'Runtime calculado %s. Runtime esperado de Android 107 %s.\n' "$fingerprint" "$EXPECTED_RUNTIME"
             exit 1
