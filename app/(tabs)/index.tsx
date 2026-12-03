@@ -1,5 +1,6 @@
 import { useMemo, type ReactNode } from 'react';
 import Constants from 'expo-constants';
+import * as Updates from 'expo-updates';
 import Feather from '@expo/vector-icons/Feather';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import Octicons from '@expo/vector-icons/Octicons';
@@ -36,6 +37,7 @@ function HomeScreen() {
   const { height } = useWindowDimensions();
   const isTallScreen = height >= 820;
   const appVersion = Constants.expoConfig?.version ?? '1.0.36';
+  const remotePreview = Updates.channel === 'preview' && !Updates.isEmbeddedLaunch;
   const {
     isTechnician,
     canViewInventory,
@@ -198,7 +200,9 @@ function HomeScreen() {
         ]}>
         <View style={[styles.sectionTitleWrapper, styles.sectionTitleRow]}>
           <Text style={styles.sectionTitle}>Inmueble de trabajo</Text>
-          <Text style={styles.versionText}>Version {appVersion}</Text>
+          <Text style={styles.versionText}>
+            Version {appVersion}{remotePreview ? ' · OTA' : ''}
+          </Text>
         </View>
 
         <BuildingHeroCard
