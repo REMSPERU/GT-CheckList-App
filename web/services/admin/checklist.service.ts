@@ -11,6 +11,7 @@ import type {
   AdminChecklistScheduleEquipmentItem,
   AdminChecklistScheduleFrequency,
   AdminChecklistScheduleRow,
+  AdminPropertyRow,
   AdminChecklistScheduleUpsertInput,
   AdminChecklistWorkdayConfigRow,
   AdminChecklistWorkdayExceptionRow,
@@ -308,20 +309,20 @@ export async function listAdminChecklistResponses(
 
 export async function listAdminChecklistSchedules(
   supabase: SupabaseClient,
+  property?: AdminPropertyRow,
 ): Promise<AdminChecklistScheduleRow[]> {
+  let scheduleQuery = supabase.from('checklist_schedules').select(SCHEDULE_COLUMNS);
+  let equipmentQuery = supabase.from('equipos').select('id_property, id_equipamento');
+  if (property) {
+    scheduleQuery = scheduleQuery.eq('property_id', property.id);
+    equipmentQuery = equipmentQuery.eq('id_property', property.id);
+  }
   const [properties, equipmentTypes, schedulesResult, equipmentResult] =
     await Promise.all([
-      listAdminProperties(supabase),
+      property ? Promise.resolve([property]) : listAdminProperties(supabase),
       listAdminEquipmentTypes(supabase),
-      supabase
-        .from('checklist_schedules')
-        .select(SCHEDULE_COLUMNS)
-        .order('updated_at', { ascending: false })
-        .limit(500),
-      supabase
-        .from('equipos')
-        .select('id_property, id_equipamento')
-        .limit(10000),
+      scheduleQuery.order('updated_at', { ascending: false }).limit(500),
+      equipmentQuery.limit(10000),
     ]);
 
   const { data, error } = schedulesResult;
@@ -365,6 +366,22 @@ export async function listAdminChecklistSchedules(
         equipmentCounts.get(`${item.property_id}:${item.equipamento_id}`) ?? 0,
     };
   });
+}
+
+export async function deleteAdminChecklistSchedule(
+  supabase: SupabaseClient,
+  propertyId: string,
+  scheduleId: string,
+): Promise<void> {
+  const { data, error } = await supabase
+    .from('checklist_schedules')
+    .delete()
+    .eq('property_id', propertyId)
+    .eq('id', scheduleId)
+    .select('id')
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error('La programación ya no existe o no pudo eliminarse.');
 }
 
 export async function getAdminChecklistSchedule(

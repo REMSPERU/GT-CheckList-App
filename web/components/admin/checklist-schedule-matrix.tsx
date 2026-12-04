@@ -6,12 +6,14 @@ const PAGE_SIZE = 12;
 
 interface ChecklistScheduleMatrixProps {
   schedules: AdminChecklistScheduleRow[];
+  scoped?: boolean;
   selectedScheduleId: string | null;
   onOpenSchedule: (schedule: AdminChecklistScheduleRow) => void;
 }
 
 export function ChecklistScheduleMatrix({
   schedules,
+  scoped = false,
   selectedScheduleId,
   onOpenSchedule,
 }: ChecklistScheduleMatrixProps) {
@@ -36,10 +38,10 @@ export function ChecklistScheduleMatrix({
   return (
     <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[980px] border-collapse text-left">
+        <table className={`w-full border-collapse text-left ${scoped ? 'min-w-[720px]' : 'min-w-[980px]'}`}>
           <thead className="bg-slate-50 text-xs font-black uppercase tracking-[0.11em] text-slate-500">
             <tr>
-              <th className="px-4 py-3">Inmueble</th>
+              {!scoped ? <th className="px-4 py-3">Inmueble</th> : null}
               <th className="px-4 py-3">Sistema / activo</th>
               <th className="px-4 py-3 text-center">Equipos</th>
               <th className="px-4 py-3">Regla</th>
@@ -55,11 +57,11 @@ export function ChecklistScheduleMatrix({
                   selectedScheduleId === schedule.id ? 'bg-emerald-50/70' : ''
                 }`}
                 key={schedule.id}>
-                <td className="px-4 py-3 align-top">
+                {!scoped ? <td className="px-4 py-3 align-top">
                   <strong className="block text-sm text-slate-950">
                     {schedule.propertyName}
                   </strong>
-                </td>
+                </td> : null}
                 <td className="px-4 py-3 align-top">
                   <span className="block text-xs font-black uppercase tracking-[0.1em] text-emerald-800">
                     {schedule.systemName}
@@ -112,7 +114,7 @@ export function ChecklistScheduleMatrix({
                     className="min-h-9 rounded-xl bg-slate-950 px-3 text-xs font-black text-white hover:bg-emerald-900"
                     type="button"
                     onClick={() => onOpenSchedule(schedule)}>
-                    Ver detalle
+                    {scoped ? 'Ver detalle' : 'Gestionar en inmueble'}
                   </button>
                 </td>
               </tr>
