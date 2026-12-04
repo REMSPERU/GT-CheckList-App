@@ -13,9 +13,11 @@ import {
   XCircle,
   ChevronDown,
   Pencil,
+  Printer,
 } from 'lucide-react';
 
 import { StatusBadge } from '@/components/admin/status-badge';
+import { QrPrintCard } from '@/components/admin/qr/qr-print-card';
 import { Alert } from '@/components/ui/alert';
 import type { AdminEquipmentDetailRow } from '@/types/admin';
 import { formatDateTime } from '@/utils/date';
@@ -116,7 +118,7 @@ export function EquipmentDetailView({
   }
 
   return (
-    <main className="grid gap-6 px-8 pb-8 pt-4 max-[640px]:px-[14px]">
+    <main className="asset-detail-page grid gap-6 px-8 pb-8 pt-4 max-[640px]:px-[14px]">
       <DetailHeader
         equipment={equipment}
         backHref={backHref}
@@ -124,6 +126,43 @@ export function EquipmentDetailView({
         backText={backText}
       />
       {errorMessage && <Alert>{errorMessage}</Alert>}
+
+      <section
+        aria-labelledby="equipment-qr-title"
+        className="asset-qr-section flex flex-wrap items-center gap-4 rounded-[22px] border border-slate-200/80 bg-white p-5 shadow-sm">
+        {equipment.codigo?.trim() && (
+          <div className="asset-qr-label w-36">
+            <QrPrintCard
+              item={{ ...equipment, codigo: equipment.codigo }}
+              showLogo={false}
+              logoDataUrl={null}
+              logoSize="normal"
+              printLogoSize={0}
+              logoRadius={0}
+            />
+          </div>
+        )}
+        <div>
+          <h2
+            id="equipment-qr-title"
+            className="m-0 text-base font-bold text-slate-900">
+            Código QR del activo
+          </h2>
+          {equipment.codigo?.trim() ? (
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-lg bg-emerald-800 px-3 text-sm font-bold text-white hover:bg-emerald-900">
+              <Printer className="h-4 w-4" aria-hidden="true" />
+              Imprimir QR
+            </button>
+          ) : (
+            <p className="mb-0 mt-1 text-sm text-slate-500">
+              Este activo no tiene código de inventario.
+            </p>
+          )}
+        </div>
+      </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6 items-start">
         {/* Sección Principal (Detalles) */}

@@ -4,6 +4,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { SearchInput } from '@/components/ui/search-input';
+import { PropertyChecklists } from '@/components/admin/property-checklists';
 import {
   ArrowLeft,
   MapPin,
@@ -218,8 +219,16 @@ function PropertyDetailContent() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  // Read search params
-  const activeTab = (searchParams.get('tab') as 'systems' | 'info') || 'systems';
+  const requestedTab = searchParams.get('tab');
+  const activeTab =
+    requestedTab === 'checklists' || requestedTab === 'info'
+      ? requestedTab
+      : 'systems';
+  const requestedPage = Number(searchParams.get('checklistPage'));
+  const checklistPage =
+    Number.isSafeInteger(requestedPage) && requestedPage > 0
+      ? requestedPage
+      : 1;
 
   // Helper to update search params
   const setQueryParams = (newParams: Record<string, string | null>) => {
@@ -836,9 +845,12 @@ function PropertyDetailContent() {
       </section>
 
       {/* Tabs Control */}
-      <section className="grid grid-cols-2 border-b border-slate-200/80 sm:flex">
+      <nav
+        aria-label="Secciones del inmueble"
+        className="grid grid-cols-3 border-b border-slate-200/80 sm:flex">
         <button
           type="button"
+          aria-pressed={activeTab === 'systems'}
           onClick={() => {
             setQueryParams({ tab: 'systems' });
             setIsEditing(false);
@@ -848,18 +860,33 @@ function PropertyDetailContent() {
               ? 'border-emerald-800 text-emerald-800'
               : 'border-transparent text-slate-500 hover:text-slate-800'
           }`}>
-          <span>Especialidades y activos</span>
+          <span>Activos</span>
           <span
             className={`rounded-full px-2 py-0.5 text-[10px] font-black shadow-sm ${
               activeTab === 'systems'
                 ? 'bg-emerald-100 text-emerald-800'
                 : 'bg-slate-100 text-slate-600'
             }`}>
-            {systemsWithCounts.length}
+            {equipos.length}
           </span>
         </button>
         <button
           type="button"
+          aria-pressed={activeTab === 'checklists'}
+          onClick={() => {
+            setQueryParams({ tab: 'checklists' });
+            setIsEditing(false);
+          }}
+          className={`flex items-center justify-center border-b-2 px-3 py-3 sm:px-5 text-sm font-bold transition-all -mb-[2px] ${
+            activeTab === 'checklists'
+              ? 'border-emerald-800 text-emerald-800'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}>
+          Checklists
+        </button>
+        <button
+          type="button"
+          aria-pressed={activeTab === 'info'}
           onClick={() => {
             setQueryParams({ tab: 'info' });
             setIsEditing(false);
@@ -869,9 +896,9 @@ function PropertyDetailContent() {
               ? 'border-emerald-800 text-emerald-800'
               : 'border-transparent text-slate-500 hover:text-slate-800'
           }`}>
-          <span>Información del inmueble</span>
+          <span>Información general</span>
         </button>
-      </section>
+      </nav>
 
       {/* Tab Panels */}
       {activeTab === 'systems' ? (
@@ -989,6 +1016,16 @@ function PropertyDetailContent() {
             </div>
           )}
         </section>
+      ) : activeTab === 'checklists' ? (
+        <PropertyChecklists
+          key={`${property.id}:${property.name}:${checklistPage}`}
+          propertyId={property.id}
+          buildingName={property.name}
+          page={checklistPage}
+          onPageChange={page =>
+            setQueryParams({ checklistPage: page === 1 ? null : String(page) })
+          }
+        />
       ) : (
         <section className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
           {!isEditing ? (

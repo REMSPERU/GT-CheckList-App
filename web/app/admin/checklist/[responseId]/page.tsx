@@ -25,9 +25,14 @@ function AdminChecklistResponseDetailContent() {
   const params = useParams<{ responseId: string }>();
   const searchParams = useSearchParams();
   const returnToParam = searchParams.get('returnTo');
-  const returnHref = returnToParam?.startsWith('/admin/checklist')
-    ? returnToParam
-    : '/admin/checklist/respuestas';
+  const propertyChecklistPath =
+    /^\/admin\/inmuebles\/[\da-f-]{36}\?tab=checklists(?:&checklistPage=\d+)?$/i;
+  const returnHref =
+    returnToParam &&
+    (returnToParam.startsWith('/admin/checklist') ||
+      propertyChecklistPath.test(returnToParam))
+      ? returnToParam
+      : '/admin/checklist/respuestas';
   const [response, setResponse] = useState<AdminChecklistResponseRow | null>(
     null,
   );
