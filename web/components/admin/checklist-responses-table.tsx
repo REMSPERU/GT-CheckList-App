@@ -24,6 +24,7 @@ interface ChecklistResponsesTableProps {
   isLoading: boolean;
   returnTo: string;
   footer: ReactNode;
+  emptyMessage?: string;
 }
 
 export function ChecklistResponsesTable({
@@ -34,6 +35,7 @@ export function ChecklistResponsesTable({
   isLoading,
   returnTo,
   footer,
+  emptyMessage = 'No hay respuestas para el filtro seleccionado.',
 }: ChecklistResponsesTableProps) {
   return (
     <AdminTableShell
@@ -44,7 +46,7 @@ export function ChecklistResponsesTable({
           : `${responses.length.toLocaleString('en-US')} de ${total.toLocaleString('en-US')} respuestas · página ${page.toLocaleString('en-US')} de ${totalPages.toLocaleString('en-US')}`
       }>
       {responses.length === 0 && !isLoading ? (
-        <EmptyState message="No hay respuestas para el filtro seleccionado." />
+        <EmptyState message={emptyMessage} />
       ) : (
         <>
           <div className="max-[760px]:hidden">
@@ -172,7 +174,7 @@ function ResponseCard({
       <Link
         className="inline-flex min-h-10 items-center justify-center rounded-xl bg-emerald-800 px-3 text-sm font-black text-white no-underline hover:bg-emerald-900"
         href={`/admin/checklist/${response.id}?returnTo=${encodeURIComponent(returnTo)}`}>
-        Revisar auditoría
+        Revisar checklist
       </Link>
     </article>
   );

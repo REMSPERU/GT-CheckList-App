@@ -122,6 +122,28 @@
     padding: 0 !important;
   }
 
+  .asset-detail-page:has(.asset-qr-label) {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .asset-detail-page:has(.asset-qr-label) > :not(.asset-qr-section),
+  .asset-qr-section:has(.asset-qr-label) > :not(.asset-qr-label) {
+    display: none !important;
+  }
+
+  .asset-qr-section:has(.asset-qr-label) {
+    display: block !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+
+  .asset-qr-label {
+    width: 58mm !important;
+  }
+
   .qr-print-controls,
   aside,
   nav,
