@@ -107,7 +107,11 @@ export function SearchableSelectField({
   }
 
   return (
-    <div className="relative">
+    <div
+      className="relative"
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setIsOpen(false);
+      }}>
       <input
         className="min-h-11 w-full rounded-[10px] border border-slate-300 bg-white px-3 py-2.5 text-[0.95rem] text-slate-900 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
         value={search}
@@ -121,7 +125,6 @@ export function SearchableSelectField({
 
           setIsOpen(true);
         }}
-        onBlur={() => window.setTimeout(() => setIsOpen(false), 120)}
         onKeyDown={handleKeyDown}
         placeholder={placeholder}
         disabled={disabled}

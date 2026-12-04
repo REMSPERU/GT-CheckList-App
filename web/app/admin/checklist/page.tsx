@@ -20,8 +20,10 @@ import {
   type AdminChecklistTab,
   useAdminChecklist,
 } from '@/hooks/admin/use-admin-checklist';
+import type { ChecklistScheduleScope } from '@/hooks/admin/use-checklist-schedule-scope';
 import type {
   AdminChecklistScheduleFrequency,
+  AdminChecklistScheduleProgressItem,
   AdminChecklistScheduleRow,
 } from '@/types/admin';
 
@@ -178,6 +180,7 @@ function AdminChecklistContent({ routeTab }: AdminChecklistContentProps) {
     checklist.selectedScheduleProperty &&
     checklist.selectedScheduleEquipmentType,
   );
+  const ruleVerified = checklist.scheduleScope?.rule.status === 'ready';
   const cannotScheduleEmptyScope =
     hasScheduleScope &&
     !checklist.loadingScheduleEquipments &&
@@ -617,9 +620,9 @@ function AdminChecklistContent({ routeTab }: AdminChecklistContentProps) {
                     <h2
                       id="schedule-editor-title"
                       className="m-0 mt-1 text-2xl font-black tracking-[-0.04em] text-slate-950">
-                      {checklist.selectedSchedule
+                      {ruleVerified && checklist.selectedSchedule
                         ? 'Editar regla existente'
-                        : 'Agregar nueva regla'}
+                        : 'Configurar regla'}
                     </h2>
                   </div>
                   <button
@@ -634,9 +637,7 @@ function AdminChecklistContent({ routeTab }: AdminChecklistContentProps) {
                   <section className="rounded-[26px] border border-emerald-900/10 bg-[linear-gradient(145deg,rgba(255,255,255,0.96),rgba(236,253,245,0.78))] p-5 shadow-[0_22px_54px_rgba(15,23,42,0.08)]">
                     <div className="mb-4">
                       <p className="m-0 text-xs font-black uppercase tracking-[0.18em] text-emerald-800">
-                        {checklist.selectedSchedule
-                          ? 'Editar regla'
-                          : 'Nueva regla'}
+                        Regla de programación
                       </p>
                       <h2 className="m-0 mt-1 text-2xl font-black tracking-[-0.04em] text-slate-950">
                         Define cuando se puede llenar
@@ -688,19 +689,12 @@ function AdminChecklistContent({ routeTab }: AdminChecklistContentProps) {
                         </div>
                       ) : null}
 
+                      <ScheduleSelectionState scope={checklist.scheduleScope} />
+
                       <ScheduleEquipmentPreview
                         equipments={checklist.scheduleEquipments}
                         isLoading={checklist.loadingScheduleEquipments}
                         hasSelection={hasScheduleScope}
-                      />
-
-                      <ScheduleSelectionState
-                        hasSelection={hasScheduleScope}
-                        selectedSchedule={checklist.selectedSchedule}
-                        equipmentCount={checklist.scheduleEquipments.length}
-                        isLoadingEquipments={
-                          checklist.loadingScheduleEquipments
-                        }
                       />
 
                       <div className="grid grid-cols-2 gap-3 max-[640px]:grid-cols-1">
@@ -856,6 +850,7 @@ function AdminChecklistContent({ routeTab }: AdminChecklistContentProps) {
                         type="button"
                         disabled={
                           !hasScheduleScope ||
+                          !ruleVerified ||
                           checklist.savingSchedule ||
                           checklist.loadingScheduleEquipments ||
                           cannotScheduleEmptyScope
@@ -880,15 +875,11 @@ function AdminChecklistContent({ routeTab }: AdminChecklistContentProps) {
                           Avance de la regla
                         </h2>
                       </div>
-                      <span className="rounded-full bg-slate-950 px-3 py-1.5 text-xs font-black text-white">
-                        {checklist.scheduleProgress?.pending.length ?? 0}{' '}
-                        pendientes
-                      </span>
                     </div>
 
                     <ScheduleProgressPanel
-                      isLoading={checklist.loadingScheduleProgress}
-                      progress={checklist.scheduleProgress}
+                      scope={checklist.scheduleScope}
+                      onRetry={checklist.retryScheduleScope}
                     />
                   </section>
                 </div>
@@ -1263,46 +1254,59 @@ function formatDateToDisplay(value: string) {
 }
 
 interface ScheduleSelectionStateProps {
-  hasSelection: boolean;
-  selectedSchedule: ReturnType<typeof useAdminChecklist>['selectedSchedule'];
-  equipmentCount: number;
-  isLoadingEquipments: boolean;
+  scope: ChecklistScheduleScope | null;
 }
 
-function ScheduleSelectionState({
-  hasSelection,
-  selectedSchedule,
-  equipmentCount,
-  isLoadingEquipments,
-}: ScheduleSelectionStateProps) {
-  if (!hasSelection) return null;
+function ScheduleSelectionState({ scope }: ScheduleSelectionStateProps) {
+  if (!scope) return null;
 
-  const hasExistingRule = Boolean(selectedSchedule);
+  const { rule, template } = scope;
+  let ruleLabel = 'Verificando regla…';
+  if (rule.status === 'error') ruleLabel = 'No se pudo verificar la regla.';
+  if (rule.status === 'ready') {
+    ruleLabel = rule.value
+      ? `Ya existe una regla ${rule.value.is_active ? 'activa' : 'pausada'}.`
+      : 'Este inmueble y tipo de activo aún no tienen regla.';
+  }
+
+  let templateLabel = 'Verificando plantilla…';
+  if (template.status === 'error') {
+    templateLabel = 'No se pudo verificar la plantilla.';
+  }
+  if (template.status === 'ready') {
+    switch (template.value.kind) {
+      case 'property':
+        templateLabel = `Plantilla del inmueble · versión ${template.value.version}`;
+        break;
+      case 'general':
+        templateLabel = 'Sin plantilla propia. Usa las preguntas generales activas.';
+        break;
+      case 'missing':
+        templateLabel = 'Falta la plantilla o preguntas generales activas.';
+        break;
+    }
+  }
 
   return (
-    <div
-      className={`rounded-2xl border px-4 py-3 ${
-        hasExistingRule
-          ? 'border-emerald-200 bg-emerald-50/80'
-          : 'border-amber-200 bg-amber-50/80'
-      }`}>
-      <span
-        className={`block text-[0.68rem] font-black uppercase tracking-[0.14em] ${
-          hasExistingRule ? 'text-emerald-800' : 'text-amber-800'
-        }`}>
-        {hasExistingRule ? 'Lista para editar' : 'Nueva programacion'}
-      </span>
-      <strong className="mt-1 block text-sm font-black text-slate-950">
-        {hasExistingRule
-          ? 'Ya existe una regla para esta combinacion.'
-          : 'No existe una regla para este inmueble y tipo.'}
-      </strong>
-      <p className="m-0 mt-1 text-xs font-semibold text-slate-600">
-        {isLoadingEquipments
-          ? 'Validando activos afectados...'
-          : `${equipmentCount} activo${equipmentCount === 1 ? '' : 's'} afectado${equipmentCount === 1 ? '' : 's'}.`}
-      </p>
-    </div>
+    <dl
+      aria-live="polite"
+      className="m-0 grid gap-3 rounded-2xl border border-slate-200 bg-white/85 px-4 py-3">
+      <div>
+        <dt className="text-xs font-bold text-slate-600">Regla</dt>
+        <dd className="m-0 mt-0.5 text-sm font-bold text-slate-900">{ruleLabel}</dd>
+      </div>
+      <div className="border-t border-slate-100 pt-2">
+        <dt className="text-xs font-bold text-slate-600">Plantilla</dt>
+        <dd
+          className={`m-0 mt-0.5 text-sm font-bold ${
+            template.status === 'ready' && template.value.kind === 'missing'
+              ? 'text-amber-800'
+              : 'text-slate-900'
+          }`}>
+          {templateLabel}
+        </dd>
+      </div>
+    </dl>
   );
 }
 
@@ -1397,30 +1401,54 @@ function ScheduleEquipmentPreview({
 }
 
 interface ScheduleProgressPanelProps {
-  isLoading: boolean;
-  progress: ReturnType<typeof useAdminChecklist>['scheduleProgress'];
+  scope: ChecklistScheduleScope | null;
+  onRetry: () => void;
 }
 
 function ScheduleProgressPanel({
-  isLoading,
-  progress,
+  scope,
+  onRetry,
 }: ScheduleProgressPanelProps) {
-  if (isLoading) {
+  if (scope?.progress?.status !== 'ready') {
+    let message = 'Selecciona un inmueble y un tipo de activo para consultar el avance.';
+    const hasError =
+      scope?.rule.status === 'error' ||
+      scope?.template.status === 'error' ||
+      scope?.progress?.status === 'error';
+    if (hasError) {
+      message = scope?.progress?.status === 'error'
+        ? 'No se pudo cargar el avance del rango.'
+        : 'No se pudo completar la verificación para mostrar el avance.';
+    } else if (scope?.progress?.status === 'loading') {
+      message = 'Cargando avance del rango…';
+    } else if (
+      scope?.template.status === 'ready' && scope.template.value.kind === 'missing'
+    ) {
+      message = 'Publica una plantilla o activa preguntas generales para que se pueda completar el checklist.';
+    } else if (scope?.rule.status === 'ready') {
+      message = 'Guarda una regla para consultar el avance.';
+    } else if (scope) {
+      message = 'Verificando la regla y la plantilla…';
+    }
+
     return (
-      <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-5 text-sm font-bold text-slate-500">
-        Cargando avance del rango...
+      <div className="mt-4 grid justify-items-start gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-5 text-sm font-semibold text-slate-700">
+        <p className="m-0" role="status">
+          {message}
+        </p>
+        {hasError && (
+          <button
+            className="rounded-lg border border-slate-200 bg-white px-3 py-2 font-bold text-emerald-800 hover:bg-emerald-50"
+            type="button"
+            onClick={onRetry}>
+            Reintentar consulta
+          </button>
+        )}
       </div>
     );
   }
 
-  if (!progress) {
-    return (
-      <div className="mt-4 rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-4 py-5 text-sm font-bold text-slate-500">
-        Selecciona una programación para ver activos pendientes.
-      </div>
-    );
-  }
-
+  const progress = scope.progress.value;
   return (
     <div className="mt-4 grid gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">
       <div className="flex items-center justify-between gap-3 max-[640px]:grid">
@@ -1458,9 +1486,7 @@ function ScheduleProgressPanel({
 
 interface ScheduleProgressListProps {
   title: string;
-  items: NonNullable<
-    ReturnType<typeof useAdminChecklist>['scheduleProgress']
-  >['pending'];
+  items: AdminChecklistScheduleProgressItem[];
   compact?: boolean;
 }
 
