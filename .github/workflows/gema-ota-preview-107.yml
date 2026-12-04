@@ -1,4 +1,4 @@
-name: Segunda prueba OTA de GEMA Android 107
+name: Tercera prueba OTA de GEMA Android 107
 
 on:
   push:
@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: 2c2587c45047c5058d67defc26ad7173cf43489d
+          ref: b2f741f3f8476934c99e88c3b61056f3771d0739
           persist-credentials: false
       - uses: actions/setup-node@v7.1.0
         with:
@@ -68,5 +68,5 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
           npx --yes eas-cli@27.11.0 update --channel preview --platform android \
-            --environment production --message 'Segunda prueba OTA de Android 107: aviso y recarga' \
+            --environment production --message 'Tercera prueba OTA de Android 107: aviso y recarga en la misma sesión' \
             --skip-bundler --input-dir "$RUNNER_TEMP/gema-ota" --non-interactive
