@@ -203,7 +203,7 @@ function HomeScreen() {
           <Text style={styles.sectionTitle}>Inmueble de trabajo</Text>
           <Text style={styles.versionText}>
             Version {appVersion}
-            {previewUpdate ? ' · OTA prueba 2' : ''}
+            {previewUpdate ? ' · OTA prueba 3' : ''}
           </Text>
         </View>
 
