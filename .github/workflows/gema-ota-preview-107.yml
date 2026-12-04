@@ -1,4 +1,4 @@
-name: Prueba OTA de GEMA Android 107
+name: Aviso OTA de GEMA Android 107
 
 on:
   push:
@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: 483b5466f89746cf2d280b5838c7a7862cb9346d
+          ref: 09b3207cd9b81d3e7bc092c989201a2c43f7f2a5
           persist-credentials: false
       - uses: actions/setup-node@v7.1.0
         with:
@@ -68,5 +68,5 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
           npx --yes eas-cli@27.11.0 update --channel preview --platform android \
-            --environment production --message 'Prueba OTA para Android 107' \
+            --environment production --message 'Aviso de actualización lista para Android 107' \
             --skip-bundler --input-dir "$RUNNER_TEMP/gema-ota" --non-interactive
