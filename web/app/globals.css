@@ -128,19 +128,12 @@
     padding: 0 !important;
   }
 
-  .asset-detail-page:has(.asset-qr-label) > :not(.asset-qr-section),
-  .asset-qr-section:has(.asset-qr-label) > :not(.asset-qr-label) {
+  .asset-detail-page:has(.asset-qr-label) > :not(.asset-qr-label) {
     display: none !important;
   }
 
-  .asset-qr-section:has(.asset-qr-label) {
-    display: block !important;
-    border: 0 !important;
-    box-shadow: none !important;
-    padding: 0 !important;
-  }
-
   .asset-qr-label {
+    display: block !important;
     width: 58mm !important;
   }
 
