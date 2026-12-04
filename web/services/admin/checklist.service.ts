@@ -661,6 +661,7 @@ function mapChecklistResponse(
     total_photos: item.total_photos,
     generalPhotos: item.evidencia_general_fotos ?? [],
     answers: item.respuestas_json?.respuestas ?? [],
+    verification: item.respuestas_json?.verification,
     estado_operatividad:
       (item.respuestas_json as any)?.resumen?.estado_operatividad ?? null,
   };

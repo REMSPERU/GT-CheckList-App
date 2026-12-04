@@ -1,0 +1,318 @@
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import {
+  CameraView,
+  useCameraPermissions,
+  type BarcodeScanningResult,
+} from 'expo-camera';
+import { useFocusEffect, useRouter } from 'expo-router';
+import {
+  ActivityIndicator,
+  Linking,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useQuery } from '@tanstack/react-query';
+
+import { useAuth } from '@/contexts/AuthContext';
+import { useUserRole } from '@/hooks/use-user-role';
+import { captureChecklistLocation } from '@/services/checklist-location';
+import { takeChecklistScan } from '@/services/checklist-qr-scan';
+import { getLocalChecklistQrEquipment } from '@/services/db/queries';
+import { DatabaseService } from '@/services/database';
+import type {
+  ChecklistLocationEvidence,
+  ChecklistVerification,
+} from '@/types/checklist-verification';
+import {
+  isLeuroPilot,
+  unconfirmedChecklistLocation,
+} from '@/utils/checklist-visit';
+import { extractEquipmentCode } from '@/utils/equipment-qr';
+
+interface ChecklistPilotGateProps {
+  propertyId: string;
+  equipmentTypeId: string;
+  equipmentId: string;
+  qrScanId?: string;
+  children: (verification: ChecklistVerification | null) => ReactNode;
+}
+
+export function ChecklistPilotGate(props: ChecklistPilotGateProps) {
+  const { user } = useAuth();
+  const { isTechnician } = useUserRole();
+  const { propertyId, equipmentId, equipmentTypeId } = props;
+  const scope = useQuery({
+    queryKey: [
+      'checklist-pilot-scope',
+      user?.id,
+      propertyId,
+      equipmentTypeId,
+      equipmentId,
+    ],
+    enabled: isTechnician && !!user && !!propertyId,
+    networkMode: 'always',
+    retry: false,
+    queryFn: async () => {
+      const property = await DatabaseService.getLocalPropertyById(propertyId);
+      if (!property)
+        throw new Error('Falta el inmueble en el inventario local.');
+      if (!isLeuroPilot(property)) return null;
+      const equipment = await getLocalChecklistQrEquipment(
+        propertyId,
+        equipmentTypeId,
+        equipmentId,
+      );
+      return { property, equipment };
+    },
+  });
+
+  if (!isTechnician) return props.children(null);
+  if (!user || !propertyId || (scope.isError && scope.data === undefined)) {
+    return (
+      <ChecklistQrScreen message="No se pudo verificar el inmueble. Sincroniza su inventario y vuelve a abrir el checklist." />
+    );
+  }
+  if (scope.isPending) return <ChecklistQrScreen loading />;
+  if (!scope.data) return props.children(null);
+
+  const { property, equipment } = scope.data;
+  const code = equipment?.codigo?.trim();
+  if (!equipment || !code || equipment.matches !== 1) {
+    return (
+      <ChecklistQrScreen
+        reportCode={code}
+        message="El código del equipo falta o no identifica un solo activo. Repórtalo a Gestión Técnica para que lo corrijan."
+      />
+    );
+  }
+
+  return (
+    <LeuroChecklistGate
+      key={`${user.id}:${propertyId}:${equipmentId}:${props.qrScanId ?? ''}`}
+      userId={user.id}
+      propertyId={propertyId}
+      equipmentId={equipmentId}
+      qrScanId={props.qrScanId}
+      code={code}
+      latitude={property.latitude}
+      longitude={property.longitude}>
+      {props.children}
+    </LeuroChecklistGate>
+  );
+}
+
+interface LeuroChecklistGateProps {
+  userId: string;
+  propertyId: string;
+  equipmentId: string;
+  qrScanId?: string;
+  code: string;
+  latitude: number | null;
+  longitude: number | null;
+  children: ChecklistPilotGateProps['children'];
+}
+
+function LeuroChecklistGate({
+  userId,
+  propertyId,
+  equipmentId,
+  qrScanId,
+  code,
+  latitude,
+  longitude,
+  children,
+}: LeuroChecklistGateProps) {
+  const [propertyAtOpening] = useState(() => ({ latitude, longitude }));
+  const [scannedAt, setScannedAt] = useState<string | null>(null);
+  const [location, setLocation] = useState<ChecklistLocationEvidence>(() =>
+    unconfirmedChecklistLocation('pending_at_save'),
+  );
+
+  useEffect(() => {
+    if (!qrScanId) return;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active)
+        setScannedAt(
+          takeChecklistScan(qrScanId, {
+            userId,
+            propertyId,
+            equipmentId,
+          }),
+        );
+    });
+    return () => {
+      active = false;
+    };
+  }, [qrScanId, userId, propertyId, equipmentId]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void captureChecklistLocation(propertyAtOpening, controller.signal).then(
+      value => {
+        if (!controller.signal.aborted) setLocation(value);
+      },
+    );
+    return () => controller.abort();
+  }, [propertyAtOpening]);
+
+  if (scannedAt) return children({ qrScannedAt: scannedAt, location });
+  return <ChecklistQrScreen code={code} onConfirm={setScannedAt} />;
+}
+
+function ChecklistQrScreen({
+  code,
+  onConfirm,
+  message,
+  loading,
+  reportCode = code,
+}: {
+  code?: string;
+  onConfirm?: (scannedAt: string) => void;
+  message?: string;
+  loading?: boolean;
+  reportCode?: string;
+}) {
+  const router = useRouter();
+  const [permission, requestPermission] = useCameraPermissions();
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [notice, setNotice] = useState('');
+  const confirmed = useRef(false);
+
+  useFocusEffect(useCallback(() => () => setCameraOpen(false), []));
+
+  const scan = ({ data }: BarcodeScanningResult) => {
+    if (!onConfirm || confirmed.current) return;
+    const scannedCode = extractEquipmentCode(data);
+    if (scannedCode.toUpperCase() !== code?.toUpperCase()) {
+      setNotice(
+        scannedCode
+          ? `Leíste ${scannedCode}. Escanea la etiqueta de ${code}.`
+          : 'Acerca la etiqueta QR del equipo e inténtalo de nuevo.',
+      );
+      return;
+    }
+
+    confirmed.current = true;
+    setCameraOpen(false);
+    onConfirm(new Date().toISOString());
+  };
+
+  const openCamera = async () => {
+    const result = permission?.granted ? permission : await requestPermission();
+    if (result.granted) setCameraOpen(true);
+    else setNotice('Habilita el acceso a la cámara para verificar el equipo.');
+  };
+
+  return (
+    <SafeAreaView style={styles.screen}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <View style={styles.card}>
+          <Text style={styles.title}>Verificar activo</Text>
+          {code ? <Text style={styles.code}>{code}</Text> : null}
+          {loading ? <ActivityIndicator color="#047857" /> : null}
+          <Text style={styles.text}>
+            {message ??
+              (loading
+                ? 'Cargando el inventario…'
+                : 'Escanea la etiqueta del activo para iniciar el checklist.')}
+          </Text>
+          {cameraOpen ? (
+            <CameraView
+              style={styles.camera}
+              facing="back"
+              barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+              onBarcodeScanned={scan}
+              onMountError={() => {
+                setCameraOpen(false);
+                setNotice('No se pudo abrir la cámara. Vuelve a intentarlo.');
+              }}
+            />
+          ) : null}
+          {notice ? (
+            <Text accessibilityLiveRegion="polite" style={styles.notice}>
+              {notice}
+            </Text>
+          ) : null}
+          {code ? (
+            <>
+              {!cameraOpen ? (
+                <Pressable
+                  accessibilityRole="button"
+                  style={styles.button}
+                  onPress={openCamera}>
+                  <Text style={styles.buttonText}>Escanear QR</Text>
+                </Pressable>
+              ) : null}
+              {permission && !permission.granted && !permission.canAskAgain ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => void Linking.openSettings()}>
+                  <Text style={styles.link}>Abrir configuración</Text>
+                </Pressable>
+              ) : null}
+              <Text style={styles.text}>
+                Si la etiqueta falta o no se lee, reporta el código del equipo a
+                Gestión Técnica. El checklist quedará pendiente.
+              </Text>
+            </>
+          ) : null}
+          {reportCode ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() =>
+                void Share.share({
+                  message: `Hola, reporto un problema con el QR del activo ${reportCode} en Leuro. El checklist quedó pendiente.`,
+                }).catch(() => {
+                  setNotice(
+                    'No se pudo abrir el menú para compartir el reporte.',
+                  );
+                })
+              }>
+              <Text style={styles.link}>Reportar problema con el QR</Text>
+            </Pressable>
+          ) : null}
+          <Pressable
+            accessibilityRole="button"
+            onPress={() =>
+              router.canGoBack() ? router.back() : router.replace('/')
+            }>
+            <Text style={styles.link}>Volver</Text>
+          </Pressable>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: '#f0fdf4' },
+  content: { flexGrow: 1, padding: 16, justifyContent: 'center' },
+  card: {
+    padding: 18,
+    gap: 12,
+    borderRadius: 18,
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: '#d1fae5',
+  },
+  title: { color: '#0f172a', fontSize: 22, fontWeight: '700' },
+  code: { color: '#065f46', fontSize: 16, fontWeight: '700' },
+  text: { color: '#475569', fontSize: 14, lineHeight: 20 },
+  notice: { color: '#92400e', fontSize: 14, fontWeight: '600' },
+  camera: { height: 200, borderRadius: 12, overflow: 'hidden' },
+  button: { backgroundColor: '#047857', padding: 13, borderRadius: 10 },
+  buttonText: { color: '#fff', fontWeight: '700', textAlign: 'center' },
+  link: { color: '#047857', fontWeight: '700', paddingVertical: 5 },
+});

@@ -29,6 +29,7 @@ import NetInfo from '@react-native-community/netinfo';
 
 import { AppAlertModal } from '@/components/app-alert-modal';
 import { CameraSourceSheet } from '@/components/maintenance/camera-source-sheet';
+import { ChecklistPilotGate } from '@/components/maintenance/checklist/checklist-pilot-gate';
 import { QuestionChecklistItem } from '@/components/maintenance/checklist/question-checklist-item';
 import type {
   ChecklistQuestionAnswer,
@@ -45,6 +46,11 @@ import { syncService } from '@/services/sync';
 import { getLocalProviderFindings } from '@/services/db/provider-findings';
 import type { ProviderFinding } from '@/types/provider-finding';
 import { getLocalExtraordinaryChecklists } from '@/services/db/extraordinary-checklists';
+import { useAuth } from '@/contexts/AuthContext';
+import {
+  CHECKLIST_LOCATION_LABELS,
+  type ChecklistVerification,
+} from '@/types/checklist-verification';
 
 type AnswerErrors = Record<string, { observation?: string; photos?: string }>;
 type EquipmentOperationalStatus = 'operativo' | 'stand_by' | 'inoperativo';
@@ -65,6 +71,7 @@ interface ChecklistAnswersJson {
   respuestas: ChecklistAnswerJsonItem[];
   checklist_template_id?: string;
   provider_finding_ids?: string[];
+  verification?: ChecklistVerification;
   resumen: {
     total_preguntas: number;
     total_ok: number;
@@ -423,7 +430,9 @@ const ChecklistQuestionRow = memo(function ChecklistQuestionRow({
 export default function ChecklistFormScreen() {
   const params = useLocalSearchParams<{
     buildingId?: string;
+    equipamentoId?: string;
     equipoId?: string;
+    qrScanId?: string;
   }>();
   const { canUseChecklists, canSubmitChecklists } = useUserRole();
 
@@ -432,13 +441,29 @@ export default function ChecklistFormScreen() {
       enabled={canUseChecklists}
       propertyId={params.buildingId}
       equipmentId={params.equipoId}>
-      {canSubmitChecklists ? <ChecklistFormScreenContent /> : <ChecklistReview />}
+      {canSubmitChecklists ? (
+        <ChecklistPilotGate
+          propertyId={params.buildingId ?? ''}
+          equipmentTypeId={params.equipamentoId ?? ''}
+          equipmentId={params.equipoId ?? ''}
+          qrScanId={params.qrScanId}>
+          {verification => <ChecklistFormScreenContent verification={verification} />}
+        </ChecklistPilotGate>
+      ) : (
+        <ChecklistReview />
+      )}
     </GemaPropertyAccess>
   );
 }
 
-function ChecklistFormScreenContent() {
+function ChecklistFormScreenContent({
+  verification,
+}: {
+  verification: ChecklistVerification | null;
+}) {
   const router = useRouter();
+  const { user } = useAuth();
+  const signedInUserId = user?.id;
   const { canScheduleChecklists, isTechnician } = useUserRole();
   const params = useLocalSearchParams<{
     buildingId: string;
@@ -1084,13 +1109,10 @@ function ChecklistFormScreenContent() {
 
     setIsSaving(true);
     try {
-      const { data } = await supabase.auth.getUser().catch(() => ({
-        data: { user: null },
-      }));
-      const localSession = data.user
-        ? null
-        : await DatabaseService.getSession();
-      const userId = data.user?.id || localSession?.user_id;
+      const localUserId =
+        signedInUserId ?? (await DatabaseService.getSession())?.user_id;
+      const userId =
+        localUserId ?? (await supabase.auth.getUser()).data.user?.id;
 
       if (!userId) {
         showAppAlert('Error', 'No se pudo obtener el usuario actual.');
@@ -1308,6 +1330,7 @@ function ChecklistFormScreenContent() {
       if (isTechnician && findingIds.length > 0) {
         respuestasJson.provider_finding_ids = findingIds;
       }
+      if (verification) respuestasJson.verification = verification;
       const hasObservation = respuestasJson.resumen.total_observadas > 0;
       const formStartedAt = new Date(startedAtMsRef.current).toISOString();
       const firstInteractionAt = firstInteractionAtMsRef.current
@@ -1410,7 +1433,9 @@ function ChecklistFormScreenContent() {
     schedulePreview.isLoading,
     schedulePreview.message,
     showAppAlert,
+    signedInUserId,
     validate,
+    verification,
   ]);
 
   const renderGeneralPhoto = useCallback(
@@ -1683,6 +1708,13 @@ function ChecklistFormScreenContent() {
               : styles.scheduleCardBlocked
             : styles.scheduleCardNoSchedule,
         ]}>
+        {verification && (
+          <Text style={styles.scheduleText}>
+            QR verificado · {verification.location.reason === 'pending_at_save'
+              ? 'Comprobando ubicación…'
+              : CHECKLIST_LOCATION_LABELS[verification.location.status]}
+          </Text>
+        )}
         <Text style={styles.scheduleTitle}>
           {params.extraordinaryId
             ? 'Checklist extraordinario'

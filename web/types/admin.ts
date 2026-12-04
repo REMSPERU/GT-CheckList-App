@@ -296,6 +296,7 @@ export interface AdminChecklistResponseRow {
   total_photos: number | null;
   generalPhotos: AdminChecklistPhotoRef[];
   answers: AdminChecklistAnswerItem[];
+  verification?: import('../../types/checklist-verification').ChecklistVerification;
   estado_operatividad?: string | null;
 }
 
