@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react';
 import Link from 'next/link';
+import QRCode from 'react-qr-code';
 import {
   ArrowLeft,
   MapPin,
@@ -14,6 +15,7 @@ import {
   ChevronDown,
   Pencil,
   Printer,
+  QrCode,
 } from 'lucide-react';
 
 import { StatusBadge } from '@/components/admin/status-badge';
@@ -117,6 +119,11 @@ export function EquipmentDetailView({
     );
   }
 
+  const equipmentCode = equipment.codigo;
+  const qrItem = equipmentCode?.trim()
+    ? { ...equipment, codigo: equipmentCode }
+    : null;
+
   return (
     <main className="asset-detail-page grid gap-6 px-8 pb-8 pt-4 max-[640px]:px-[14px]">
       <DetailHeader
@@ -127,46 +134,23 @@ export function EquipmentDetailView({
       />
       {errorMessage && <Alert>{errorMessage}</Alert>}
 
-      <section
-        aria-labelledby="equipment-qr-title"
-        className="asset-qr-section flex flex-wrap items-center gap-4 rounded-[22px] border border-slate-200/80 bg-white p-5 shadow-sm">
-        {equipment.codigo?.trim() && (
-          <div className="asset-qr-label w-36">
-            <QrPrintCard
-              item={{ ...equipment, codigo: equipment.codigo }}
-              showLogo={false}
-              logoDataUrl={null}
-              logoSize="normal"
-              printLogoSize={0}
-              logoRadius={0}
-            />
-          </div>
-        )}
-        <div>
-          <h2
-            id="equipment-qr-title"
-            className="m-0 text-base font-bold text-slate-900">
-            Código QR del activo
-          </h2>
-          {equipment.codigo?.trim() ? (
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-lg bg-emerald-800 px-3 text-sm font-bold text-white hover:bg-emerald-900">
-              <Printer className="h-4 w-4" aria-hidden="true" />
-              Imprimir QR
-            </button>
-          ) : (
-            <p className="mb-0 mt-1 text-sm text-slate-500">
-              Este activo no tiene código de inventario.
-            </p>
-          )}
+      {qrItem && (
+        <div className="asset-qr-label hidden">
+          <QrPrintCard
+            item={qrItem}
+            showLogo={false}
+            logoDataUrl={null}
+            logoSize="normal"
+            printLogoSize={0}
+            logoRadius={0}
+          />
         </div>
-      </section>
+      )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6 items-start">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:grid-rows-[auto_1fr]">
+        <EquipmentQr code={qrItem?.codigo} />
         {/* Sección Principal (Detalles) */}
-        <div className="space-y-6">
+        <div className="lg:col-start-1 lg:row-span-2 lg:row-start-1">
           {isElectricalPanel ? (
             <div className="rounded-[22px] border border-slate-200/80 bg-white shadow-sm overflow-hidden">
               <div className="flex items-center gap-3 border-b border-slate-100 bg-slate-50/50 px-6 py-4.5">
@@ -209,7 +193,7 @@ export function EquipmentDetailView({
         </div>
 
         {/* Barra Lateral (Contexto) */}
-        <div className="space-y-6">
+        <div className="space-y-6 lg:col-start-2 lg:row-start-2">
           {/* Card 1: Ubicación */}
           <div className="rounded-[22px] border border-slate-200/80 bg-white p-5 shadow-sm space-y-4">
             <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
@@ -484,6 +468,52 @@ function EquipmentInfoSection({
         <StatusBadge>{equipment.estatus}</StatusBadge>
       </div>
     </div>
+  );
+}
+
+function EquipmentQr({ code }: { code?: string }) {
+  return (
+    <section
+      aria-labelledby="equipment-qr-title"
+      className="flex items-center gap-4 rounded-[22px] border border-slate-200/80 bg-white p-4 shadow-sm lg:col-start-2 lg:row-start-1">
+      {code && (
+        <div className="shrink-0 rounded-xl bg-white p-2.5 ring-1 ring-slate-200">
+          <QRCode
+            title={`Código QR de ${code}`}
+            value={code}
+            size={80}
+            level="M"
+            className="block"
+          />
+        </div>
+      )}
+      <div className="min-w-0">
+        <h2
+          id="equipment-qr-title"
+          className="m-0 flex items-center gap-1.5 text-sm font-bold text-slate-800">
+          <QrCode className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+          QR del activo
+        </h2>
+        {code ? (
+          <>
+            <p className="mt-1 mb-0 break-words font-mono text-xs font-medium text-slate-500">
+              {code}
+            </p>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-bold text-emerald-800 transition-colors hover:border-emerald-200 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-emerald-700">
+              <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+              Imprimir QR
+            </button>
+          </>
+        ) : (
+          <p className="mt-1 mb-0 text-xs text-slate-500">
+            Este activo no tiene código de inventario.
+          </p>
+        )}
+      </div>
+    </section>
   );
 }
 
