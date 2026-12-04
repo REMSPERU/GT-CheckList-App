@@ -169,7 +169,9 @@ export async function initDatabase() {
           city TEXT,
           image_url TEXT,
           floor INTEGER,
-          basement INTEGER
+          basement INTEGER,
+          latitude REAL,
+          longitude REAL
         );
         
         CREATE TABLE IF NOT EXISTS local_users (
@@ -842,6 +844,16 @@ export async function initDatabase() {
       console.log('Migration: Added basement column to local_properties');
     } catch {
       // Column already exists
+    }
+
+    const propertyColumns = await db.getAllAsync<{ name: string }>(
+      'PRAGMA table_info(local_properties)',
+    );
+    if (!propertyColumns.some(column => column.name === 'latitude')) {
+      await db.execAsync('ALTER TABLE local_properties ADD COLUMN latitude REAL');
+    }
+    if (!propertyColumns.some(column => column.name === 'longitude')) {
+      await db.execAsync('ALTER TABLE local_properties ADD COLUMN longitude REAL');
     }
 
     // Migration v1.12: Add offline_equipos table and indexes for offline inventory writes

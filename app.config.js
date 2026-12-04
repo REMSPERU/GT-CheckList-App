@@ -103,6 +103,13 @@ export default ({ config }) => {
     plugins: [
       'expo-router',
       [
+        'expo-location',
+        {
+          locationWhenInUsePermission:
+            'GEMA usa tu ubicación al abrir un checklist del piloto para verificar el inmueble.',
+        },
+      ],
+      [
         'expo-splash-screen',
         {
           image: './assets/images/splash-icon.png',

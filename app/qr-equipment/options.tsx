@@ -36,7 +36,8 @@ export default function QREquipmentOptionsScreen() {
 function QREquipmentOptionsScreenContent() {
   const { canUseChecklists, canSubmitChecklists, isTechnician } = useUserRole();
   const router = useRouter();
-  const params = useLocalSearchParams<QREquipmentRouteParams>();
+  const params = useLocalSearchParams<QREquipmentRouteParams & { qrScanId?: string }>();
+  const qrScanId = params.qrScanId;
 
   const routeParams = useMemo<QREquipmentRouteParams>(
     () => ({
@@ -97,7 +98,10 @@ function QREquipmentOptionsScreenContent() {
               : 'Consultar los checklists realizados de este equipo.',
             iconName: 'fact-check',
             onPress: () => {
-              router.push({ pathname: '/checklist/form', params: routeParams });
+              router.push({
+                pathname: '/checklist/form',
+                params: { ...routeParams, qrScanId },
+              });
             },
           },
           {
@@ -114,7 +118,7 @@ function QREquipmentOptionsScreenContent() {
           },
         ] satisfies QREquipmentAction[]
       ).filter(action => showChecklist || action.key !== 'checklist'),
-    [showChecklist, canSubmitChecklists, routeParams, router],
+    [showChecklist, canSubmitChecklists, routeParams, qrScanId, router],
   );
 
   return (

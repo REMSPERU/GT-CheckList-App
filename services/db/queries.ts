@@ -88,6 +88,8 @@ export async function getLocalPropertyById(id: string) {
       image_url: row.image_url,
       floor: row.floor,
       basement: row.basement,
+      latitude: row.latitude as number | null,
+      longitude: row.longitude as number | null,
       // Map other default values for compatibility with PropertyResponse
       property_type: 'Unknown',
       is_active: true,
@@ -96,6 +98,24 @@ export async function getLocalPropertyById(id: string) {
       created_at: '',
     };
   });
+}
+
+export async function getLocalChecklistQrEquipment(
+  propertyId: string,
+  equipmentTypeId: string,
+  equipmentId: string,
+) {
+  await ensureInitialized();
+  const db = await dbPromise;
+  return db.getFirstAsync<{ codigo: string | null; matches: number }>(
+    `SELECT e.codigo,
+       (SELECT COUNT(*) FROM local_equipos candidate
+         WHERE UPPER(TRIM(candidate.codigo)) = UPPER(TRIM(e.codigo))) AS matches
+     FROM local_equipos e
+     WHERE e.id_property = ? AND e.id_equipamento = ? AND e.id = ?
+       AND UPPER(COALESCE(e.estatus, '')) <> 'INACTIVO'`,
+    [propertyId, equipmentTypeId, equipmentId],
+  );
 }
 
 export async function getEquipamentosByProperty(propertyId: string) {

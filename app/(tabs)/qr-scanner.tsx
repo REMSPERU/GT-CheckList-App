@@ -23,58 +23,8 @@ import type { BarcodeScanningResult } from 'expo-camera';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { DatabaseService } from '@/services/database';
 import { syncService } from '@/services/sync';
-
-function isValidEquipmentCode(value: string) {
-  return /^[A-Z0-9][A-Z0-9_-]{2,}$/i.test(value);
-}
-
-function extractEquipmentCode(rawValue: string) {
-  const value = rawValue.trim();
-
-  if (!value) {
-    return '';
-  }
-
-  if (isValidEquipmentCode(value)) {
-    return value;
-  }
-
-  try {
-    const parsed = JSON.parse(value) as Record<string, unknown>;
-    const jsonCode =
-      parsed.equipoCodigo ?? parsed.codigo ?? parsed.code ?? parsed.equipo;
-
-    if (typeof jsonCode === 'string' && isValidEquipmentCode(jsonCode.trim())) {
-      return jsonCode.trim();
-    }
-  } catch {
-    // QR legacy puede venir como texto plano o URL, no siempre como JSON.
-  }
-
-  try {
-    const url = new URL(value);
-    const queryCode =
-      url.searchParams.get('equipoCodigo') ??
-      url.searchParams.get('codigo') ??
-      url.searchParams.get('code') ??
-      url.searchParams.get('equipo');
-
-    if (queryCode?.trim() && isValidEquipmentCode(queryCode.trim())) {
-      return queryCode.trim();
-    }
-
-    const pathSegments = url.pathname.split('/').filter(Boolean);
-    const pathCode = pathSegments[pathSegments.length - 1]?.trim();
-
-    if (pathCode && isValidEquipmentCode(pathCode)) {
-      return pathCode;
-    }
-  } catch {
-    return '';
-  }
-
-  return '';
-}
+import { rememberChecklistScan } from '@/services/checklist-qr-scan';
+import { extractEquipmentCode } from '@/utils/equipment-qr';
 
 export default function QRScannerScreen() {
   const { isLoaded, canScanEquipment } = useUserRole();
@@ -84,13 +34,14 @@ export default function QRScannerScreen() {
 
 function QRScannerContent() {
   const { user } = useAuth();
-  const { hasAssignedPropertyScope } = useUserRole();
+  const { hasAssignedPropertyScope, isTechnician } = useUserRole();
   const router = useRouter();
   const { width } = useWindowDimensions();
   const scanSize = Math.min(Math.max(width - 64, 240), 320);
   const scanLockRef = useRef(false);
   const resetTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isActive, setIsActive] = useState(true);
+  const [isFocused, setIsFocused] = useState(false);
   const [isResolving, setIsResolving] = useState(false);
   const [scannedData, setScannedData] = useState<string | null>(null);
   const [scanMessage, setScanMessage] = useState<string | null>(null);
@@ -124,7 +75,9 @@ function QRScannerContent() {
 
   useFocusEffect(
     useCallback(() => {
+      setIsFocused(true);
       resetScanner();
+      return () => setIsFocused(false);
     }, [resetScanner]),
   );
 
@@ -215,6 +168,13 @@ function QRScannerContent() {
           }
         }
         setIsResolving(false);
+        const qrScanId = isTechnician && user
+          ? rememberChecklistScan({
+              userId: user.id,
+              propertyId: launchData.buildingId,
+              equipmentId: launchData.equipoId,
+            })
+          : undefined;
         router.push({
           pathname: '/qr-equipment/options',
           params: {
@@ -227,6 +187,7 @@ function QRScannerContent() {
             equipoCodigo: launchData.equipoCodigo,
             equipoUbicacion: launchData.equipoUbicacion,
             equipoDetalleUbicacion: launchData.equipoDetalleUbicacion ?? '',
+            qrScanId,
           },
         });
       } catch (error) {
@@ -241,6 +202,7 @@ function QRScannerContent() {
       isResolving,
       reactivateScannerSoon,
       hasAssignedPropertyScope,
+      isTechnician,
       user,
       resolveChecklistLaunchData,
       router,
@@ -295,14 +257,16 @@ function QRScannerContent() {
 
   return (
     <View style={styles.container}>
-      <CameraView
-        style={StyleSheet.absoluteFill}
-        facing="back"
-        barcodeScannerSettings={{
-          barcodeTypes: ['qr'],
-        }}
-        onBarcodeScanned={handleBarcodeScanned}
-      />
+      {isFocused && (
+        <CameraView
+          style={StyleSheet.absoluteFill}
+          facing="back"
+          barcodeScannerSettings={{
+            barcodeTypes: ['qr'],
+          }}
+          onBarcodeScanned={handleBarcodeScanned}
+        />
+      )}
 
       <View style={styles.overlay}>
         <SafeAreaView style={styles.topOverlay}>
