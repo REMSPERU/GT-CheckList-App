@@ -43,38 +43,29 @@ function percentageUnits(percent: string): number {
 }
 
 export function ChecklistPropertyTemplateEditor({
-  properties,
+  propertyId,
+  propertyLabel,
   equipmentTypes,
 }: {
-  properties: Option[];
+  propertyId: string;
+  propertyLabel: string;
   equipmentTypes: Option[];
 }) {
   const { user } = useAdminSession();
-  const [property, setProperty] = useState('');
-  const propertyLabel = properties.find(item => item.value === property)?.label;
 
   if (user?.role !== 'SUPERADMIN') return null;
 
   return (
     <section className="grid gap-3 rounded-2xl border border-emerald-900/15 bg-emerald-50/50 p-4">
       <h2 className="m-0 text-base font-bold text-slate-900">
-        Checklist por inmueble
+        Plantillas del inmueble
       </h2>
-      <SearchableSelectField
-        value={property}
-        options={properties}
-        onChange={setProperty}
-        placeholder="Seleccionar inmueble"
-        ariaLabel="Inmueble de la versión del checklist"
+      <PropertyTypes
+        key={propertyId}
+        propertyId={propertyId}
+        propertyLabel={propertyLabel}
+        equipmentTypes={equipmentTypes}
       />
-      {propertyLabel ? (
-        <PropertyTypes
-          key={property}
-          propertyId={property}
-          propertyLabel={propertyLabel}
-          equipmentTypes={equipmentTypes}
-        />
-      ) : null}
     </section>
   );
 }

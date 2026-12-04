@@ -4,7 +4,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { SearchInput } from '@/components/ui/search-input';
-import { PropertyChecklists } from '@/components/admin/property-checklists';
+import { PropertyChecklistWorkspace } from '@/components/admin/property-checklist-workspace';
 import {
   ArrowLeft,
   MapPin,
@@ -1017,10 +1017,11 @@ function PropertyDetailContent() {
           )}
         </section>
       ) : activeTab === 'checklists' ? (
-        <PropertyChecklists
-          key={`${property.id}:${property.name}:${checklistPage}`}
-          propertyId={property.id}
-          buildingName={property.name}
+        <PropertyChecklistWorkspace
+          key={property.id}
+          property={property}
+          equipmentTypes={equipmentTypes}
+          requestedSection={searchParams.get('checklistSection')}
           page={checklistPage}
           onPageChange={page =>
             setQueryParams({ checklistPage: page === 1 ? null : String(page) })

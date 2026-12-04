@@ -1,0 +1,104 @@
+'use client';
+
+import dynamic from 'next/dynamic';
+import Link from 'next/link';
+
+import { PropertyChecklists } from '@/components/admin/property-checklists';
+import { useAdminSession } from '@/hooks/auth/use-admin-session';
+import {
+  PROPERTY_CHECKLIST_SECTIONS,
+  propertyChecklistHref,
+} from '@/lib/property-checklist-routes';
+import type { AdminEquipmentTypeRow, AdminPropertyRow } from '@/types/admin';
+import { getGemaPermissions } from '../../../types/gema-role';
+
+const ChecklistPropertyTemplateEditor = dynamic(() =>
+  import('@/components/admin/checklist-property-template-editor').then(
+    module => module.ChecklistPropertyTemplateEditor,
+  ),
+);
+const AdminChecklistContent = dynamic(() =>
+  import('@/components/admin/admin-checklist-workspace').then(
+    module => module.AdminChecklistContent,
+  ),
+);
+const ExtraordinaryChecklists = dynamic(() =>
+  import('@/components/admin/extraordinary-checklists').then(
+    module => module.ExtraordinaryChecklists,
+  ),
+);
+
+interface PropertyChecklistWorkspaceProps {
+  property: AdminPropertyRow;
+  equipmentTypes: AdminEquipmentTypeRow[];
+  requestedSection: string | null;
+  page: number;
+  onPageChange: (page: number) => void;
+}
+
+export function PropertyChecklistWorkspace({
+  property,
+  equipmentTypes,
+  requestedSection,
+  page,
+  onPageChange,
+}: PropertyChecklistWorkspaceProps) {
+  const { user } = useAdminSession();
+  const canManage = getGemaPermissions(
+    user?.role ?? null,
+  ).canScheduleChecklists;
+  const activeSection = canManage
+    ? (PROPERTY_CHECKLIST_SECTIONS.find(({ id }) => id === requestedSection)
+        ?.id ?? 'historial')
+    : 'historial';
+
+  return (
+    <div className="grid min-w-0 gap-4">
+      {canManage ? (
+        <nav
+          aria-label="Gestión de checklists del inmueble"
+          className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1.5 shadow-sm">
+          {PROPERTY_CHECKLIST_SECTIONS.map(({ id, label }) => {
+            const active = id === activeSection;
+            return (
+              <Link
+                key={id}
+                href={propertyChecklistHref(property.id, id)}
+                scroll={false}
+                aria-current={active ? 'page' : undefined}
+                className={`rounded-lg px-4 py-2.5 text-sm font-bold ${
+                  active
+                    ? 'bg-emerald-950 text-white'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}>
+                {label}
+              </Link>
+            );
+          })}
+        </nav>
+      ) : null}
+      {activeSection === 'plantillas' ? (
+        <ChecklistPropertyTemplateEditor
+          propertyId={property.id}
+          propertyLabel={property.name}
+          equipmentTypes={equipmentTypes.map(type => ({
+            value: type.id,
+            label: `${type.systemName} · ${type.nombre}`,
+          }))}
+        />
+      ) : activeSection === 'programaciones' ? (
+        <AdminChecklistContent routeTab="schedule" property={property} />
+      ) : activeSection === 'extraordinarios' ? (
+        <ExtraordinaryChecklists propertyId={property.id} />
+      ) : (
+        <PropertyChecklists
+          key={page}
+          propertyId={property.id}
+          buildingName={property.name}
+          page={page}
+          onPageChange={onPageChange}
+        />
+      )}
+    </div>
+  );
+}
