@@ -54,6 +54,8 @@ interface ChecklistScheduleProgressResponseRow {
 }
 
 const GLOBAL_WORKDAY_CONFIG_ID = '00000000-0000-0000-0000-000000000001';
+const SCHEDULE_COLUMNS =
+  'id, property_id, equipamento_id, frequency, occurrences_per_day, execution_range_days, window_start, window_end, timezone, start_date, end_date, is_active, work_days, updated_at';
 
 function parseLocalDate(value: string) {
   const [year, month, day] = value.split('-').map(Number);
@@ -313,24 +315,7 @@ export async function listAdminChecklistSchedules(
       listAdminEquipmentTypes(supabase),
       supabase
         .from('checklist_schedules')
-        .select(
-          `
-          id,
-          property_id,
-          equipamento_id,
-          frequency,
-          occurrences_per_day,
-          execution_range_days,
-          window_start,
-          window_end,
-          timezone,
-          start_date,
-          end_date,
-          is_active,
-          work_days,
-          updated_at
-        `,
-        )
+        .select(SCHEDULE_COLUMNS)
         .order('updated_at', { ascending: false })
         .limit(500),
       supabase
@@ -380,6 +365,62 @@ export async function listAdminChecklistSchedules(
         equipmentCounts.get(`${item.property_id}:${item.equipamento_id}`) ?? 0,
     };
   });
+}
+
+export async function getAdminChecklistSchedule(
+  supabase: SupabaseClient,
+  propertyId: string,
+  equipamentoId: string,
+  signal: AbortSignal,
+): Promise<ChecklistScheduleQueryRow | null> {
+  const { data, error } = await supabase
+    .from('checklist_schedules')
+    .select(SCHEDULE_COLUMNS)
+    .eq('property_id', propertyId)
+    .eq('equipamento_id', equipamentoId)
+    .abortSignal(signal)
+    .maybeSingle<ChecklistScheduleQueryRow>();
+
+  if (error) throw error;
+  return data;
+}
+
+export async function getAdminChecklistTemplateAvailability(
+  supabase: SupabaseClient,
+  propertyId: string,
+  equipamentoId: string,
+  signal: AbortSignal,
+) {
+  const { data: template, error: templateError } = await supabase
+    .from('current_checklist_property_templates')
+    .select('version')
+    .eq('property_id', propertyId)
+    .eq('equipamento_id', equipamentoId)
+    .abortSignal(signal)
+    .maybeSingle<{ version: number }>();
+
+  // Older databases still use the active questions configured for the asset type.
+  if (
+    templateError &&
+    templateError.code !== 'PGRST205' &&
+    templateError.code !== '42P01'
+  ) {
+    throw templateError;
+  }
+  if (template) return { kind: 'property', version: template.version } as const;
+
+  const { data: questions, error: questionsError } = await supabase
+    .from('preguntas_equipamento')
+    .select('id')
+    .eq('equipamento_id', equipamentoId)
+    .eq('activa', true)
+    .limit(1)
+    .abortSignal(signal);
+
+  if (questionsError) throw questionsError;
+  return questions.length > 0
+    ? ({ kind: 'general' } as const)
+    : ({ kind: 'missing' } as const);
 }
 
 export async function upsertAdminChecklistSchedule(
@@ -468,6 +509,7 @@ export async function getAdminChecklistScheduleProgress(
     executionRangeDays: number;
     occurrencesPerDay: number;
   },
+  signal: AbortSignal,
 ): Promise<AdminChecklistScheduleProgress> {
   const { periodStart, periodEnd } = getSchedulePeriodForToday(input);
 
@@ -488,7 +530,8 @@ export async function getAdminChecklistScheduleProgress(
     .select('id, codigo, ubicacion, detalle_ubicacion')
     .eq('id_property', input.propertyId)
     .eq('id_equipamento', input.equipamentoId)
-    .order('codigo', { ascending: true });
+    .order('codigo', { ascending: true })
+    .abortSignal(signal);
 
   if (equipmentError) throw equipmentError;
 
@@ -518,7 +561,8 @@ export async function getAdminChecklistScheduleProgress(
     .in('equipo_id', equipmentIds)
     .gte('submitted_at', rangeStartUtc.toISOString())
     .lt('submitted_at', rangeEndUtc.toISOString())
-    .order('submitted_at', { ascending: false });
+    .order('submitted_at', { ascending: false })
+    .abortSignal(signal);
 
   if (responseError) throw responseError;
 

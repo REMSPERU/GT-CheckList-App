@@ -3,16 +3,17 @@ import {
   useDeferredValue,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 
 import { getSupabaseClient } from '@/lib/supabase-browser';
+import { useChecklistScheduleScope } from '@/hooks/admin/use-checklist-schedule-scope';
 import {
   createAdminChecklistQuestion,
   deleteAdminChecklistWorkdayException,
   getAdminChecklistWorkdayCalendar,
-  getAdminChecklistScheduleProgress,
   listAdminChecklistPropertyEquipmentTypeIds,
   listAdminChecklistScheduleEquipments,
   listAdminChecklistResponseFilterOptions,
@@ -32,7 +33,6 @@ import type {
   AdminChecklistResponseRow,
   AdminChecklistScheduleEquipmentItem,
   AdminChecklistScheduleFrequency,
-  AdminChecklistScheduleProgress,
   AdminChecklistScheduleRow,
   AdminChecklistWorkdayExceptionRow,
   AdminEquipmentTypeRow,
@@ -117,9 +117,15 @@ export function useAdminChecklist(activeTab: AdminChecklistTab) {
   const [questions, setQuestions] = useState<AdminChecklistQuestionRow[]>([]);
   const [responses, setResponses] = useState<AdminChecklistResponseRow[]>([]);
   const [schedules, setSchedules] = useState<AdminChecklistScheduleRow[]>([]);
-  const [selectedScheduleProperty, setSelectedScheduleProperty] = useState('');
-  const [selectedScheduleEquipmentType, setSelectedScheduleEquipmentType] =
-    useState('');
+  const selectedScheduleProperty = searchParams.get('schedProp') ?? '';
+  const selectedScheduleEquipmentType = searchParams.get('schedEqType') ?? '';
+  const { scheduleScope, retryScheduleScope } = useChecklistScheduleScope(
+    activeTab === 'schedule' ? selectedScheduleProperty : '',
+    selectedScheduleEquipmentType,
+  );
+  const selectedSchedule =
+    scheduleScope?.rule.status === 'ready' ? scheduleScope.rule.value : null;
+  const appliedSchedule = useRef<string | null>(null);
   const [scheduleFrequency, setScheduleFrequency] =
     useState<AdminChecklistScheduleFrequency>(DEFAULT_SCHEDULE_FREQUENCY);
   const [scheduleOccurrencesPerDay, setScheduleOccurrencesPerDay] =
@@ -131,8 +137,6 @@ export function useAdminChecklist(activeTab: AdminChecklistTab) {
   const [scheduleIsActive, setScheduleIsActive] = useState(true);
   const [scheduleWorkDays, setScheduleWorkDays] = useState<number[]>([]);
   const [savingSchedule, setSavingSchedule] = useState(false);
-  const [scheduleProgress, setScheduleProgress] =
-    useState<AdminChecklistScheduleProgress | null>(null);
   const [scheduleEquipments, setScheduleEquipments] = useState<
     AdminChecklistScheduleEquipmentItem[]
   >([]);
@@ -143,7 +147,6 @@ export function useAdminChecklist(activeTab: AdminChecklistTab) {
     useState(false);
   const [loadingScheduleEquipments, setLoadingScheduleEquipments] =
     useState(false);
-  const [loadingScheduleProgress, setLoadingScheduleProgress] = useState(false);
   const [expandedResponseId, setExpandedResponseId] = useState<string | null>(
     null,
   );
@@ -221,15 +224,6 @@ export function useAdminChecklist(activeTab: AdminChecklistTab) {
       setResponseReviewStatus(reviewStatusVal);
     }
 
-    const schedPropVal = searchParams.get('schedProp') || '';
-    if (schedPropVal !== selectedScheduleProperty) {
-      setSelectedScheduleProperty(schedPropVal);
-    }
-
-    const schedEqTypeVal = searchParams.get('schedEqType') || '';
-    if (schedEqTypeVal !== selectedScheduleEquipmentType) {
-      setSelectedScheduleEquipmentType(schedEqTypeVal);
-    }
   }, [
     responsePage,
     responseReviewStatus,
@@ -238,8 +232,6 @@ export function useAdminChecklist(activeTab: AdminChecklistTab) {
     selectedBuildingName,
     selectedEquipmentType,
     selectedQuestionEquipmentType,
-    selectedScheduleEquipmentType,
-    selectedScheduleProperty,
   ]);
 
   // Synchronize debounced search text back to URL
@@ -296,15 +288,19 @@ export function useAdminChecklist(activeTab: AdminChecklistTab) {
   }, []);
 
   useEffect(() => {
-    if (!selectedScheduleProperty || !selectedScheduleEquipmentType) {
+    if (!scheduleScope) {
+      appliedSchedule.current = null;
       return;
     }
-
-    const currentSchedule = schedules.find(
-      item =>
-        item.property_id === selectedScheduleProperty &&
-        item.equipamento_id === selectedScheduleEquipmentType,
-    );
+    if (scheduleScope.rule.status !== 'ready') return;
+    const currentSchedule = selectedSchedule;
+    const ruleKey = JSON.stringify([
+      selectedScheduleProperty,
+      selectedScheduleEquipmentType,
+      currentSchedule,
+    ]);
+    if (appliedSchedule.current === ruleKey) return;
+    appliedSchedule.current = ruleKey;
 
     setScheduleFrequency(
       currentSchedule?.frequency ?? DEFAULT_SCHEDULE_FREQUENCY,
@@ -320,7 +316,7 @@ export function useAdminChecklist(activeTab: AdminChecklistTab) {
     setScheduleEndDate(currentSchedule?.end_date ?? '');
     setScheduleIsActive(currentSchedule?.is_active ?? true);
     setScheduleWorkDays(currentSchedule?.work_days ?? []);
-  }, [schedules, selectedScheduleEquipmentType, selectedScheduleProperty]);
+  }, [scheduleScope, selectedSchedule, selectedScheduleEquipmentType, selectedScheduleProperty]);
 
   useEffect(() => {
     let isMounted = true;
@@ -487,22 +483,13 @@ export function useAdminChecklist(activeTab: AdminChecklistTab) {
     };
   }, [equipmentTypes.length, properties.length, schedules]);
 
-  const selectedSchedule = useMemo(
-    () =>
-      schedules.find(
-        item =>
-          item.property_id === selectedScheduleProperty &&
-          item.equipamento_id === selectedScheduleEquipmentType,
-      ) ?? null,
-    [schedules, selectedScheduleEquipmentType, selectedScheduleProperty],
-  );
-
   useEffect(() => {
     let isMounted = true;
 
     async function loadScheduleEquipmentTypes() {
       if (!selectedScheduleProperty) {
         setScheduleEquipmentTypeIds([]);
+        setLoadingScheduleEquipmentTypes(false);
         return;
       }
 
@@ -542,6 +529,7 @@ export function useAdminChecklist(activeTab: AdminChecklistTab) {
     async function loadScheduleEquipments() {
       if (!selectedScheduleProperty || !selectedScheduleEquipmentType) {
         setScheduleEquipments([]);
+        setLoadingScheduleEquipments(false);
         return;
       }
 
@@ -574,49 +562,6 @@ export function useAdminChecklist(activeTab: AdminChecklistTab) {
       isMounted = false;
     };
   }, [selectedScheduleEquipmentType, selectedScheduleProperty]);
-
-  useEffect(() => {
-    let isMounted = true;
-
-    async function loadScheduleProgress() {
-      if (!selectedSchedule) {
-        setScheduleProgress(null);
-        return;
-      }
-
-      try {
-        setLoadingScheduleProgress(true);
-        const supabase = getSupabaseClient();
-        const result = await getAdminChecklistScheduleProgress(supabase, {
-          propertyId: selectedSchedule.property_id,
-          equipamentoId: selectedSchedule.equipamento_id,
-          frequency: selectedSchedule.frequency,
-          startDate: selectedSchedule.start_date,
-          endDate: selectedSchedule.end_date,
-          executionRangeDays: selectedSchedule.execution_range_days,
-          occurrencesPerDay: selectedSchedule.occurrences_per_day,
-        });
-
-        if (isMounted) setScheduleProgress(result);
-      } catch (error) {
-        if (isMounted) {
-          setErrorMessage(
-            error instanceof Error
-              ? error.message
-              : 'No se pudo cargar el avance de la programacion',
-          );
-        }
-      } finally {
-        if (isMounted) setLoadingScheduleProgress(false);
-      }
-    }
-
-    void loadScheduleProgress();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [selectedSchedule]);
 
   function handleEquipmentTypeChange(value: string) {
     setSelectedEquipmentType(value);
@@ -656,19 +601,23 @@ export function useAdminChecklist(activeTab: AdminChecklistTab) {
     updateUrlParams({ status: value, page: 1 });
   }
 
+  function updateScheduleSelection(propertyId: string, equipamentoId: string) {
+    const url = new URL(window.location.href);
+    if (propertyId) url.searchParams.set('schedProp', propertyId);
+    else url.searchParams.delete('schedProp');
+    if (equipamentoId) url.searchParams.set('schedEqType', equipamentoId);
+    else url.searchParams.delete('schedEqType');
+    if (url.href !== window.location.href) {
+      window.history.replaceState(null, '', url);
+    }
+  }
+
   function handleSelectSchedule(schedule: AdminChecklistScheduleRow) {
-    setSelectedScheduleProperty(schedule.property_id);
-    setSelectedScheduleEquipmentType(schedule.equipamento_id);
     setSuccessMessage(null);
-    updateUrlParams({
-      schedProp: schedule.property_id,
-      schedEqType: schedule.equipamento_id,
-    });
+    updateScheduleSelection(schedule.property_id, schedule.equipamento_id);
   }
 
   function handleCreateScheduleDraft() {
-    setSelectedScheduleProperty('');
-    setSelectedScheduleEquipmentType('');
     setScheduleFrequency(DEFAULT_SCHEDULE_FREQUENCY);
     setScheduleOccurrencesPerDay('1');
     setScheduleWindowStart('08:00');
@@ -678,27 +627,20 @@ export function useAdminChecklist(activeTab: AdminChecklistTab) {
     setScheduleIsActive(true);
     setScheduleWorkDays([]);
     setScheduleEquipments([]);
-    setScheduleProgress(null);
     setSuccessMessage(null);
-    updateUrlParams({ schedProp: '', schedEqType: '' });
+    updateScheduleSelection('', '');
   }
 
   function handleClearScheduleSelection() {
-    setSelectedScheduleProperty('');
-    setSelectedScheduleEquipmentType('');
     setScheduleEquipments([]);
-    setScheduleProgress(null);
     setSuccessMessage(null);
-    updateUrlParams({ schedProp: '', schedEqType: '' });
+    updateScheduleSelection('', '');
   }
 
   function handleSchedulePropertyChange(value: string) {
-    setSelectedScheduleProperty(value);
-    setSelectedScheduleEquipmentType('');
     setScheduleEquipments([]);
-    setScheduleProgress(null);
     setSuccessMessage(null);
-    updateUrlParams({ schedProp: value, schedEqType: '' });
+    updateScheduleSelection(value, '');
   }
 
   async function refreshSchedules() {
@@ -731,6 +673,9 @@ export function useAdminChecklist(activeTab: AdminChecklistTab) {
 
       if (!selectedScheduleProperty || !selectedScheduleEquipmentType) {
         throw new Error('Selecciona un inmueble y un tipo de activo.');
+      }
+      if (scheduleScope?.rule.status !== 'ready') {
+        throw new Error('Verifica la regla del inmueble antes de guardar.');
       }
 
       const occurrencesPerDay = Number(scheduleOccurrencesPerDay);
@@ -798,6 +743,7 @@ export function useAdminChecklist(activeTab: AdminChecklistTab) {
       });
 
       await refreshSchedules();
+      retryScheduleScope();
       setSuccessMessage('Programacion de checklist guardada correctamente.');
     } catch (error) {
       setErrorMessage(
@@ -1038,15 +984,13 @@ export function useAdminChecklist(activeTab: AdminChecklistTab) {
     scheduleEquipmentTypeIds,
     loadingScheduleEquipmentTypes,
     loadingScheduleEquipments,
-    scheduleProgress,
-    loadingScheduleProgress,
+    scheduleScope,
+    retryScheduleScope,
     selectedScheduleProperty,
     handleSchedulePropertyChange,
     selectedScheduleEquipmentType,
-    setSelectedScheduleEquipmentType: (value: string) => {
-      setSelectedScheduleEquipmentType(value);
-      updateUrlParams({ schedEqType: value });
-    },
+    setSelectedScheduleEquipmentType: (value: string) =>
+      updateScheduleSelection(selectedScheduleProperty, value),
     scheduleFrequency,
     setScheduleFrequency,
     scheduleExecutionRangeLimit: getExecutionRangeLimit(scheduleFrequency),
