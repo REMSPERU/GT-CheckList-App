@@ -29,7 +29,7 @@ import NetInfo from '@react-native-community/netinfo';
 
 import { AppAlertModal } from '@/components/app-alert-modal';
 import { CameraSourceSheet } from '@/components/maintenance/camera-source-sheet';
-import { ChecklistPilotGate } from '@/components/maintenance/checklist/checklist-pilot-gate';
+import { ChecklistVerificationGate } from '@/components/maintenance/checklist/checklist-verification-gate';
 import { QuestionChecklistItem } from '@/components/maintenance/checklist/question-checklist-item';
 import type {
   ChecklistQuestionAnswer,
@@ -442,13 +442,13 @@ export default function ChecklistFormScreen() {
       propertyId={params.buildingId}
       equipmentId={params.equipoId}>
       {canSubmitChecklists ? (
-        <ChecklistPilotGate
+        <ChecklistVerificationGate
           propertyId={params.buildingId ?? ''}
           equipmentTypeId={params.equipamentoId ?? ''}
           equipmentId={params.equipoId ?? ''}
           qrScanId={params.qrScanId}>
           {verification => <ChecklistFormScreenContent verification={verification} />}
-        </ChecklistPilotGate>
+        </ChecklistVerificationGate>
       ) : (
         <ChecklistReview />
       )}
@@ -1710,9 +1710,11 @@ function ChecklistFormScreenContent({
         ]}>
         {verification && (
           <Text style={styles.scheduleText}>
-            QR verificado · {verification.location.reason === 'pending_at_save'
-              ? 'Comprobando ubicación…'
-              : CHECKLIST_LOCATION_LABELS[verification.location.status]}
+            QR verificado
+            {verification.location &&
+              (verification.location.reason === 'pending_at_save'
+                ? ' · Comprobando ubicación…'
+                : ` · ${CHECKLIST_LOCATION_LABELS[verification.location.status]}`)}
           </Text>
         )}
         <Text style={styles.scheduleTitle}>

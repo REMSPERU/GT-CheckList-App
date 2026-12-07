@@ -18,7 +18,7 @@ export interface ChecklistLocationEvidence {
 
 export interface ChecklistVerification {
   qrScannedAt: string;
-  location: ChecklistLocationEvidence;
+  location: ChecklistLocationEvidence | null;
 }
 
 export const CHECKLIST_LOCATION_LABELS: Record<
@@ -26,7 +26,7 @@ export const CHECKLIST_LOCATION_LABELS: Record<
   string
 > = {
   within: 'Ubicación compatible con el inmueble',
-  outside: 'Fuera del perímetro',
+  outside: 'Fuera del perímetro · Requiere revisión',
   unconfirmed: 'Ubicación sin confirmar',
 };
 

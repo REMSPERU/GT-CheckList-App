@@ -1,18 +1,5 @@
 import type { ChecklistLocationEvidence } from '../types/checklist-verification';
 
-// Perímetro inicial para observación. Los resultados del piloto permitirán calibrarlo.
-export const LEURO_PILOT_RADIUS_M = 100;
-
-export function isLeuroPilot(property: {
-  code: string | null;
-  name: string | null;
-}) {
-  return (
-    property.code?.trim().toUpperCase() === 'LEU' ||
-    property.name?.trim().toUpperCase() === 'CENTRO EMPRESARIAL LEURO'
-  );
-}
-
 export function unconfirmedChecklistLocation(
   reason: NonNullable<ChecklistLocationEvidence['reason']>,
 ): ChecklistLocationEvidence {
@@ -26,7 +13,7 @@ export function unconfirmedChecklistLocation(
 }
 
 export function evaluateChecklistLocation(
-  property: { latitude: number; longitude: number },
+  property: { latitude: number; longitude: number; radiusM: number },
   reading: {
     latitude: number;
     longitude: number;
@@ -60,8 +47,8 @@ export function evaluateChecklistLocation(
 
   let status: ChecklistLocationEvidence['status'] = 'unconfirmed';
   if (accuracyM !== null) {
-    if (distance + accuracyM <= LEURO_PILOT_RADIUS_M) status = 'within';
-    else if (distance - accuracyM > LEURO_PILOT_RADIUS_M) status = 'outside';
+    if (distance + accuracyM <= property.radiusM) status = 'within';
+    else if (distance - accuracyM > property.radiusM) status = 'outside';
   }
   return {
     status,

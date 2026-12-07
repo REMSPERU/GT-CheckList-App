@@ -34,13 +34,10 @@ import type {
   ChecklistLocationEvidence,
   ChecklistVerification,
 } from '@/types/checklist-verification';
-import {
-  isLeuroPilot,
-  unconfirmedChecklistLocation,
-} from '@/utils/checklist-visit';
+import { unconfirmedChecklistLocation } from '@/utils/checklist-visit';
 import { extractEquipmentCode } from '@/utils/equipment-qr';
 
-interface ChecklistPilotGateProps {
+interface ChecklistVerificationGateProps {
   propertyId: string;
   equipmentTypeId: string;
   equipmentId: string;
@@ -48,13 +45,15 @@ interface ChecklistPilotGateProps {
   children: (verification: ChecklistVerification | null) => ReactNode;
 }
 
-export function ChecklistPilotGate(props: ChecklistPilotGateProps) {
+export function ChecklistVerificationGate(
+  props: ChecklistVerificationGateProps,
+) {
   const { user } = useAuth();
   const { isTechnician } = useUserRole();
   const { propertyId, equipmentId, equipmentTypeId } = props;
   const scope = useQuery({
     queryKey: [
-      'checklist-pilot-scope',
+      'checklist-verification-scope',
       user?.id,
       propertyId,
       equipmentTypeId,
@@ -63,11 +62,11 @@ export function ChecklistPilotGate(props: ChecklistPilotGateProps) {
     enabled: isTechnician && !!user && !!propertyId,
     networkMode: 'always',
     retry: false,
+    gcTime: 0,
     queryFn: async () => {
       const property = await DatabaseService.getLocalPropertyById(propertyId);
       if (!property)
         throw new Error('Falta el inmueble en el inventario local.');
-      if (!isLeuroPilot(property)) return null;
       const equipment = await getLocalChecklistQrEquipment(
         propertyId,
         equipmentTypeId,
@@ -78,13 +77,12 @@ export function ChecklistPilotGate(props: ChecklistPilotGateProps) {
   });
 
   if (!isTechnician) return props.children(null);
-  if (!user || !propertyId || (scope.isError && scope.data === undefined)) {
+  if (!user || !propertyId || scope.isError) {
     return (
       <ChecklistQrScreen message="No se pudo verificar el inmueble. Sincroniza su inventario y vuelve a abrir el checklist." />
     );
   }
   if (scope.isPending) return <ChecklistQrScreen loading />;
-  if (!scope.data) return props.children(null);
 
   const { property, equipment } = scope.data;
   const code = equipment?.codigo?.trim();
@@ -98,45 +96,53 @@ export function ChecklistPilotGate(props: ChecklistPilotGateProps) {
   }
 
   return (
-    <LeuroChecklistGate
+    <EquipmentChecklistGate
       key={`${user.id}:${propertyId}:${equipmentId}:${props.qrScanId ?? ''}`}
       userId={user.id}
       propertyId={propertyId}
       equipmentId={equipmentId}
       qrScanId={props.qrScanId}
       code={code}
+      radiusM={property.checklist_location_radius_m}
       latitude={property.latitude}
       longitude={property.longitude}>
       {props.children}
-    </LeuroChecklistGate>
+    </EquipmentChecklistGate>
   );
 }
 
-interface LeuroChecklistGateProps {
+interface EquipmentChecklistGateProps {
   userId: string;
   propertyId: string;
   equipmentId: string;
   qrScanId?: string;
   code: string;
+  radiusM: number | null;
   latitude: number | null;
   longitude: number | null;
-  children: ChecklistPilotGateProps['children'];
+  children: ChecklistVerificationGateProps['children'];
 }
 
-function LeuroChecklistGate({
+function EquipmentChecklistGate({
   userId,
   propertyId,
   equipmentId,
   qrScanId,
   code,
+  radiusM,
   latitude,
   longitude,
   children,
-}: LeuroChecklistGateProps) {
-  const [propertyAtOpening] = useState(() => ({ latitude, longitude }));
+}: EquipmentChecklistGateProps) {
+  const [propertyAtOpening] = useState(() =>
+    radiusM !== null && radiusM > 0 ? { latitude, longitude, radiusM } : null,
+  );
   const [scannedAt, setScannedAt] = useState<string | null>(null);
-  const [location, setLocation] = useState<ChecklistLocationEvidence>(() =>
-    unconfirmedChecklistLocation('pending_at_save'),
+  const [location, setLocation] = useState<ChecklistLocationEvidence | null>(
+    () =>
+      propertyAtOpening
+        ? unconfirmedChecklistLocation('pending_at_save')
+        : null,
   );
 
   useEffect(() => {
@@ -158,6 +164,7 @@ function LeuroChecklistGate({
   }, [qrScanId, userId, propertyId, equipmentId]);
 
   useEffect(() => {
+    if (!propertyAtOpening) return;
     const controller = new AbortController();
     void captureChecklistLocation(propertyAtOpening, controller.signal).then(
       value => {
@@ -273,7 +280,7 @@ function ChecklistQrScreen({
               accessibilityRole="button"
               onPress={() =>
                 void Share.share({
-                  message: `Hola, reporto un problema con el QR del activo ${reportCode} en Leuro. El checklist quedó pendiente.`,
+                  message: `Hola, reporto un problema con el QR del activo ${reportCode}. El checklist quedó pendiente.`,
                 }).catch(() => {
                   setNotice(
                     'No se pudo abrir el menú para compartir el reporte.',

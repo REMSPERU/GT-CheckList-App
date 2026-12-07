@@ -10,7 +10,11 @@ const LOCATION_TIMEOUT_MS = 8_000;
 const MAX_FIX_AGE_MS = 15_000;
 
 export async function captureChecklistLocation(
-  property: { latitude: number | null; longitude: number | null },
+  property: {
+    latitude: number | null;
+    longitude: number | null;
+    radiusM: number;
+  },
   signal: AbortSignal,
 ): Promise<ChecklistLocationEvidence> {
   const { latitude, longitude } = property;
@@ -63,7 +67,7 @@ export async function captureChecklistLocation(
           )
             return;
           const evidence = evaluateChecklistLocation(
-            { latitude, longitude },
+            { latitude, longitude, radiusM: property.radiusM },
             {
               ...reading.coords,
               timestamp: reading.timestamp,

@@ -106,7 +106,7 @@ export default ({ config }) => {
         'expo-location',
         {
           locationWhenInUsePermission:
-            'GEMA usa tu ubicación al abrir un checklist del piloto para verificar el inmueble.',
+            'GEMA usa tu ubicación al abrir el checklist de un inmueble con verificación de ubicación habilitada.',
         },
       ],
       [
