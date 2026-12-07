@@ -27,7 +27,9 @@ export function evaluateChecklistLocation(
   if (
     !Number.isFinite(latitude) ||
     !Number.isFinite(longitude) ||
-    !Number.isFinite(timestamp)
+    Math.abs(latitude) > 90 ||
+    Math.abs(longitude) > 180 ||
+    !Number.isFinite(new Date(timestamp).getTime())
   ) {
     return unconfirmedChecklistLocation('unavailable');
   }

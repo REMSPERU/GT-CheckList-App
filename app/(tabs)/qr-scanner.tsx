@@ -39,6 +39,7 @@ function QRScannerContent() {
   const { width } = useWindowDimensions();
   const scanSize = Math.min(Math.max(width - 64, 240), 320);
   const scanLockRef = useRef(false);
+  const focusSession = useRef<AbortController | null>(null);
   const resetTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isActive, setIsActive] = useState(true);
   const [isFocused, setIsFocused] = useState(false);
@@ -75,9 +76,14 @@ function QRScannerContent() {
 
   useFocusEffect(
     useCallback(() => {
+      const session = new AbortController();
+      focusSession.current = session;
       setIsFocused(true);
       resetScanner();
-      return () => setIsFocused(false);
+      return () => {
+        session.abort();
+        setIsFocused(false);
+      };
     }, [resetScanner]),
   );
 
@@ -124,7 +130,14 @@ function QRScannerContent() {
 
   const handleBarcodeScanned = useCallback(
     async (result: BarcodeScanningResult) => {
-      if (!isActive || isResolving || scanLockRef.current) {
+      const session = focusSession.current;
+      if (
+        !session ||
+        session.signal.aborted ||
+        !isActive ||
+        isResolving ||
+        scanLockRef.current
+      ) {
         return;
       }
 
@@ -147,6 +160,13 @@ function QRScannerContent() {
       try {
         const launchData = await resolveChecklistLaunchData(equipoCodigo);
 
+        if (session.signal.aborted) return;
+        if (launchData === 'ambiguous') {
+          reactivateScannerSoon(
+            'El código pertenece a más de un activo. Repórtalo a Gestión Técnica.',
+          );
+          return;
+        }
         if (!launchData) {
           reactivateScannerSoon(
             'Equipo no encontrado en datos locales. Reintentando escaneo...',
@@ -158,6 +178,7 @@ function QRScannerContent() {
           const properties = user
             ? await DatabaseService.getLocalAssignedProperties(user.id)
             : [];
+          if (session.signal.aborted) return;
           if (
             !properties.some(property => property.id === launchData.buildingId)
           ) {
@@ -170,10 +191,11 @@ function QRScannerContent() {
         setIsResolving(false);
         if (isTechnician && user) {
           rememberChecklistScan({
-              userId: user.id,
-              propertyId: launchData.buildingId,
-              equipmentId: launchData.equipoId,
-            });
+            userId: user.id,
+            propertyId: launchData.buildingId,
+            equipmentId: launchData.equipoId,
+            code: launchData.equipoCodigo.trim(),
+          });
         }
         router.push({
           pathname: '/qr-equipment/options',
@@ -190,6 +212,7 @@ function QRScannerContent() {
           },
         });
       } catch (error) {
+        if (session.signal.aborted) return;
         console.error('Error opening checklist from QR:', error);
         reactivateScannerSoon(
           'No se pudo buscar el equipo. Reintentando escaneo...',

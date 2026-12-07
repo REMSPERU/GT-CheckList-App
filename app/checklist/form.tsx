@@ -10,6 +10,7 @@ import { Image } from 'expo-image';
 import { Stack, useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import type { QREquipmentRouteParams } from '@/types/qr-equipment';
+import { ChecklistScanExpiredError } from '@/services/checklist-qr-scan';
 import { getChecklistComponents } from '@/services/db/queries';
 import { ChecklistReview } from '@/components/maintenance/checklist/checklist-review';
 import { GemaPropertyAccess } from '@/components/gema-property-access';
@@ -437,9 +438,9 @@ export default function ChecklistFormScreen() {
     equipamentoId?: string;
     equipoId?: string;
   }>();
-  const { canUseChecklists, canSubmitChecklists } = useUserRole();
+  const { canUseChecklists, canSubmitChecklists, isTechnician } = useUserRole();
   const isFocused = useIsFocused();
-  if (!isFocused) return null;
+  if (isTechnician && !isFocused) return null;
 
   return (
     <GemaPropertyAccess
@@ -470,7 +471,7 @@ function ChecklistAssetVisit({
   const params = useLocalSearchParams<ChecklistParams>();
   const router = useRouter();
   const [selected, setSelected] = useState<QREquipmentRouteParams | null>(null);
-  const parentId = verification?.qrEquipmentId ?? params.equipoId;
+  const parentId = params.equipoId;
   const components = useQuery({
     queryKey: ['checklist-components', params.buildingId, parentId],
     networkMode: 'always',
@@ -579,6 +580,7 @@ function ChecklistFormScreenContent({
   });
   const [isCameraSheetVisible, setIsCameraSheetVisible] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const saveInFlight = useRef(false);
   const [isSaving, setIsSaving] = useState(false);
   const [schedulePreview, setSchedulePreview] =
     useState<ChecklistSchedulePreview>({
@@ -977,29 +979,32 @@ function ChecklistFormScreenContent({
   const handleTakePhoto = useCallback(async () => {
     setIsCameraSheetVisible(false);
 
-    const hasCameraPermission = await ensureImagePermission('camera', {
-      deniedMessage: 'Debe habilitar acceso a la camara para tomar fotos.',
-    });
-    if (!hasCameraPermission) {
-      onPhotoSelectedRef.current = null;
-      return;
-    }
-
-    const result = await ImagePicker.launchCameraAsync({
-      mediaTypes: ['images'],
-      allowsEditing: false,
-      quality: 0.5,
-    });
-
-    if (!result.canceled && result.assets.length > 0) {
-      const rawUri = result.assets[0].uri;
-      const photoUri = await persistLocalPhoto(rawUri);
-      await saveToGallery(photoUri);
-      onPhotoSelectedRef.current?.(photoUri);
-    }
-
+    const onSelected = onPhotoSelectedRef.current;
     onPhotoSelectedRef.current = null;
-  }, []);
+    if (!onSelected) return;
+    try {
+      const granted = await ensureImagePermission('camera', {
+        deniedMessage: 'Debe habilitar el acceso a la cámara para tomar fotos.',
+      });
+      if (!granted) return;
+
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ['images'],
+        allowsEditing: false,
+        quality: 0.5,
+      });
+      if (result.canceled || !result.assets.length) return;
+
+      const photoUri = await persistLocalPhoto(result.assets[0].uri);
+      onSelected(photoUri);
+      void saveToGallery(photoUri);
+    } catch {
+      showAppAlert(
+        'Foto no guardada',
+        'Vuelve a tomar la foto para adjuntarla al checklist.',
+      );
+    }
+  }, [showAppAlert]);
 
   const handleCloseCameraSheet = useCallback(() => {
     setIsCameraSheetVisible(false);
@@ -1195,6 +1200,9 @@ function ChecklistFormScreenContent({
       return;
     }
 
+    if (saveInFlight.current) return;
+    saveInFlight.current = true;
+    let saved = false;
     setIsSaving(true);
     try {
       const localUserId =
@@ -1476,6 +1484,7 @@ function ChecklistFormScreenContent({
         photos: offlinePhotos,
       });
 
+      saved = true;
       void syncService.triggerSync('checklist-save-local', { pushOnly: true });
 
       showAppAlert(
@@ -1487,9 +1496,17 @@ function ChecklistFormScreenContent({
       );
     } catch (error) {
       console.error('Error saving checklist response:', error);
-      showAppAlert('Error', 'No se pudo guardar el checklist.');
+      showAppAlert(
+        'No se pudo guardar el checklist',
+        error instanceof ChecklistScanExpiredError
+          ? error.message
+          : 'Vuelve a intentarlo.',
+      );
     } finally {
-      setIsSaving(false);
+      if (!saved) {
+        saveInFlight.current = false;
+        setIsSaving(false);
+      }
     }
   }, [
     answers,

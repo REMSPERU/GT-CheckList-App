@@ -531,6 +531,7 @@ export async function initDatabase() {
         CREATE INDEX IF NOT EXISTS idx_local_equipos_property ON local_equipos(id_property);
         CREATE INDEX IF NOT EXISTS idx_local_equipos_equipamento ON local_equipos(id_equipamento);
         CREATE INDEX IF NOT EXISTS idx_local_equipos_codigo ON local_equipos(codigo);
+        CREATE INDEX IF NOT EXISTS idx_local_equipos_qr_code ON local_equipos(UPPER(TRIM(codigo)));
         CREATE INDEX IF NOT EXISTS idx_local_equipos_ubicacion ON local_equipos(ubicacion);
         CREATE INDEX IF NOT EXISTS idx_local_equipos_estatus ON local_equipos(estatus);
 

@@ -13,6 +13,9 @@ interface UploadChecklistPhotoInput {
   userId: string;
   equipoId: string;
   questionId?: string;
+  periodStart: string;
+  clientSubmissionId: string;
+  photoId: number;
   kind: 'general' | 'question';
 }
 
@@ -34,12 +37,9 @@ class ChecklistStorageService {
   }
 
   private buildPhotoPath(input: UploadChecklistPhotoInput): string {
-    const now = new Date();
-    const yyyy = String(now.getUTCFullYear());
-    const mm = String(now.getUTCMonth() + 1).padStart(2, '0');
-    const dd = String(now.getUTCDate()).padStart(2, '0');
+    const [yyyy, mm, dd] = input.periodStart.split('-');
     const ext = this.getFileExtension(input.uri);
-    const uniqueId = `${Date.now()}_${Math.floor(Math.random() * 100000)}`;
+    const uniqueId = `${this.normalizePathSegment(input.clientSubmissionId)}_${input.photoId}`;
     const safeUserId = this.normalizePathSegment(input.userId);
     const safeEquipoId = this.normalizePathSegment(input.equipoId);
 
@@ -107,16 +107,19 @@ class ChecklistStorageService {
           ? 'image/webp'
           : 'image/jpeg';
 
-    const { error } = await supabase.storage
-      .from(this.bucketName)
-      .upload(path, arrayBuffer, {
-        contentType,
-        upsert: false,
-        cacheControl: '3600',
-      });
+    const bucket = supabase.storage.from(this.bucketName);
+    const { error } = await bucket.upload(path, arrayBuffer, {
+      contentType,
+      upsert: false,
+      cacheControl: '3600',
+    });
 
     if (error) {
-      throw error;
+      // A previous attempt may have uploaded this exact photo before disconnecting.
+      const duplicate =
+        ('statusCode' in error && error.statusCode === '409') ||
+        /already exists|duplicate/i.test(error.message);
+      if (!duplicate || !(await bucket.exists(path)).data) throw error;
     }
 
     const {

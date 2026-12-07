@@ -988,6 +988,7 @@ class SyncService {
       return;
 
     for (const item of ownItems) {
+      let responseConflict = false;
       try {
         await DatabaseService.updateOfflineChecklistResponseStatus(
           item.local_id,
@@ -1009,6 +1010,7 @@ class SyncService {
           if (
             photo.status === 'synced' &&
             photo.remote_bucket &&
+            photo.remote_bucket !== 'missing_evidence' &&
             photo.remote_path &&
             photo.remote_public_url
           ) {
@@ -1029,30 +1031,16 @@ class SyncService {
               'syncing',
             );
 
-            let uploaded;
-            try {
-              uploaded = await checklistStorageService.uploadPhoto({
-                uri: photo.local_uri,
-                userId: item.user_created,
-                equipoId: item.equipo_id,
-                questionId: photo.question_id || undefined,
-                kind: photo.kind,
-              });
-            } catch (err) {
-              if (this.isFileNotFoundError(err)) {
-                console.warn(
-                  '[SYNC-CHECKLIST] Skipping missing photo:',
-                  photo.local_uri,
-                );
-                uploaded = {
-                  bucket: 'missing_evidence',
-                  path: 'file_not_found',
-                  public_url: 'file_not_found',
-                };
-              } else {
-                throw err;
-              }
-            }
+            const uploaded = await checklistStorageService.uploadPhoto({
+              uri: photo.local_uri,
+              userId: item.user_created,
+              equipoId: item.equipo_id,
+              clientSubmissionId: item.client_submission_id,
+              photoId: photo.id,
+              periodStart: item.period_start,
+              questionId: photo.question_id || undefined,
+              kind: photo.kind,
+            });
 
             const uploadedRef = {
               bucket: uploaded.bucket,
@@ -1105,7 +1093,10 @@ class SyncService {
             ignoreDuplicates: true,
           });
 
-        if (error) throw error;
+        if (error) {
+          responseConflict = this.isUniqueConflict(error);
+          throw error;
+        }
 
         await DatabaseService.updateOfflineChecklistResponseStatus(
           item.local_id,
@@ -1113,11 +1104,10 @@ class SyncService {
         );
       } catch (error) {
         const message = this.getErrorMessage(error);
-        const isConflict = this.isUniqueConflict(error);
         await DatabaseService.updateOfflineChecklistResponseStatus(
           item.local_id,
-          isConflict ? 'conflict' : 'error',
-          isConflict
+          responseConflict ? 'conflict' : 'error',
+          responseConflict
             ? 'Conflicto: ya existe un checklist remoto para este equipo y periodo.'
             : message,
         );

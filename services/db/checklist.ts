@@ -1,4 +1,11 @@
 import { getGemaPermissions, normalizeGemaRole } from '@/types/gema-role';
+import {
+  ChecklistScanExpiredError,
+  getChecklistLabels,
+  getChecklistScan,
+} from '@/services/checklist-qr-scan';
+import type { ChecklistVerification } from '@/types/checklist-verification';
+import { getLocalChecklistQrEquipment } from './queries';
 import type { ChecklistPropertyTemplate } from '@/types/checklist';
 
 import { dbPromise, ensureInitialized, withLock } from './connection';
@@ -18,7 +25,7 @@ export interface OfflineChecklistResponseInput {
   periodStart: string;
   periodEnd: string;
   userCreated: string;
-  payload: unknown;
+  payload: { respuestas_json: { verification?: ChecklistVerification } };
   photos: OfflineChecklistPhotoInput[];
 }
 
@@ -123,10 +130,36 @@ export async function saveOfflineChecklistResponse(
          AND id = (SELECT user_id FROM app_session ORDER BY last_active DESC LIMIT 1)`,
         [input.userCreated],
       );
-      if (
-        !getGemaPermissions(normalizeGemaRole(user?.role)).canSubmitChecklists
-      ) {
+      const role = normalizeGemaRole(user?.role);
+      if (!getGemaPermissions(role).canSubmitChecklists) {
         throw new Error('Tu rol solo permite consultar checklists.');
+      }
+      if (role === 'TECNICO') {
+        const proof = input.payload.respuestas_json.verification;
+        const equipment = await getLocalChecklistQrEquipment(
+          input.buildingId,
+          input.equipamentoId,
+          input.equipoId,
+        );
+        if (!proof?.qrEquipmentId || !proof.qrCode || !equipment) {
+          throw new ChecklistScanExpiredError();
+        }
+        const validLabel = getChecklistLabels(input.equipoId, equipment).some(
+          label =>
+            label.equipmentId === proof.qrEquipmentId &&
+            label.code === proof.qrCode,
+        );
+        if (
+          !validLabel ||
+          getChecklistScan({
+            userId: input.userCreated,
+            propertyId: input.buildingId,
+            equipmentId: proof.qrEquipmentId,
+            code: proof.qrCode,
+          }) !== proof.qrScannedAt
+        ) {
+          throw new ChecklistScanExpiredError();
+        }
       }
       const result = await db.runAsync(
         `INSERT INTO offline_checklist_responses (

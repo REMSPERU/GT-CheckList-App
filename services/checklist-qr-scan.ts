@@ -1,7 +1,44 @@
-interface ScanScope {
+export class ChecklistScanExpiredError extends Error {
+  constructor() {
+    super(
+      'Vuelve a abrir el checklist y escanea la etiqueta vigente del activo.',
+    );
+  }
+}
+
+export interface ChecklistLabel {
+  equipmentId: string;
+  code: string;
+}
+
+export function getChecklistLabels(
+  entryId: string,
+  equipment: {
+    id: string;
+    codigo: string | null;
+    matches: number;
+    entryCode: string | null;
+    entryMatches: number;
+  } | null,
+): ChecklistLabel[] {
+  const labels: ChecklistLabel[] = [];
+  if (equipment?.matches === 1 && equipment.codigo?.trim()) {
+    labels.push({ equipmentId: equipment.id, code: equipment.codigo.trim() });
+  }
+  if (
+    equipment &&
+    entryId !== equipment.id &&
+    equipment.entryMatches === 1 &&
+    equipment.entryCode?.trim()
+  ) {
+    labels.push({ equipmentId: entryId, code: equipment.entryCode.trim() });
+  }
+  return labels;
+}
+
+interface ScanScope extends ChecklistLabel {
   userId: string;
   propertyId: string;
-  equipmentId: string;
 }
 
 let visit: (ScanScope & { scannedAt: string; entryId: string }) | null = null;
@@ -11,12 +48,14 @@ export function rememberChecklistScan(
   entryId = scope.equipmentId,
 ) {
   visit = { ...scope, entryId, scannedAt: new Date().toISOString() };
+  return visit.scannedAt;
 }
 
 export function getChecklistScan(scope: ScanScope) {
   return visit?.userId === scope.userId &&
     visit.propertyId === scope.propertyId &&
-    visit.equipmentId === scope.equipmentId
+    visit.equipmentId === scope.equipmentId &&
+    visit.code === scope.code
     ? visit.scannedAt
     : null;
 }

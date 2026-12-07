@@ -28,7 +28,9 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useUserRole } from '@/hooks/use-user-role';
 import { captureChecklistLocation } from '@/services/checklist-location';
 import {
+  getChecklistLabels,
   getChecklistScan,
+  type ChecklistLabel,
   rememberChecklistScan,
 } from '@/services/checklist-qr-scan';
 import { getLocalChecklistQrEquipment } from '@/services/db/queries';
@@ -87,11 +89,11 @@ export function ChecklistVerificationGate(
   if (scope.isPending) return <ChecklistQrScreen loading />;
 
   const { property, equipment } = scope.data;
-  const code = equipment?.codigo?.trim();
-  if (!equipment || !code || equipment.matches !== 1) {
+  const labels = getChecklistLabels(equipmentId, equipment);
+  if (!labels.length) {
     return (
       <ChecklistQrScreen
-        reportCode={code}
+        reportCode={equipment?.entryCode ?? equipmentId}
         message="El código del equipo falta o no identifica un solo activo. Repórtalo a Gestión Técnica para que lo corrijan."
       />
     );
@@ -99,12 +101,11 @@ export function ChecklistVerificationGate(
 
   return (
     <EquipmentChecklistGate
-      key={`${user.id}:${propertyId}:${equipment.id}:${equipmentId}`}
+      key={JSON.stringify([user.id, propertyId, equipmentId, labels])}
       userId={user.id}
       propertyId={propertyId}
-      equipmentId={equipment.id}
       entryId={equipmentId}
-      code={code}
+      labels={labels}
       radiusM={property.checklist_location_radius_m}
       latitude={property.latitude}
       longitude={property.longitude}>
@@ -117,8 +118,7 @@ interface EquipmentChecklistGateProps {
   entryId: string;
   userId: string;
   propertyId: string;
-  equipmentId: string;
-  code: string;
+  labels: ChecklistLabel[];
   radiusM: number | null;
   latitude: number | null;
   longitude: number | null;
@@ -129,8 +129,7 @@ function EquipmentChecklistGate({
   entryId,
   userId,
   propertyId,
-  equipmentId,
-  code,
+  labels,
   radiusM,
   latitude,
   longitude,
@@ -139,8 +138,13 @@ function EquipmentChecklistGate({
   const [propertyAtOpening] = useState(() =>
     radiusM !== null && radiusM > 0 ? { latitude, longitude, radiusM } : null,
   );
-  const scope = { userId, propertyId, equipmentId };
-  const [scannedAt, setScannedAt] = useState(() => getChecklistScan(scope));
+  const [scan, setScan] = useState(() => {
+    for (const label of labels) {
+      const scannedAt = getChecklistScan({ userId, propertyId, ...label });
+      if (scannedAt) return { ...label, scannedAt };
+    }
+    return null;
+  });
   const [location, setLocation] = useState<ChecklistLocationEvidence | null>(
     () =>
       propertyAtOpening
@@ -159,49 +163,65 @@ function EquipmentChecklistGate({
     return () => controller.abort();
   }, [propertyAtOpening]);
 
-  if (scannedAt)
+  if (scan)
     return children({
-      qrScannedAt: scannedAt,
-      qrEquipmentId: equipmentId,
-      qrCode: code,
+      qrScannedAt: scan.scannedAt,
+      qrEquipmentId: scan.equipmentId,
+      qrCode: scan.code,
       location,
     });
   return (
     <ChecklistQrScreen
-      code={code}
-      onConfirm={() => {
-        rememberChecklistScan(scope, entryId);
-        setScannedAt(getChecklistScan(scope));
+      labels={labels}
+      onConfirm={label => {
+        const scannedAt = rememberChecklistScan(
+          { userId, propertyId, ...label },
+          entryId,
+        );
+        setScan({ ...label, scannedAt });
       }}
     />
   );
 }
 
 function ChecklistQrScreen({
-  code,
+  labels,
   onConfirm,
   message,
   loading,
-  reportCode = code,
+  reportCode = labels?.[0]?.code,
 }: {
-  code?: string;
-  onConfirm?: () => void;
+  labels?: ChecklistLabel[];
+  onConfirm?: (label: ChecklistLabel) => void;
   message?: string;
   loading?: boolean;
   reportCode?: string;
 }) {
+  const code = labels?.map(label => label.code).join(' o ');
   const router = useRouter();
   const [permission, requestPermission] = useCameraPermissions();
   const [cameraOpen, setCameraOpen] = useState(false);
   const [notice, setNotice] = useState('');
   const confirmed = useRef(false);
 
-  useFocusEffect(useCallback(() => () => setCameraOpen(false), []));
+  const focused = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      focused.current = true;
+      return () => {
+        focused.current = false;
+        setCameraOpen(false);
+      };
+    }, []),
+  );
 
   const scan = ({ data }: BarcodeScanningResult) => {
-    if (!onConfirm || confirmed.current) return;
+    if (!focused.current || !onConfirm || confirmed.current) return;
     const scannedCode = extractEquipmentCode(data);
-    if (scannedCode.toUpperCase() !== code?.toUpperCase()) {
+    const label = labels?.find(
+      item => item.code.toUpperCase() === scannedCode.toUpperCase(),
+    );
+    if (!label) {
       setNotice(
         scannedCode
           ? `El QR de ${scannedCode} no corresponde. Escanea la etiqueta de ${code}.`
@@ -212,11 +232,12 @@ function ChecklistQrScreen({
 
     confirmed.current = true;
     setCameraOpen(false);
-    onConfirm();
+    onConfirm(label);
   };
 
   const openCamera = async () => {
     const result = permission?.granted ? permission : await requestPermission();
+    if (!focused.current) return;
     if (result.granted) setCameraOpen(true);
     else setNotice('Habilita el acceso a la cámara para verificar el equipo.');
   };
