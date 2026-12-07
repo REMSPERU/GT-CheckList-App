@@ -11,6 +11,8 @@ psql -v tecnico=demo.operario@local.test -v equipo=LEU-FACO-001 \
 
 El QR del activo es obligatorio para los técnicos en todos los inmuebles. La migración `20261207120000_property_checklist_location_radius.sql` activa inicialmente la ubicación para Leuro con 100 m. Para habilitarla en otro inmueble, verifica sus coordenadas y asigna un radio positivo en metros a `public.properties.checklist_location_radius_m`. Para desactivarla, establece el campo en `NULL`. El teléfono usa la configuración de la última sincronización al abrir un nuevo checklist, incluso en modo avión.
 
+Las coordenadas documentadas por inmueble se encuentran en [Ubicaciones para la verificación](datos/ubicaciones-checklist.md). Aplicar las migraciones de la rama y sincronizar antes de iniciar.
+
 ## Prueba en Android
 
 Usa una compilación nueva de Android con los cambios de esta rama. Verifica que el Centro Empresarial Leuro (código `LEU`) tenga coordenadas correctas en `properties`. El perímetro de observación inicial es de 100 m. Incorpora el margen de error y sirve para revisión durante el piloto.
@@ -23,5 +25,23 @@ Usa una compilación nueva de Android con los cambios de esta rama. Verifica que
 6. Si el QR falta o no se lee, comprueba que puedas abrir el menú para compartir el aviso a Gestión Técnica desde el escáner. El checklist debe quedar pendiente.
 7. Recupera la conexión. Busca la respuesta en el histórico web de la rama y comprueba que llegue una sola vez, con su foto, la hora del escaneo y el resultado de ubicación.
 8. En otro inmueble con el radio desactivado, verifica que el técnico deba escanear y pueda guardar sin solicitud de ubicación. El histórico debe mostrar «Ubicación no solicitada». Comprueba también que el Auditor pueda consultar sin escanear. Verifica además la fecha de cierre con el script y comprueba que la app retire el checklist vencido de Pendientes.
+
+## Subcomponentes y dos técnicos
+
+Cada subcomponente es una fila de `public.equipos`. Su `checklist_parent_id` referencia al activo con la etiqueta física. Deben compartir inmueble. Por ejemplo, un split puede tener un evaporador y dos condensadores, cada uno con su propio código, tipo de equipamento, plantilla, programación, estado, fotos e historial. Se vinculan filas existentes o se dan de alta los activos faltantes una vez recibido el inventario. Publicar la plantilla aprobada por inmueble y tipo de subcomponente. Programar los tipos que se inspeccionarán. No generar componentes automáticamente a partir del texto de preguntas históricas.
+
+Entrando por el listado, comprobar el mensaje de QR pendiente y probar primero una etiqueta equivocada. Con el QR correcto, entrar en un componente, guardar la foto y volver a la selección. Completar el otro sin repetir escaneo. Salir al menú y volver al mismo equipo: debe pedir otra lectura. Repetir entrando por el escáner general y por la ficha del activo.
+
+Para la prueba con dos teléfonos, sincronizar ambos antes de desconectarlos. Repartir por código de activo o componente y periodo. Trabajar en modo avión y reconectar en orden inverso. Comprobar dos respuestas si inspeccionaron componentes distintos. Si ambos completaron el mismo componente con cupo uno, verificar una respuesta aceptada y el conflicto en el segundo teléfono, con sus respuestas y fotos locales conservadas.
+
+## Prueba desde casa
+
+En una copia local de Supabase con técnico, equipo, plantilla y programación de prueba, instala la compilación apuntando al Supabase local. Usa la IP de la PC en la red local desde el teléfono o `10.0.2.2` desde el emulador Android. Ejecuta desde la PC contra la base de desarrollo:
+
+```sh
+psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -f scripts/ubicacion-checklist-local.sql
+```
+
+El script pide el código y las coordenadas de prueba en la consola. Utiliza un inmueble de la copia local. Sincroniza antes de activar modo avión. Desde el emulador también puedes simular tres lecturas: junto al punto del inmueble, a más de 300 m y con el permiso denegado. Comprueba los resultados en el histórico después de reconectar.
 
 Para el piloto de campo, anota inmueble, activo, versión de la app, fecha, resultado y persona que ejecutó la prueba en el issue #11.

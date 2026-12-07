@@ -9,5 +9,7 @@
   "20261127225000_optimize_equipment_read_policy.sql",
   "20261130160000_read_only_auditor_checklists.sql",
   "20261130161000_read_only_auditor_checklist_content.sql",
-  "20261207120000_property_checklist_location_radius.sql"
+  "20261207120000_property_checklist_location_radius.sql",
+  "20261207143000_checklist_component_assets.sql",
+  "20261207150000_checklist_property_coordinates.sql"
 ]
