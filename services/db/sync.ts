@@ -385,7 +385,7 @@ export async function bulkInsertMirrorData(
             'local_properties',
             properties,
             'id',
-            'INSERT OR REPLACE INTO local_properties (id, name, code, address, city, image_url, floor, basement, latitude, longitude) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            'INSERT OR REPLACE INTO local_properties (id, name, code, address, city, image_url, floor, basement, latitude, longitude, checklist_location_radius_m) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             item => [
               item.id,
               item.name,
@@ -401,6 +401,7 @@ export async function bulkInsertMirrorData(
                 : null,
               item.latitude ?? null,
               item.longitude ?? null,
+              item.checklist_location_radius_m ?? null,
             ],
           );
         }

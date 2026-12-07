@@ -90,6 +90,7 @@ export async function getLocalPropertyById(id: string) {
       basement: row.basement,
       latitude: row.latitude as number | null,
       longitude: row.longitude as number | null,
+      checklist_location_radius_m: row.checklist_location_radius_m as number | null,
       // Map other default values for compatibility with PropertyResponse
       property_type: 'Unknown',
       is_active: true,

@@ -171,7 +171,8 @@ export async function initDatabase() {
           floor INTEGER,
           basement INTEGER,
           latitude REAL,
-          longitude REAL
+          longitude REAL,
+          checklist_location_radius_m INTEGER
         );
         
         CREATE TABLE IF NOT EXISTS local_users (
@@ -854,6 +855,12 @@ export async function initDatabase() {
     }
     if (!propertyColumns.some(column => column.name === 'longitude')) {
       await db.execAsync('ALTER TABLE local_properties ADD COLUMN longitude REAL');
+    }
+
+    if (!propertyColumns.some(column => column.name === 'checklist_location_radius_m')) {
+      await db.execAsync(
+        'ALTER TABLE local_properties ADD COLUMN checklist_location_radius_m INTEGER',
+      );
     }
 
     // Migration v1.12: Add offline_equipos table and indexes for offline inventory writes
