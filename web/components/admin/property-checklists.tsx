@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { AdminPagination } from '@/components/admin/admin-pagination';
 import { ChecklistResponsesTable } from '@/components/admin/checklist-responses-table';
 import { Alert } from '@/components/ui/alert';
+import { propertyChecklistHref } from '@/lib/property-checklist-routes';
 import { getSupabaseClient } from '@/lib/supabase-browser';
 import { listAdminChecklistResponses } from '@/services/admin/checklist.service';
 import type { AdminChecklistResponseRow, AdminPaginatedResult } from '@/types/admin';
@@ -59,9 +60,11 @@ export function PropertyChecklists({
 
   const total = result?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const returnTo = `/admin/inmuebles/${propertyId}?tab=checklists${
-    page > 1 ? `&checklistPage=${page}` : ''
-  }`;
+  const returnTo = propertyChecklistHref(
+    propertyId,
+    'historial',
+    page > 1 ? { checklistPage: String(page) } : undefined,
+  );
 
   return (
     <section
@@ -93,6 +96,7 @@ export function PropertyChecklists({
           totalPages={totalPages}
           isLoading={!result}
           returnTo={returnTo}
+          propertyId={propertyId}
           emptyMessage="Aún no hay checklists realizados en este inmueble."
           footer={
             result && (totalPages > 1 || page > 1) ? (

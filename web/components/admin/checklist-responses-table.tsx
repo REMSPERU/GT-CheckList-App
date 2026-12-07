@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
+import { propertyChecklistResponseHref } from '@/lib/property-checklist-routes';
 
 import type { AdminChecklistResponseRow } from '@/types/admin';
 import {
@@ -16,6 +17,12 @@ import {
   TableHeaders,
 } from './table-primitives';
 
+function responseHref(responseId: string, returnTo: string, propertyId?: string) {
+  return propertyId
+    ? propertyChecklistResponseHref(propertyId, responseId, returnTo)
+    : `/admin/checklist/${responseId}?returnTo=${encodeURIComponent(returnTo)}`;
+}
+
 interface ChecklistResponsesTableProps {
   responses: AdminChecklistResponseRow[];
   total: number;
@@ -23,6 +30,7 @@ interface ChecklistResponsesTableProps {
   totalPages: number;
   isLoading: boolean;
   returnTo: string;
+  propertyId?: string;
   footer: ReactNode;
   emptyMessage?: string;
 }
@@ -34,6 +42,7 @@ export function ChecklistResponsesTable({
   totalPages,
   isLoading,
   returnTo,
+  propertyId,
   footer,
   emptyMessage = 'No hay respuestas para el filtro seleccionado.',
 }: ChecklistResponsesTableProps) {
@@ -55,7 +64,7 @@ export function ChecklistResponsesTable({
                 <TableHeaders
                   headers={[
                     'Fecha',
-                    'Inmueble',
+                    ...(propertyId ? [] : ['Inmueble']),
                     'Activo',
                     'Frecuencia',
                     'Operatividad',
@@ -69,9 +78,11 @@ export function ChecklistResponsesTable({
                       <td className={TD_CLASS}>
                         {formatDateTime(response.submitted_at)}
                       </td>
-                      <td className={TD_CLASS}>
-                        {response.building_name ?? '-'}
-                      </td>
+                      {!propertyId ? (
+                        <td className={TD_CLASS}>
+                          {response.building_name ?? '-'}
+                        </td>
+                      ) : null}
                       <td className={TD_CLASS}>
                         <strong className="block text-[0.95rem]">
                           {response.equipamento_nombre ?? '-'}
@@ -102,7 +113,7 @@ export function ChecklistResponsesTable({
                       <td className={TD_CLASS}>
                         <Link
                           className="inline-flex h-[34px] items-center rounded-[10px] bg-teal-100 px-3 text-[0.84rem] font-bold text-teal-950 no-underline hover:bg-teal-200"
-                          href={`/admin/checklist/${response.id}?returnTo=${encodeURIComponent(returnTo)}`}>
+                          href={responseHref(response.id, returnTo, propertyId)}>
                           Revisar
                         </Link>
                       </td>
@@ -118,6 +129,7 @@ export function ChecklistResponsesTable({
                 key={response.id}
                 response={response}
                 returnTo={returnTo}
+                propertyId={propertyId}
               />
             ))}
           </div>
@@ -131,9 +143,11 @@ export function ChecklistResponsesTable({
 function ResponseCard({
   response,
   returnTo,
+  propertyId,
 }: {
   response: AdminChecklistResponseRow;
   returnTo: string;
+  propertyId?: string;
 }) {
   return (
     <article className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_8px_20px_rgba(15,23,42,0.05)]">
@@ -146,7 +160,8 @@ function ResponseCard({
             {response.equipamento_nombre ?? 'Activo sin nombre'}
           </h3>
           <p className="m-0 mt-1 text-sm font-semibold text-slate-500">
-            {response.building_name ?? '-'} · {response.equipo_codigo ?? '-'}
+            {!propertyId ? <>{response.building_name ?? '-'} · </> : null}
+            {response.equipo_codigo ?? '-'}
           </p>
         </div>
         <OperativityBadge response={response} />
@@ -173,7 +188,7 @@ function ResponseCard({
       </div>
       <Link
         className="inline-flex min-h-10 items-center justify-center rounded-xl bg-emerald-800 px-3 text-sm font-black text-white no-underline hover:bg-emerald-900"
-        href={`/admin/checklist/${response.id}?returnTo=${encodeURIComponent(returnTo)}`}>
+        href={responseHref(response.id, returnTo, propertyId)}>
         Revisar checklist
       </Link>
     </article>

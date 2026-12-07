@@ -12,6 +12,7 @@ import { getSupabaseClient } from '@/lib/supabase-browser';
 import { useChecklistScheduleScope } from '@/hooks/admin/use-checklist-schedule-scope';
 import {
   createAdminChecklistQuestion,
+  deleteAdminChecklistSchedule,
   deleteAdminChecklistWorkdayException,
   getAdminChecklistWorkdayCalendar,
   listAdminChecklistPropertyEquipmentTypeIds,
@@ -86,7 +87,10 @@ export interface QuestionGroup {
   questions: AdminChecklistQuestionRow[];
 }
 
-export function useAdminChecklist(activeTab: AdminChecklistTab) {
+export function useAdminChecklist(
+  activeTab: AdminChecklistTab,
+  property?: AdminPropertyRow,
+) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -117,7 +121,7 @@ export function useAdminChecklist(activeTab: AdminChecklistTab) {
   const [questions, setQuestions] = useState<AdminChecklistQuestionRow[]>([]);
   const [responses, setResponses] = useState<AdminChecklistResponseRow[]>([]);
   const [schedules, setSchedules] = useState<AdminChecklistScheduleRow[]>([]);
-  const selectedScheduleProperty = searchParams.get('schedProp') ?? '';
+  const selectedScheduleProperty = property?.id ?? '';
   const selectedScheduleEquipmentType = searchParams.get('schedEqType') ?? '';
   const { scheduleScope, retryScheduleScope } = useChecklistScheduleScope(
     activeTab === 'schedule' ? selectedScheduleProperty : '',
@@ -256,18 +260,24 @@ export function useAdminChecklist(activeTab: AdminChecklistTab) {
           scheduleResult,
           calendarResult,
         ] = await Promise.all([
-          listAdminProperties(supabase),
+          property ? Promise.resolve([]) : listAdminProperties(supabase),
           listAdminEquipmentTypes(supabase),
-          listAdminChecklistSchedules(supabase),
-          getAdminChecklistWorkdayCalendar(supabase),
+          activeTab === 'schedule'
+            ? listAdminChecklistSchedules(supabase, property)
+            : Promise.resolve([]),
+          activeTab === 'calendar'
+            ? getAdminChecklistWorkdayCalendar(supabase)
+            : Promise.resolve(null),
         ]);
 
         if (isMounted) {
           setProperties(propertyResult);
           setEquipmentTypes(equipmentResult);
           setSchedules(scheduleResult);
-          setCalendarWorkDays(calendarResult.config.work_days);
-          setCalendarExceptions(calendarResult.exceptions);
+          if (calendarResult) {
+            setCalendarWorkDays(calendarResult.config.work_days);
+            setCalendarExceptions(calendarResult.exceptions);
+          }
         }
       } catch (error) {
         if (isMounted) {
@@ -285,7 +295,7 @@ export function useAdminChecklist(activeTab: AdminChecklistTab) {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [activeTab, property]);
 
   useEffect(() => {
     if (!scheduleScope) {
@@ -601,10 +611,8 @@ export function useAdminChecklist(activeTab: AdminChecklistTab) {
     updateUrlParams({ status: value, page: 1 });
   }
 
-  function updateScheduleSelection(propertyId: string, equipamentoId: string) {
+  function updateScheduleSelection(equipamentoId: string) {
     const url = new URL(window.location.href);
-    if (propertyId) url.searchParams.set('schedProp', propertyId);
-    else url.searchParams.delete('schedProp');
     if (equipamentoId) url.searchParams.set('schedEqType', equipamentoId);
     else url.searchParams.delete('schedEqType');
     if (url.href !== window.location.href) {
@@ -614,7 +622,9 @@ export function useAdminChecklist(activeTab: AdminChecklistTab) {
 
   function handleSelectSchedule(schedule: AdminChecklistScheduleRow) {
     setSuccessMessage(null);
-    updateScheduleSelection(schedule.property_id, schedule.equipamento_id);
+    if (schedule.property_id === property?.id) {
+      updateScheduleSelection(schedule.equipamento_id);
+    }
   }
 
   function handleCreateScheduleDraft() {
@@ -628,24 +638,18 @@ export function useAdminChecklist(activeTab: AdminChecklistTab) {
     setScheduleWorkDays([]);
     setScheduleEquipments([]);
     setSuccessMessage(null);
-    updateScheduleSelection('', '');
+    updateScheduleSelection('');
   }
 
   function handleClearScheduleSelection() {
     setScheduleEquipments([]);
     setSuccessMessage(null);
-    updateScheduleSelection('', '');
-  }
-
-  function handleSchedulePropertyChange(value: string) {
-    setScheduleEquipments([]);
-    setSuccessMessage(null);
-    updateScheduleSelection(value, '');
+    updateScheduleSelection('');
   }
 
   async function refreshSchedules() {
     const supabase = getSupabaseClient();
-    const result = await listAdminChecklistSchedules(supabase);
+    const result = await listAdminChecklistSchedules(supabase, property);
     setSchedules(result);
   }
 
@@ -666,6 +670,8 @@ export function useAdminChecklist(activeTab: AdminChecklistTab) {
   }
 
   async function handleSaveSchedule() {
+    if (!property || savingSchedule) return;
+
     try {
       setSavingSchedule(true);
       setErrorMessage(null);
@@ -750,6 +756,36 @@ export function useAdminChecklist(activeTab: AdminChecklistTab) {
         error instanceof Error
           ? error.message
           : 'No se pudo guardar la programacion de checklist',
+      );
+    } finally {
+      setSavingSchedule(false);
+    }
+  }
+
+  async function handleDeleteSchedule() {
+    if (!property || !selectedSchedule || savingSchedule) return;
+    const confirmed = window.confirm(
+      '¿Eliminar la programación de este tipo de activo? Los checklists realizados seguirán en el historial.',
+    );
+    if (!confirmed) return;
+
+    setSavingSchedule(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    try {
+      await deleteAdminChecklistSchedule(
+        getSupabaseClient(),
+        property.id,
+        selectedSchedule.id,
+      );
+      setSchedules(current =>
+        current.filter(rule => rule.id !== selectedSchedule.id),
+      );
+      updateScheduleSelection('');
+      setSuccessMessage('Programación eliminada.');
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : 'No se pudo eliminar la programación.',
       );
     } finally {
       setSavingSchedule(false);
@@ -987,10 +1023,8 @@ export function useAdminChecklist(activeTab: AdminChecklistTab) {
     scheduleScope,
     retryScheduleScope,
     selectedScheduleProperty,
-    handleSchedulePropertyChange,
     selectedScheduleEquipmentType,
-    setSelectedScheduleEquipmentType: (value: string) =>
-      updateScheduleSelection(selectedScheduleProperty, value),
+    setSelectedScheduleEquipmentType: updateScheduleSelection,
     scheduleFrequency,
     setScheduleFrequency,
     scheduleExecutionRangeLimit: getExecutionRangeLimit(scheduleFrequency),
@@ -1023,6 +1057,7 @@ export function useAdminChecklist(activeTab: AdminChecklistTab) {
     handleCreateScheduleDraft,
     handleClearScheduleSelection,
     handleSaveSchedule,
+    handleDeleteSchedule,
     expandedResponseId,
     setExpandedResponseId,
     questions,
