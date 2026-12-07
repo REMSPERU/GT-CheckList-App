@@ -27,7 +27,10 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUserRole } from '@/hooks/use-user-role';
 import { captureChecklistLocation } from '@/services/checklist-location';
-import { takeChecklistScan } from '@/services/checklist-qr-scan';
+import {
+  getChecklistScan,
+  rememberChecklistScan,
+} from '@/services/checklist-qr-scan';
 import { getLocalChecklistQrEquipment } from '@/services/db/queries';
 import { DatabaseService } from '@/services/database';
 import type {
@@ -41,7 +44,6 @@ interface ChecklistVerificationGateProps {
   propertyId: string;
   equipmentTypeId: string;
   equipmentId: string;
-  qrScanId?: string;
   children: (verification: ChecklistVerification | null) => ReactNode;
 }
 
@@ -97,11 +99,11 @@ export function ChecklistVerificationGate(
 
   return (
     <EquipmentChecklistGate
-      key={`${user.id}:${propertyId}:${equipmentId}:${props.qrScanId ?? ''}`}
+      key={`${user.id}:${propertyId}:${equipment.id}:${equipmentId}`}
       userId={user.id}
       propertyId={propertyId}
-      equipmentId={equipmentId}
-      qrScanId={props.qrScanId}
+      equipmentId={equipment.id}
+      entryId={equipmentId}
       code={code}
       radiusM={property.checklist_location_radius_m}
       latitude={property.latitude}
@@ -112,10 +114,10 @@ export function ChecklistVerificationGate(
 }
 
 interface EquipmentChecklistGateProps {
+  entryId: string;
   userId: string;
   propertyId: string;
   equipmentId: string;
-  qrScanId?: string;
   code: string;
   radiusM: number | null;
   latitude: number | null;
@@ -124,10 +126,10 @@ interface EquipmentChecklistGateProps {
 }
 
 function EquipmentChecklistGate({
+  entryId,
   userId,
   propertyId,
   equipmentId,
-  qrScanId,
   code,
   radiusM,
   latitude,
@@ -137,31 +139,14 @@ function EquipmentChecklistGate({
   const [propertyAtOpening] = useState(() =>
     radiusM !== null && radiusM > 0 ? { latitude, longitude, radiusM } : null,
   );
-  const [scannedAt, setScannedAt] = useState<string | null>(null);
+  const scope = { userId, propertyId, equipmentId };
+  const [scannedAt, setScannedAt] = useState(() => getChecklistScan(scope));
   const [location, setLocation] = useState<ChecklistLocationEvidence | null>(
     () =>
       propertyAtOpening
         ? unconfirmedChecklistLocation('pending_at_save')
         : null,
   );
-
-  useEffect(() => {
-    if (!qrScanId) return;
-    let active = true;
-    void Promise.resolve().then(() => {
-      if (active)
-        setScannedAt(
-          takeChecklistScan(qrScanId, {
-            userId,
-            propertyId,
-            equipmentId,
-          }),
-        );
-    });
-    return () => {
-      active = false;
-    };
-  }, [qrScanId, userId, propertyId, equipmentId]);
 
   useEffect(() => {
     if (!propertyAtOpening) return;
@@ -174,8 +159,22 @@ function EquipmentChecklistGate({
     return () => controller.abort();
   }, [propertyAtOpening]);
 
-  if (scannedAt) return children({ qrScannedAt: scannedAt, location });
-  return <ChecklistQrScreen code={code} onConfirm={setScannedAt} />;
+  if (scannedAt)
+    return children({
+      qrScannedAt: scannedAt,
+      qrEquipmentId: equipmentId,
+      qrCode: code,
+      location,
+    });
+  return (
+    <ChecklistQrScreen
+      code={code}
+      onConfirm={() => {
+        rememberChecklistScan(scope, entryId);
+        setScannedAt(getChecklistScan(scope));
+      }}
+    />
+  );
 }
 
 function ChecklistQrScreen({
@@ -186,7 +185,7 @@ function ChecklistQrScreen({
   reportCode = code,
 }: {
   code?: string;
-  onConfirm?: (scannedAt: string) => void;
+  onConfirm?: () => void;
   message?: string;
   loading?: boolean;
   reportCode?: string;
@@ -205,7 +204,7 @@ function ChecklistQrScreen({
     if (scannedCode.toUpperCase() !== code?.toUpperCase()) {
       setNotice(
         scannedCode
-          ? `Leíste ${scannedCode}. Escanea la etiqueta de ${code}.`
+          ? `El QR de ${scannedCode} no corresponde. Escanea la etiqueta de ${code}.`
           : 'Acerca la etiqueta QR del equipo e inténtalo de nuevo.',
       );
       return;
@@ -213,7 +212,7 @@ function ChecklistQrScreen({
 
     confirmed.current = true;
     setCameraOpen(false);
-    onConfirm(new Date().toISOString());
+    onConfirm();
   };
 
   const openCamera = async () => {
@@ -226,7 +225,7 @@ function ChecklistQrScreen({
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.card}>
-          <Text style={styles.title}>Verificar activo</Text>
+          <Text style={styles.title}>QR pendiente de escaneo</Text>
           {code ? <Text style={styles.code}>{code}</Text> : null}
           {loading ? <ActivityIndicator color="#047857" /> : null}
           <Text style={styles.text}>

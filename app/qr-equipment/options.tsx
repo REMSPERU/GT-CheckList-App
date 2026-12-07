@@ -4,6 +4,7 @@ import { GemaPropertyAccess } from '@/components/gema-property-access';
 import { useUserRole } from '@/hooks/use-user-role';
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { getChecklistComponents } from '@/services/db/queries';
 import { DatabaseService } from '@/services/database';
 import { getChecklistLocalDate } from '@/utils/checklist-local-date';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -36,8 +37,7 @@ export default function QREquipmentOptionsScreen() {
 function QREquipmentOptionsScreenContent() {
   const { canUseChecklists, canSubmitChecklists, isTechnician } = useUserRole();
   const router = useRouter();
-  const params = useLocalSearchParams<QREquipmentRouteParams & { qrScanId?: string }>();
-  const qrScanId = params.qrScanId;
+  const params = useLocalSearchParams<QREquipmentRouteParams>();
 
   const routeParams = useMemo<QREquipmentRouteParams>(
     () => ({
@@ -84,7 +84,20 @@ function QREquipmentOptionsScreenContent() {
     !!schedule.data &&
     schedule.data.start_date <= today &&
     (!schedule.data.end_date || schedule.data.end_date >= today);
-  const showChecklist = canUseChecklists && (!isTechnician || scheduled);
+  const components = useQuery({
+    queryKey: [
+      'checklist-components',
+      routeParams.buildingId,
+      routeParams.equipoId,
+    ],
+    networkMode: 'always',
+    enabled: isTechnician && !scheduled,
+    queryFn: () =>
+      getChecklistComponents(routeParams.buildingId, routeParams.equipoId),
+  });
+  const showChecklist =
+    canUseChecklists &&
+    (!isTechnician || scheduled || !!components.data?.length);
 
   const actions = useMemo<QREquipmentAction[]>(
     () =>
@@ -100,7 +113,7 @@ function QREquipmentOptionsScreenContent() {
             onPress: () => {
               router.push({
                 pathname: '/checklist/form',
-                params: { ...routeParams, qrScanId },
+                params: routeParams,
               });
             },
           },
@@ -118,7 +131,7 @@ function QREquipmentOptionsScreenContent() {
           },
         ] satisfies QREquipmentAction[]
       ).filter(action => showChecklist || action.key !== 'checklist'),
-    [showChecklist, canSubmitChecklists, routeParams, qrScanId, router],
+    [showChecklist, canSubmitChecklists, routeParams, router],
   );
 
   return (

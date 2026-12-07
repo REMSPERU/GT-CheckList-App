@@ -1,32 +1,38 @@
-const SCAN_VALIDITY_MS = 5 * 60_000;
-
 interface ScanScope {
   userId: string;
   propertyId: string;
   equipmentId: string;
 }
 
-let nextId = 0;
-let latestScan: (ScanScope & { id: string; scannedAt: number }) | null = null;
+let visit: (ScanScope & { scannedAt: string; entryId: string }) | null = null;
 
-export function rememberChecklistScan(scope: ScanScope) {
-  const id = String(++nextId);
-  latestScan = { ...scope, id, scannedAt: Date.now() };
-  return id;
+export function rememberChecklistScan(
+  scope: ScanScope,
+  entryId = scope.equipmentId,
+) {
+  visit = { ...scope, entryId, scannedAt: new Date().toISOString() };
 }
 
-export function takeChecklistScan(id: string | undefined, scope: ScanScope) {
+export function getChecklistScan(scope: ScanScope) {
+  return visit?.userId === scope.userId &&
+    visit.propertyId === scope.propertyId &&
+    visit.equipmentId === scope.equipmentId
+    ? visit.scannedAt
+    : null;
+}
+
+/** Leaving the equipment's screens ends its visit, including on tab switches. */
+export function endChecklistVisitOutside(path: string, equipmentId?: string) {
+  const assetScreen =
+    path === '/checklist/form' ||
+    path.startsWith('/qr-equipment/') ||
+    (equipmentId !== undefined &&
+      (path === `/inventory/${equipmentId}` ||
+        path.startsWith(`/inventory/${equipmentId}/`)));
   if (
-    !latestScan ||
-    latestScan.id !== id ||
-    latestScan.userId !== scope.userId ||
-    latestScan.propertyId !== scope.propertyId ||
-    latestScan.equipmentId !== scope.equipmentId ||
-    Date.now() - latestScan.scannedAt > SCAN_VALIDITY_MS
+    !assetScreen ||
+    (equipmentId !== visit?.equipmentId && equipmentId !== visit?.entryId)
   ) {
-    return null;
+    visit = null;
   }
-  const { scannedAt } = latestScan;
-  latestScan = null;
-  return new Date(scannedAt).toISOString();
 }

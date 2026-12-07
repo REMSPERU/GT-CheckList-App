@@ -7,10 +7,14 @@ import React, {
   useState,
 } from 'react';
 import { Image } from 'expo-image';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
+import { useQuery } from '@tanstack/react-query';
+import type { QREquipmentRouteParams } from '@/types/qr-equipment';
+import { getChecklistComponents } from '@/services/db/queries';
 import { ChecklistReview } from '@/components/maintenance/checklist/checklist-review';
 import { GemaPropertyAccess } from '@/components/gema-property-access';
 import {
+  BackHandler,
   FlatList,
   ScrollView,
   StyleSheet,
@@ -432,9 +436,10 @@ export default function ChecklistFormScreen() {
     buildingId?: string;
     equipamentoId?: string;
     equipoId?: string;
-    qrScanId?: string;
   }>();
   const { canUseChecklists, canSubmitChecklists } = useUserRole();
+  const isFocused = useIsFocused();
+  if (!isFocused) return null;
 
   return (
     <GemaPropertyAccess
@@ -445,9 +450,8 @@ export default function ChecklistFormScreen() {
         <ChecklistVerificationGate
           propertyId={params.buildingId ?? ''}
           equipmentTypeId={params.equipamentoId ?? ''}
-          equipmentId={params.equipoId ?? ''}
-          qrScanId={params.qrScanId}>
-          {verification => <ChecklistFormScreenContent verification={verification} />}
+          equipmentId={params.equipoId ?? ''}>
+          {verification => <ChecklistAssetVisit verification={verification} />}
         </ChecklistVerificationGate>
       ) : (
         <ChecklistReview />
@@ -456,28 +460,105 @@ export default function ChecklistFormScreen() {
   );
 }
 
-function ChecklistFormScreenContent({
+type ChecklistParams = QREquipmentRouteParams & { extraordinaryId?: string };
+
+function ChecklistAssetVisit({
   verification,
 }: {
   verification: ChecklistVerification | null;
+}) {
+  const params = useLocalSearchParams<ChecklistParams>();
+  const router = useRouter();
+  const [selected, setSelected] = useState<QREquipmentRouteParams | null>(null);
+  const parentId = verification?.qrEquipmentId ?? params.equipoId;
+  const components = useQuery({
+    queryKey: ['checklist-components', params.buildingId, parentId],
+    networkMode: 'always',
+    enabled: !params.extraordinaryId,
+    queryFn: () => getChecklistComponents(params.buildingId, parentId),
+  });
+  const back = useCallback(() => {
+    if (selected) setSelected(null);
+    else router.back();
+  }, [router, selected]);
+  useFocusEffect(
+    useCallback(() => {
+      if (!selected) return;
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        setSelected(null);
+        return true;
+      });
+      return () => sub.remove();
+    }, [selected]),
+  );
+
+  if (!params.extraordinaryId && components.isPending)
+    return <ActivityIndicator />;
+  if (!params.extraordinaryId && components.isError) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <Text>No se pudo cargar el inventario.</Text>
+        <Pressable onPress={() => void components.refetch()}>
+          <Text>Reintentar</Text>
+        </Pressable>
+        <Pressable onPress={back}>
+          <Text>Volver</Text>
+        </Pressable>
+      </SafeAreaView>
+    );
+  }
+  if (!params.extraordinaryId && !selected && components.data?.length) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <ScrollView contentContainerStyle={{ padding: 20, gap: 14 }}>
+          <Pressable accessibilityRole="button" onPress={back}>
+            <Text>Volver</Text>
+          </Pressable>
+          <Text style={styles.title}>
+            {verification?.qrCode ?? params.equipoCodigo}
+          </Text>
+          {verification && <Text>✓ QR verificado</Text>}
+          <Text style={styles.scheduleTitle}>Selecciona un subcomponente</Text>
+          {components.data.map(item => (
+            <Pressable
+              key={item.equipoId}
+              accessibilityRole="button"
+              style={styles.scheduleCard}
+              onPress={() => setSelected(item)}>
+              <Text style={styles.scheduleTitle}>{item.equipamentoNombre}</Text>
+              <Text>{item.equipoCodigo}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+  return (
+    <>
+      <Stack.Screen options={{ gestureEnabled: !selected }} />
+      <ChecklistFormScreenContent
+        key={selected?.equipoId ?? params.equipoId}
+        params={selected ?? params}
+        onBack={back}
+        verification={verification}
+      />
+    </>
+  );
+}
+
+function ChecklistFormScreenContent({
+  params,
+  verification,
+  onBack,
+}: {
+  params: ChecklistParams;
+  verification: ChecklistVerification | null;
+  onBack: () => void;
 }) {
   const router = useRouter();
   const { user } = useAuth();
   const signedInUserId = user?.id;
   const { canScheduleChecklists, isTechnician } = useUserRole();
-  const params = useLocalSearchParams<{
-    buildingId: string;
-    buildingName: string;
-    equipamentoId: string;
-    equipamentoNombre: string;
-    frecuencia: string;
-    equipoId: string;
-    equipoCodigo: string;
-    equipoUbicacion: string;
-    equipoDetalleUbicacion?: string;
-    extraordinaryId?: string;
-  }>();
-
   const [questions, setQuestions] = useState<PreguntaEquipamento[]>([]);
   const [providerFindings, setProviderFindings] = useState<ProviderFinding[]>(
     [],
@@ -1068,6 +1149,13 @@ function ChecklistFormScreenContent({
   ]);
 
   const handleSave = useCallback(async () => {
+    if (isTechnician && !verification?.qrScannedAt) {
+      showAppAlert(
+        'QR pendiente',
+        'Escanea la etiqueta del activo antes de guardar.',
+      );
+      return;
+    }
     if (schedulePreview.isLoading) {
       showAppAlert(
         'Validando programacion',
@@ -1395,7 +1483,7 @@ function ChecklistFormScreenContent({
         hasObservation
           ? 'Se guardo con observaciones y se sincronizara automaticamente.'
           : 'Se guardo correctamente y se sincronizara automaticamente.',
-        () => router.back(),
+        onBack,
       );
     } catch (error) {
       console.error('Error saving checklist response:', error);
@@ -1425,7 +1513,7 @@ function ChecklistFormScreenContent({
     periodStartLabel,
     questions,
     providerFindings,
-    router,
+    onBack,
     schedulePreview.allowed,
     schedulePreview.hasSchedule,
     isTechnician,
@@ -1684,7 +1772,7 @@ function ChecklistFormScreenContent({
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <Pressable
-          onPress={() => router.back()}
+          onPress={onBack}
           style={({ pressed }) => [styles.backBtn, pressed && styles.pressed]}
           accessibilityRole="button">
           <Text style={styles.backBtnText}>Volver</Text>
@@ -1710,7 +1798,7 @@ function ChecklistFormScreenContent({
         ]}>
         {verification && (
           <Text style={styles.scheduleText}>
-            QR verificado
+            ✓ QR verificado
             {verification.location &&
               (verification.location.reason === 'pending_at_save'
                 ? ' · Comprobando ubicación…'

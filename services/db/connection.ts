@@ -150,6 +150,7 @@ export async function initDatabase() {
         -- Mirror Tables (Read-Only Offline)
         CREATE TABLE IF NOT EXISTS local_equipos (
           id TEXT PRIMARY KEY,
+          checklist_parent_id TEXT,
           id_property TEXT,
           id_equipamento TEXT,
           codigo TEXT,
@@ -846,6 +847,18 @@ export async function initDatabase() {
     } catch {
       // Column already exists
     }
+
+    const equipoColumns = await db.getAllAsync<{ name: string }>(
+      'PRAGMA table_info(local_equipos)',
+    );
+    if (!equipoColumns.some(column => column.name === 'checklist_parent_id')) {
+      await db.execAsync(
+        'ALTER TABLE local_equipos ADD COLUMN checklist_parent_id TEXT',
+      );
+    }
+    await db.execAsync(
+      'CREATE INDEX IF NOT EXISTS idx_local_checklist_parent ON local_equipos(checklist_parent_id)',
+    );
 
     const propertyColumns = await db.getAllAsync<{ name: string }>(
       'PRAGMA table_info(local_properties)',

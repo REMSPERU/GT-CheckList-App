@@ -168,13 +168,13 @@ function QRScannerContent() {
           }
         }
         setIsResolving(false);
-        const qrScanId = isTechnician && user
-          ? rememberChecklistScan({
+        if (isTechnician && user) {
+          rememberChecklistScan({
               userId: user.id,
               propertyId: launchData.buildingId,
               equipmentId: launchData.equipoId,
-            })
-          : undefined;
+            });
+        }
         router.push({
           pathname: '/qr-equipment/options',
           params: {
@@ -187,7 +187,6 @@ function QRScannerContent() {
             equipoCodigo: launchData.equipoCodigo,
             equipoUbicacion: launchData.equipoUbicacion,
             equipoDetalleUbicacion: launchData.equipoDetalleUbicacion ?? '',
-            qrScanId,
           },
         });
       } catch (error) {

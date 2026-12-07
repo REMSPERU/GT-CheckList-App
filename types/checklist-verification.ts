@@ -18,6 +18,8 @@ export interface ChecklistLocationEvidence {
 
 export interface ChecklistVerification {
   qrScannedAt: string;
+  qrEquipmentId?: string;
+  qrCode?: string;
   location: ChecklistLocationEvidence | null;
 }
 
