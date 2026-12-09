@@ -17,6 +17,7 @@ export async function captureChecklistLocation(
   },
   signal: AbortSignal,
 ): Promise<ChecklistLocationEvidence> {
+  const openedAt = Date.now();
   const { latitude, longitude } = property;
   if (
     latitude === null ||
@@ -59,10 +60,16 @@ export async function captureChecklistLocation(
       signal.addEventListener('abort', cancel, { once: true });
 
       void Location.watchPositionAsync(
-        { accuracy: Location.Accuracy.High, mayShowUserSettingsDialog: false },
+        {
+          accuracy: Location.Accuracy.High,
+          // The technician can remain beside the equipment while GPS refines its fix.
+          distanceInterval: 0,
+          mayShowUserSettingsDialog: false,
+        },
         reading => {
           if (
             finished ||
+            reading.timestamp < openedAt ||
             Math.abs(Date.now() - reading.timestamp) > MAX_FIX_AGE_MS
           )
             return;

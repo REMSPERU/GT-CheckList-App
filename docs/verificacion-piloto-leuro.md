@@ -36,12 +36,16 @@ Para la prueba con dos teléfonos, sincronizar ambos antes de desconectarlos. Re
 
 ## Prueba desde casa
 
-En una copia local de Supabase con técnico, equipo, plantilla y programación de prueba, instala la compilación apuntando al Supabase local. Usa la IP de la PC en la red local desde el teléfono o `10.0.2.2` desde el emulador Android. Ejecuta desde la PC contra la base de desarrollo:
+Prepara una copia local de Supabase con las migraciones del PR, dos técnicos de prueba asignados al mismo inmueble, un activo y sus dos componentes con plantilla y programación. Para probar un conflicto, usa un cupo de una respuesta por componente y periodo.
+
+En la configuración de desarrollo de Expo, asigna a `EXPO_PUBLIC_SUPABASE_URL` la URL de la API local y a `EXPO_PUBLIC_SUPABASE_KEY` su clave pública. Desde un teléfono usa la IP de la laptop en la misma red. Desde el emulador Android usa `10.0.2.2`. Instala la app de desarrollo con `npm run android`. Ejecuta el siguiente comando desde la laptop contra la base local:
 
 ```sh
 psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -f scripts/ubicacion-checklist-local.sql
 ```
 
-El script pide el código y las coordenadas de prueba en la consola. Utiliza un inmueble de la copia local. Sincroniza antes de activar modo avión. Desde el emulador también puedes simular tres lecturas: junto al punto del inmueble, a más de 300 m y con el permiso denegado. Comprueba los resultados en el histórico después de reconectar.
+El script pide el código y las coordenadas de prueba en la consola. Utiliza un inmueble de la copia local. Sincroniza antes de activar modo avión. Con el teléfono en casa, usa sus coordenadas reales como referencia y abre el checklist. Si la precisión lo permite, el resultado debe indicar que está dentro del perímetro. Para probar el caso fuera de rango sin trasladarte, cambia el punto de referencia en la base local por otro a más de 300 m, sincroniza y vuelve a abrir el checklist. Repite con el permiso denegado. Si Android identifica una lectura del emulador como simulada, el resultado esperado es «Ubicación sin confirmar». Comprueba los resultados en el histórico después de reconectar.
+
+Al recuperar la conexión, deja abierta la app y revisa el histórico. Prueba también restaurar internet sin cambiar de Wi-Fi. Una respuesta enviada debe tener su foto, y una lectura fuera del radio debe mostrar «Requiere revisión» en el listado. Abre el detalle para ver el código del QR y la distancia registrada.
 
 Para el piloto de campo, anota inmueble, activo, versión de la app, fecha, resultado y persona que ejecutó la prueba en el issue #11.

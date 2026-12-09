@@ -244,7 +244,7 @@ function AdminChecklistResponseDetailContent() {
         <section aria-label="Verificación del checklist" className="rounded-2xl border border-slate-200 bg-white px-5 py-4">
           <h2 className="m-0 text-sm font-bold text-slate-900">Verificación del checklist</h2>
           <p className="mb-0 mt-2 text-sm text-slate-700">
-            QR verificado · {formatDateTime(response.verification.qrScannedAt)}
+            QR verificado{response.verification.qrCode ? ` · ${response.verification.qrCode}` : ''} · {formatDateTime(response.verification.qrScannedAt)}
           </p>
           <p className="mb-0 mt-1 text-sm font-semibold text-slate-800">
             {response.verification.location
