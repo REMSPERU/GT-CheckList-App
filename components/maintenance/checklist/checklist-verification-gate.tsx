@@ -236,10 +236,16 @@ function ChecklistQrScreen({
   };
 
   const openCamera = async () => {
-    const result = permission?.granted ? permission : await requestPermission();
-    if (!focused.current) return;
-    if (result.granted) setCameraOpen(true);
-    else setNotice('Habilita el acceso a la cámara para verificar el equipo.');
+    try {
+      const result = permission?.granted ? permission : await requestPermission();
+      if (!focused.current) return;
+      if (result.granted) setCameraOpen(true);
+      else setNotice('Habilita el acceso a la cámara para verificar el equipo.');
+    } catch {
+      if (focused.current) {
+        setNotice('No se pudo acceder a la cámara. Vuelve a intentarlo.');
+      }
+    }
   };
 
   return (

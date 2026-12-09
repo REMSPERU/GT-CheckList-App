@@ -580,6 +580,8 @@ function ChecklistFormScreenContent({
   });
   const [isCameraSheetVisible, setIsCameraSheetVisible] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const photoInFlight = useRef(false);
+  const [isAttachingPhoto, setIsAttachingPhoto] = useState(false);
   const saveInFlight = useRef(false);
   const [isSaving, setIsSaving] = useState(false);
   const [schedulePreview, setSchedulePreview] =
@@ -970,6 +972,7 @@ function ChecklistFormScreenContent({
 
   const openCameraSheet = useCallback(
     (onUriSelected: (uri: string) => void) => {
+      if (photoInFlight.current || saveInFlight.current) return;
       onPhotoSelectedRef.current = onUriSelected;
       setIsCameraSheetVisible(true);
     },
@@ -981,7 +984,9 @@ function ChecklistFormScreenContent({
 
     const onSelected = onPhotoSelectedRef.current;
     onPhotoSelectedRef.current = null;
-    if (!onSelected) return;
+    if (!onSelected || photoInFlight.current || saveInFlight.current) return;
+    photoInFlight.current = true;
+    setIsAttachingPhoto(true);
     try {
       const granted = await ensureImagePermission('camera', {
         deniedMessage: 'Debe habilitar el acceso a la cámara para tomar fotos.',
@@ -1003,6 +1008,9 @@ function ChecklistFormScreenContent({
         'Foto no guardada',
         'Vuelve a tomar la foto para adjuntarla al checklist.',
       );
+    } finally {
+      photoInFlight.current = false;
+      setIsAttachingPhoto(false);
     }
   }, [showAppAlert]);
 
@@ -1154,6 +1162,7 @@ function ChecklistFormScreenContent({
   ]);
 
   const handleSave = useCallback(async () => {
+    if (photoInFlight.current || saveInFlight.current) return;
     if (isTechnician && !verification?.qrScannedAt) {
       showAppAlert(
         'QR pendiente',
@@ -1200,7 +1209,6 @@ function ChecklistFormScreenContent({
       return;
     }
 
-    if (saveInFlight.current) return;
     saveInFlight.current = true;
     let saved = false;
     setIsSaving(true);
@@ -1618,6 +1626,8 @@ function ChecklistFormScreenContent({
   ]);
 
   const saveBlockedReason = useMemo(() => {
+    if (isAttachingPhoto) return 'Adjuntando la foto al checklist…';
+
     if (schedulePreview.isLoading) {
       return 'Se esta validando la programacion. Intente en unos segundos.';
     }
@@ -1639,6 +1649,7 @@ function ChecklistFormScreenContent({
 
     return null;
   }, [
+    isAttachingPhoto,
     questions.length,
     schedulePreview.allowed,
     schedulePreview.hasSchedule,

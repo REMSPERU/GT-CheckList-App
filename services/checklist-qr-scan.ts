@@ -60,6 +60,17 @@ export function getChecklistScan(scope: ScanScope) {
     : null;
 }
 
+/** Keep the parent scan while opening an assigned component from its equipment screen. */
+export function openChecklistComponent(
+  propertyId: string,
+  parentId: string,
+  componentId: string,
+) {
+  if (visit?.propertyId === propertyId && visit.equipmentId === parentId) {
+    visit.entryId = componentId;
+  }
+}
+
 /** Leaving the equipment's screens ends its visit, including on tab switches. */
 export function endChecklistVisitOutside(path: string, equipmentId?: string) {
   const assetScreen =
