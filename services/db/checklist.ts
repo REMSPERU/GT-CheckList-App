@@ -207,6 +207,20 @@ export async function saveOfflineChecklistResponse(
   });
 }
 
+export async function hasPendingChecklistUpload() {
+  await ensureInitialized();
+  return withLock(async () => {
+    const db = await dbPromise;
+    const row = await db.getFirstAsync(
+      `SELECT 1 FROM offline_checklist_responses
+       WHERE user_created = (SELECT user_id FROM app_session ORDER BY last_active DESC LIMIT 1)
+         AND status IN ('pending', 'syncing', 'error')
+       LIMIT 1`,
+    );
+    return row != null;
+  });
+}
+
 export async function getPendingChecklistResponses() {
   await ensureInitialized();
 
