@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 
 interface SearchableSelectOption {
@@ -13,6 +13,7 @@ interface SearchableSelectFieldProps {
   placeholder: string;
   ariaLabel?: string;
   disabled?: boolean;
+  inlineOptions?: boolean;
 }
 
 export function SearchableSelectField({
@@ -22,11 +23,13 @@ export function SearchableSelectField({
   placeholder,
   ariaLabel,
   disabled = false,
+  inlineOptions = false,
 }: SearchableSelectFieldProps) {
   const [search, setSearch] = useState('');
   const [isOpen, setIsOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const listboxId = useId();
+  const containerRef = useRef<HTMLDivElement>(null);
 
   const selectedOption = useMemo(
     () => options.find(option => option.value === value) ?? null,
@@ -46,6 +49,12 @@ export function SearchableSelectField({
   useEffect(() => {
     if (!isOpen) setSearch(selectedOption?.label ?? '');
   }, [isOpen, selectedOption]);
+
+  useEffect(() => {
+    if (inlineOptions && isOpen) {
+      containerRef.current?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [inlineOptions, isOpen]);
 
   function handleSearchChange(nextSearch: string) {
     if (disabled) return;
@@ -108,9 +117,11 @@ export function SearchableSelectField({
 
   return (
     <div
+      ref={containerRef}
       className="relative"
       onBlur={event => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setIsOpen(false);
+        if (!event.currentTarget.contains(event.relatedTarget))
+          setIsOpen(false);
       }}>
       <input
         className="min-h-11 w-full rounded-[10px] border border-slate-300 bg-white px-3 py-2.5 text-[0.95rem] text-slate-900 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
@@ -140,9 +151,14 @@ export function SearchableSelectField({
 
       {isOpen ? (
         <div
-          className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-xl border border-slate-200 bg-white p-1 shadow-[0_18px_40px_rgba(15,23,42,0.14)]"
+          className={`mt-1 w-full overflow-auto rounded-xl border border-slate-200 bg-white p-1 shadow-[0_18px_40px_rgba(15,23,42,0.14)] ${
+            inlineOptions
+              ? 'max-h-[min(16rem,40dvh)]'
+              : 'absolute z-20 max-h-64'
+          }`}
           id={listboxId}
           role="listbox"
+          tabIndex={inlineOptions ? -1 : undefined}
           aria-label={ariaLabel ?? placeholder}>
           {filteredOptions.length === 0 ? (
             <div className="px-3 py-2 text-sm font-bold text-slate-500">

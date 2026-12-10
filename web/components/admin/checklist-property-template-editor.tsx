@@ -116,6 +116,7 @@ function PropertyTypes({
         onChange={setEquipment}
         placeholder="Seleccionar tipo de activo"
         ariaLabel="Tipo de activo de la versión del checklist"
+        inlineOptions
       />
       {equipment ? (
         <TemplateForm
