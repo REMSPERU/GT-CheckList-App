@@ -7,6 +7,7 @@ import { supabaseGroundingWellService } from './supabase-grounding-well.service'
 import { supabaseAuditStorageService } from './supabase-audit-storage.service';
 import { checklistStorageService } from './checklist-storage.service';
 import NetInfo, { type NetInfoState } from '@react-native-community/netinfo';
+import { syncQrReports } from './db/qr-reports';
 import { hasPendingChecklistUpload } from './db/checklist';
 import type { ChecklistPropertyTemplate } from '@/types/checklist';
 import { syncQueue } from './sync-queue';
@@ -956,6 +957,8 @@ class SyncService {
 
         // 5. Sync Audit Sessions
         await this.syncPendingAuditSessions();
+
+        await syncQrReports();
 
         // 6. Sync generic checklist responses
         await this.syncPendingChecklistResponses();

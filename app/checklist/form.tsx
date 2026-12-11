@@ -34,7 +34,7 @@ import NetInfo from '@react-native-community/netinfo';
 
 import { AppAlertModal } from '@/components/app-alert-modal';
 import { CameraSourceSheet } from '@/components/maintenance/camera-source-sheet';
-import { ChecklistVerificationGate } from '@/components/maintenance/checklist/checklist-verification-gate';
+import { ChecklistVerificationGate, useChecklistVisit, ChecklistVisitStatus } from '@/components/maintenance/checklist/checklist-verification-gate';
 import { QuestionChecklistItem } from '@/components/maintenance/checklist/question-checklist-item';
 import type {
   ChecklistQuestionAnswer,
@@ -53,7 +53,6 @@ import type { ProviderFinding } from '@/types/provider-finding';
 import { getLocalExtraordinaryChecklists } from '@/services/db/extraordinary-checklists';
 import { useAuth } from '@/contexts/AuthContext';
 import {
-  CHECKLIST_LOCATION_LABELS,
   type ChecklistVerification,
 } from '@/types/checklist-verification';
 
@@ -452,7 +451,7 @@ export default function ChecklistFormScreen() {
           propertyId={params.buildingId ?? ''}
           equipmentTypeId={params.equipamentoId ?? ''}
           equipmentId={params.equipoId ?? ''}>
-          {verification => <ChecklistAssetVisit verification={verification} />}
+          <ChecklistAssetVisit />
         </ChecklistVerificationGate>
       ) : (
         <ChecklistReview />
@@ -463,11 +462,7 @@ export default function ChecklistFormScreen() {
 
 type ChecklistParams = QREquipmentRouteParams & { extraordinaryId?: string };
 
-function ChecklistAssetVisit({
-  verification,
-}: {
-  verification: ChecklistVerification | null;
-}) {
+function ChecklistAssetVisit() {
   const params = useLocalSearchParams<ChecklistParams>();
   const router = useRouter();
   const [selected, setSelected] = useState<QREquipmentRouteParams | null>(null);
@@ -516,9 +511,9 @@ function ChecklistAssetVisit({
             <Text>Volver</Text>
           </Pressable>
           <Text style={styles.title}>
-            {verification?.qrCode ?? params.equipoCodigo}
+            {params.equipoCodigo}
           </Text>
-          {verification && <Text>✓ QR verificado</Text>}
+          <ChecklistVisitStatus />
           <Text style={styles.scheduleTitle}>Selecciona un subcomponente</Text>
           {components.data.map(item => (
             <Pressable
@@ -541,7 +536,6 @@ function ChecklistAssetVisit({
         key={selected?.equipoId ?? params.equipoId}
         params={selected ?? params}
         onBack={back}
-        verification={verification}
       />
     </>
   );
@@ -549,11 +543,9 @@ function ChecklistAssetVisit({
 
 function ChecklistFormScreenContent({
   params,
-  verification,
   onBack,
 }: {
   params: ChecklistParams;
-  verification: ChecklistVerification | null;
   onBack: () => void;
 }) {
   const router = useRouter();
@@ -1161,15 +1153,9 @@ function ChecklistFormScreenContent({
     periodStart,
   ]);
 
+  const visit = useChecklistVisit();
   const handleSave = useCallback(async () => {
     if (photoInFlight.current || saveInFlight.current) return;
-    if (isTechnician && !verification?.qrScannedAt) {
-      showAppAlert(
-        'QR pendiente',
-        'Escanea la etiqueta del activo antes de guardar.',
-      );
-      return;
-    }
     if (schedulePreview.isLoading) {
       showAppAlert(
         'Validando programacion',
@@ -1213,6 +1199,8 @@ function ChecklistFormScreenContent({
     let saved = false;
     setIsSaving(true);
     try {
+      const verification = isTechnician ? await visit?.verify() : null;
+      if (isTechnician && !verification) return;
       const localUserId =
         signedInUserId ?? (await DatabaseService.getSession())?.user_id;
       const userId =
@@ -1548,7 +1536,7 @@ function ChecklistFormScreenContent({
     showAppAlert,
     signedInUserId,
     validate,
-    verification,
+    visit,
   ]);
 
   const renderGeneralPhoto = useCallback(
@@ -1824,15 +1812,7 @@ function ChecklistFormScreenContent({
               : styles.scheduleCardBlocked
             : styles.scheduleCardNoSchedule,
         ]}>
-        {verification && (
-          <Text style={styles.scheduleText}>
-            ✓ QR verificado
-            {verification.location &&
-              (verification.location.reason === 'pending_at_save'
-                ? ' · Comprobando ubicación…'
-                : ` · ${CHECKLIST_LOCATION_LABELS[verification.location.status]}`)}
-          </Text>
-        )}
+        <ChecklistVisitStatus />
         <Text style={styles.scheduleTitle}>
           {params.extraordinaryId
             ? 'Checklist extraordinario'

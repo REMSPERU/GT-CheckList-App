@@ -185,6 +185,11 @@ export async function initDatabase() {
           role TEXT
         );
 
+        CREATE TABLE IF NOT EXISTS pending_qr_reports (
+          id TEXT PRIMARY KEY, reporter TEXT NOT NULL, asset TEXT NOT NULL,
+          reported_at TEXT NOT NULL, UNIQUE(reporter, asset)
+        );
+
         CREATE TABLE IF NOT EXISTS app_session (
           user_id TEXT PRIMARY KEY,
           access_token TEXT,

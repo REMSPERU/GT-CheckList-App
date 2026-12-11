@@ -9,6 +9,7 @@ import {
 } from '@/utils/checklist-score';
 import { formatDateTime } from '@/utils/date';
 
+import { ChecklistQrAlerts } from './checklist-qr-alerts';
 import { AdminTableShell } from './admin-table-shell';
 import {
   ResponsiveTable,
@@ -44,6 +45,7 @@ export function ChecklistResponsesTable({
           ? 'Cargando respuestas...'
           : `${responses.length.toLocaleString('en-US')} de ${total.toLocaleString('en-US')} respuestas · página ${page.toLocaleString('en-US')} de ${totalPages.toLocaleString('en-US')}`
       }>
+      <ChecklistQrAlerts />
       {responses.length === 0 && !isLoading ? (
         <EmptyState message="No hay respuestas para el filtro seleccionado." />
       ) : (
