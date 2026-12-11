@@ -151,6 +151,7 @@ export async function initDatabase() {
         CREATE TABLE IF NOT EXISTS local_equipos (
           id TEXT PRIMARY KEY,
           checklist_parent_id TEXT,
+          checklist_excluded_question_ids TEXT,
           id_property TEXT,
           id_equipamento TEXT,
           codigo TEXT,
@@ -878,6 +879,11 @@ export async function initDatabase() {
     const equipoColumns = await db.getAllAsync<{ name: string }>(
       'PRAGMA table_info(local_equipos)',
     );
+    if (!equipoColumns.some(column => column.name === 'checklist_excluded_question_ids')) {
+      await db.execAsync(
+        'ALTER TABLE local_equipos ADD COLUMN checklist_excluded_question_ids TEXT',
+      );
+    }
     if (!equipoColumns.some(column => column.name === 'checklist_parent_id')) {
       await db.execAsync(
         'ALTER TABLE local_equipos ADD COLUMN checklist_parent_id TEXT',

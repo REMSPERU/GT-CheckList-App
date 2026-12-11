@@ -20,6 +20,7 @@ import { Alert } from '@/components/ui/alert';
 import type { AdminEquipmentDetailRow } from '@/types/admin';
 import { formatDateTime } from '@/utils/date';
 import { formatUbicacion } from '@/lib/ubicacion';
+import { AssetChecklistQuestions } from '@/components/admin/asset-checklist-questions';
 import { ElectricalPanelDetail } from '@/components/admin/electrical-panel-detail';
 
 interface EquipmentDetailViewProps {
@@ -46,6 +47,7 @@ export function EquipmentDetailView({
       .filter(
         ([key]) =>
           key !== 'equipment_detail' &&
+          key !== 'checklist_excluded_question_ids' &&
           key !== 'properties' &&
           !isTechnicalIdField(key),
       )
@@ -128,6 +130,7 @@ export function EquipmentDetailView({
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6 items-start">
         {/* Sección Principal (Detalles) */}
         <div className="space-y-6">
+          <AssetChecklistQuestions key={equipment.id} equipment={equipment} />
           {isElectricalPanel ? (
             <div className="rounded-[22px] border border-slate-200/80 bg-white shadow-sm overflow-hidden">
               <div className="flex items-center gap-3 border-b border-slate-100 bg-slate-50/50 px-6 py-4.5">
@@ -310,7 +313,7 @@ export function EquipmentDetailView({
             </div>
           </div>
 
-          {/* Acordeón de Campos Sincronizados */}
+          {/* Acordeón de Datos del equipo */}
           <details className="group rounded-[22px] border border-slate-200/80 bg-white shadow-sm overflow-hidden transition-all duration-300">
             <summary className="flex items-center justify-between p-4.5 cursor-pointer select-none hover:bg-slate-50/50 list-none [&::-webkit-details-marker]:hidden">
               <div className="flex items-center gap-2.5">
@@ -319,10 +322,10 @@ export function EquipmentDetailView({
                 </div>
                 <div>
                   <h2 className="m-0 text-[11px] font-black uppercase tracking-[0.14em] text-slate-700">
-                    Campos Sincronizados
+                    Datos del equipo
                   </h2>
                   <p className="m-0 text-[10px] text-slate-400 font-semibold mt-0.5">
-                    {savedFields.length} campos crudos
+                    {savedFields.length} campos
                   </p>
                 </div>
               </div>

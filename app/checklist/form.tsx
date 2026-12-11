@@ -45,6 +45,7 @@ import { supabase } from '@/lib/supabase';
 import type { StoredPhotoRef } from '@/services/checklist-storage.service';
 import { supabaseChecklistScheduleService } from '@/services/supabase-checklist-schedule.service';
 import { DatabaseService } from '@/services/database';
+import { getAssetChecklistExclusions } from '@/services/checklist-asset-exclusions';
 import { getChecklistPropertyTemplate } from '@/services/checklist-property-template';
 import { useUserRole } from '@/hooks/use-user-role';
 import { syncService } from '@/services/sync';
@@ -734,6 +735,10 @@ function ChecklistFormScreenContent({
           rows = (data || []) as PreguntaEquipamento[];
         }
 
+        if (params.equipoId) {
+          const excluded = await getAssetChecklistExclusions(params.equipoId);
+          rows = rows.filter(row => !excluded.has(row.id));
+        }
         if (!isMounted) return;
         setQuestions(rows);
 
@@ -765,7 +770,7 @@ function ChecklistFormScreenContent({
     return () => {
       isMounted = false;
     };
-  }, [params.buildingId, params.equipamentoId, showAppAlert]);
+  }, [params.buildingId, params.equipamentoId, params.equipoId, showAppAlert]);
 
   useEffect(() => {
     let isMounted = true;
@@ -916,8 +921,8 @@ function ChecklistFormScreenContent({
           hasSchedule: false,
           allowed: true,
           message:
-            'No se pudo validar la programacion remota. Se usara la validacion local disponible.',
-          hint: 'El calendario global local permite llenar hoy; la sincronizacion confirmara el registro cuando vuelva la conexion.',
+            'Se usará el calendario descargado para esta inspección.',
+          hint: 'Puedes completar la inspección sin conexión.',
           frequency: '',
           currentCount: 0,
           occurrencesPerDay: null,
@@ -1484,10 +1489,10 @@ function ChecklistFormScreenContent({
       void syncService.triggerSync('checklist-save-local', { pushOnly: true });
 
       showAppAlert(
-        'Checklist guardado localmente',
+        'Checklist guardado',
         hasObservation
-          ? 'Se guardo con observaciones y se sincronizara automaticamente.'
-          : 'Se guardo correctamente y se sincronizara automaticamente.',
+          ? 'Se registraron las observaciones.'
+          : '',
         onBack,
       );
     } catch (error) {
