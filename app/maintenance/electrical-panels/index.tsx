@@ -1,3 +1,4 @@
+import { useMirrorRevision } from '@/services/sync-notifications';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { View, StyleSheet, Text, Pressable, TextInput } from 'react-native';
 import {
@@ -55,6 +56,7 @@ const log = (...args: unknown[]) => {
 };
 
 export default function ElectricalPanelsScreen() {
+  const mirrorRevision = useMirrorRevision();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams();
@@ -193,7 +195,7 @@ export default function ElectricalPanelsScreen() {
   useFocusEffect(
     useCallback(() => {
       loadData();
-    }, [loadData]),
+    }, [loadData, mirrorRevision]),
   );
 
   /**

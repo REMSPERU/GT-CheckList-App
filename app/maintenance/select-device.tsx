@@ -1,3 +1,4 @@
+import { useMirrorRevision } from '@/services/sync-notifications';
 import { useUserRole } from '@/hooks/use-user-role';
 import { GemaPropertyAccess } from '@/components/gema-property-access';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -236,6 +237,7 @@ export default function SelectDeviceScreen() {
 }
 
 function SelectDeviceContent() {
+  const mirrorRevision = useMirrorRevision();
   const { canScheduleChecklists, isTechnician } = useUserRole();
   const router = useRouter();
   const params = useLocalSearchParams();
@@ -392,7 +394,7 @@ function SelectDeviceContent() {
     setExpandedSystemId(null);
     setError('No se pudo identificar el inmueble seleccionado.');
     setIsLoading(false);
-  }, [building?.id, loadData, paramsResolved]);
+  }, [building?.id, loadData, paramsResolved, mirrorRevision]);
 
   const onRefresh = useCallback(async () => {
     setIsRefreshing(true);

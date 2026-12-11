@@ -141,5 +141,5 @@ export async function updateRecoveredPassword(
 
 export async function signOut() {
   const supabase = getSupabaseClient();
-  await supabase.auth.signOut();
+  await supabase.auth.signOut({ scope: 'local' });
 }

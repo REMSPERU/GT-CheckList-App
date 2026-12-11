@@ -1,3 +1,4 @@
+import { useMirrorRevision } from '@/services/sync-notifications';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { getChecklistLocalDate } from '@/utils/checklist-local-date';
@@ -357,6 +358,7 @@ export default function EquipmentChecklistListScreen() {
 }
 
 function EquipmentChecklistListScreenContent() {
+  const mirrorRevision = useMirrorRevision();
   const router = useRouter();
   const params = useLocalSearchParams();
   const insets = useSafeAreaInsets();
@@ -613,7 +615,7 @@ function EquipmentChecklistListScreenContent() {
   useFocusEffect(
     useCallback(() => {
       void loadData();
-    }, [loadData]),
+    }, [loadData, mirrorRevision]),
   );
 
   useEffect(() => {
