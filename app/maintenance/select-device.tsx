@@ -398,7 +398,7 @@ function SelectDeviceContent() {
     setIsRefreshing(true);
     try {
       // 1. Trigger Sync
-      await syncService.triggerSync('select-device-refresh', { force: true });
+      await syncService.syncNow();
       // 2. Reload local data
       await loadData();
     } catch (e) {

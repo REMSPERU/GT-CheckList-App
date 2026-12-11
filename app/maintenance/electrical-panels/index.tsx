@@ -212,7 +212,7 @@ export default function ElectricalPanelsScreen() {
         }, REFRESH_TIMEOUT_MS);
 
         try {
-          await syncService.triggerSync('electrical-panels-refresh', { force: true });
+          await syncService.syncNow();
           clearTimeout(timeoutId);
           resolve();
         } catch (err) {

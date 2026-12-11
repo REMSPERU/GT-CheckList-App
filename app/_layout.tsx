@@ -14,6 +14,7 @@ import { UserRoleProvider } from '@/contexts/UserRoleContext';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { QueryProvider } from '@/lib/query-provider';
 import { useMemoryWarning } from '@/hooks/useMemoryWarning';
+import { SyncActivityModal } from '@/components/sync-activity-modal';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 
 import { useEffect } from 'react';
@@ -117,6 +118,7 @@ export default Sentry.wrap(function RootLayout() {
                 <Stack.Screen name="inventory" />
               </Stack>
             </ErrorBoundary>
+            <SyncActivityModal />
             <StatusBar style="dark" />
           </ThemeProvider>
         </UserRoleProvider>
