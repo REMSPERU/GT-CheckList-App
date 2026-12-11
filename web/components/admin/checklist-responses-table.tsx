@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
+import { useAdminSession } from '@/hooks/auth/use-admin-session';
+import { CHECKLIST_LOCATION_LABELS } from '@/types/checklist-verification';
 import { propertyChecklistResponseHref } from '@/lib/property-checklist-routes';
 
 import type { AdminChecklistResponseRow } from '@/types/admin';
@@ -109,6 +111,7 @@ export function ChecklistResponsesTable({
                         <small className="mt-1 block text-slate-500">
                           {response.total_photos ?? 0} fotos adjuntas
                         </small>
+                        <LocationNotice response={response} />
                       </td>
                       <td className={TD_CLASS}>
                         <Link
@@ -186,6 +189,7 @@ function ResponseCard({
           Fotos
         </span>
       </div>
+      <LocationNotice response={response} />
       <Link
         className="inline-flex min-h-10 items-center justify-center rounded-xl bg-emerald-800 px-3 text-sm font-black text-white no-underline hover:bg-emerald-900"
         href={responseHref(response.id, returnTo, propertyId)}>
@@ -194,6 +198,21 @@ function ResponseCard({
     </article>
   );
 }
+
+function LocationNotice({ response }: { response: AdminChecklistResponseRow }) {
+  const { user } = useAdminSession();
+  if (!user?.is_active || user.role !== 'SUPERADMIN') return null;
+  const status = response.verification?.location?.status;
+  if (status !== 'outside' && status !== 'unconfirmed') return null;
+
+  return (
+    <span
+      className={`mt-1 block text-xs font-semibold ${status === 'outside' ? 'text-amber-800' : 'text-slate-600'}`}>
+      {CHECKLIST_LOCATION_LABELS[status]}
+    </span>
+  );
+}
+
 
 function OperativityBadge({
   response,

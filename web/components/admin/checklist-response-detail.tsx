@@ -4,6 +4,8 @@ import { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 
+import { useAdminSession } from '@/hooks/auth/use-admin-session';
+import { CHECKLIST_LOCATION_LABELS, CHECKLIST_LOCATION_REASONS } from '@/types/checklist-verification';
 import { Alert } from '@/components/ui/alert';
 import { propertyChecklistHref } from '@/lib/property-checklist-routes';
 import { getSupabaseClient } from '@/lib/supabase-browser';
@@ -25,6 +27,8 @@ type AnswerFilter = 'all' | 'observed' | 'unanswered' | 'photos';
 
 function AdminChecklistResponseDetailContent() {
   const { propertyId, responseId } = useParams<{ propertyId?: string; responseId: string }>();
+  const { user } = useAdminSession();
+  const includeLocation = !!user?.is_active && user.role === 'SUPERADMIN';
   const searchParams = useSearchParams();
   const returnToParam = searchParams.get('returnTo');
   const propertyReturn = returnToParam?.match(
@@ -53,7 +57,7 @@ function AdminChecklistResponseDetailContent() {
         setErrorMessage(null);
         const supabase = getSupabaseClient();
         const [result, property] = await Promise.all([
-          getAdminChecklistResponseById(supabase, responseId),
+          getAdminChecklistResponseById(supabase, responseId, includeLocation),
           propertyId ? getAdminProperty(supabase, propertyId) : null,
         ]);
         if (isMounted) {
@@ -77,7 +81,7 @@ function AdminChecklistResponseDetailContent() {
     return () => {
       isMounted = false;
     };
-  }, [propertyId, responseId]);
+  }, [propertyId, responseId, includeLocation]);
 
   const filteredAnswers = useMemo(() => {
     const answers = response?.answers ?? [];
@@ -114,7 +118,7 @@ function AdminChecklistResponseDetailContent() {
         <DetailHeader returnHref={returnHref} />
         <Alert>{errorMessage}</Alert>
         <section className="rounded-[24px] border border-slate-900/10 bg-white/80 p-8 text-slate-500 shadow-[0_20px_60px_rgba(12,23,32,0.08)]">
-          No se encontro este checklist sincronizado.
+          No se encontró el checklist.
         </section>
       </main>
     );
@@ -245,6 +249,36 @@ function AdminChecklistResponseDetailContent() {
           </div>
         </div>
       </section>
+
+      {response.verification?.qrScannedAt ? (
+        <section aria-label="Verificación del checklist" className="rounded-2xl border border-slate-200 bg-white px-5 py-4">
+          <h2 className="m-0 text-sm font-bold text-slate-900">Verificación del checklist</h2>
+          <p className="mb-0 mt-2 text-sm text-slate-700">
+            QR verificado{response.verification.qrCode ? ` · ${response.verification.qrCode}` : ''} · {formatDateTime(response.verification.qrScannedAt)}
+          </p>
+          {includeLocation && response.verification.location ? (
+            <p className="mb-0 mt-1 text-sm font-semibold text-slate-800">
+              {CHECKLIST_LOCATION_LABELS[response.verification.location.status]}
+            </p>
+          ) : null}
+          {includeLocation && response.verification.location?.capturedAt ? (
+            <p className="mb-0 mt-1 text-xs text-slate-600">
+              {formatDateTime(response.verification.location.capturedAt)}
+              {typeof response.verification.location.accuracyM === 'number'
+                ? ` · Precisión ±${response.verification.location.accuracyM} m`
+                : ''}
+              {typeof response.verification.location.distanceM === 'number'
+                ? ` · Distancia al punto del inmueble ${response.verification.location.distanceM} m`
+                : ''}
+            </p>
+          ) : null}
+          {includeLocation && response.verification.location?.reason ? (
+            <p className="mb-0 mt-1 text-xs text-slate-600">
+              {CHECKLIST_LOCATION_REASONS[response.verification.location.reason]}
+            </p>
+          ) : null}
+        </section>
+      ) : null}
 
       {response.generalPhotos.length > 0 ? (
         <section className="rounded-[24px] border border-emerald-900/10 bg-white/85 p-[18px] shadow-[0_20px_60px_rgba(12,23,32,0.08)]">

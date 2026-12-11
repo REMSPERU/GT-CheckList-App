@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { useAdminSession } from '@/hooks/auth/use-admin-session';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 
 import { getSupabaseClient } from '@/lib/supabase-browser';
@@ -91,6 +92,8 @@ export function useAdminChecklist(
   activeTab: AdminChecklistTab,
   property?: AdminPropertyRow,
 ) {
+  const { user } = useAdminSession();
+  const includeLocation = !!user?.is_active && user.role === 'SUPERADMIN';
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -394,7 +397,7 @@ export function useAdminChecklist(
           search: deferredResponseSearch || undefined,
           reviewStatus:
             responseReviewStatus === 'all' ? undefined : responseReviewStatus,
-        });
+        }, includeLocation);
 
         if (isMounted) {
           setResponses(responseResult.items);
@@ -421,6 +424,7 @@ export function useAdminChecklist(
     };
   }, [
     activeTab,
+    includeLocation,
     deferredResponseSearch,
     responseEquipmentTypeIds,
     selectedQuestionEquipmentType,
