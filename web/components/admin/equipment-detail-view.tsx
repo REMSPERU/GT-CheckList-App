@@ -336,7 +336,7 @@ export function EquipmentDetailView({
             </div>
           </div>
 
-          {/* Acordeón de Campos Sincronizados */}
+          {/* Acordeón de Datos del equipo */}
           <details className="group rounded-[22px] border border-slate-200/80 bg-white shadow-sm overflow-hidden transition-all duration-300">
             <summary className="flex items-center justify-between p-4.5 cursor-pointer select-none hover:bg-slate-50/50 list-none [&::-webkit-details-marker]:hidden">
               <div className="flex items-center gap-2.5">
