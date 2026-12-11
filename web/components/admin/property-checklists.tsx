@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 
 import { AdminPagination } from '@/components/admin/admin-pagination';
+import { useAdminSession } from '@/hooks/auth/use-admin-session';
 import { ChecklistResponsesTable } from '@/components/admin/checklist-responses-table';
 import { Alert } from '@/components/ui/alert';
 import { propertyChecklistHref } from '@/lib/property-checklist-routes';
@@ -25,6 +26,8 @@ export function PropertyChecklists({
   page,
   onPageChange,
 }: PropertyChecklistsProps) {
+  const { user } = useAdminSession();
+  const includeLocation = !!user?.is_active && user.role === 'SUPERADMIN';
   const [result, setResult] =
     useState<AdminPaginatedResult<AdminChecklistResponseRow> | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -39,7 +42,7 @@ export function PropertyChecklists({
           buildingName,
           page,
           pageSize: PAGE_SIZE,
-        });
+        }, includeLocation);
         if (active) setResult(data);
       } catch (error) {
         if (active) {
@@ -56,7 +59,7 @@ export function PropertyChecklists({
     return () => {
       active = false;
     };
-  }, [buildingName, page, attempt]);
+  }, [buildingName, page, attempt, includeLocation]);
 
   const total = result?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));

@@ -22,6 +22,7 @@ import {
   type ChecklistQuestionQueryRow,
   type ChecklistResponseQueryRow,
 } from './admin-query-helpers';
+import { getChecklistResponseLocations } from './checklist-locations.service';
 import { listAdminEquipmentTypes } from './equipment-types.service';
 import { listAdminProperties } from './properties.service';
 
@@ -227,6 +228,7 @@ export async function listAdminChecklistQuestions(
 export async function listAdminChecklistResponses(
   supabase: SupabaseClient,
   filters: AdminChecklistResponseFilters,
+  includeLocation = false,
 ): Promise<AdminPaginatedResult<AdminChecklistResponseRow>> {
   if (filters.equipmentTypeIds?.length === 0) return { items: [], total: 0 };
 
@@ -299,7 +301,10 @@ export async function listAdminChecklistResponses(
   const items = ((data ?? []) as ChecklistResponseQueryRow[]).map(
     mapChecklistResponse,
   );
-  await hydrateAnswerWeights(supabase, items);
+  await Promise.all([
+    hydrateAnswerWeights(supabase, items),
+    includeLocation && attachChecklistLocations(supabase, items),
+  ]);
 
   return {
     items,
@@ -636,6 +641,7 @@ export async function getAdminChecklistScheduleProgress(
 export async function getAdminChecklistResponseById(
   supabase: SupabaseClient,
   responseId: string,
+  includeLocation = false,
 ): Promise<AdminChecklistResponseRow | null> {
   const { data, error } = await supabase
     .from('checklist_response')
@@ -693,7 +699,10 @@ export async function getAdminChecklistResponseById(
     }
   }
 
-  await hydrateAnswerWeights(supabase, [response]);
+  await Promise.all([
+    hydrateAnswerWeights(supabase, [response]),
+    includeLocation && attachChecklistLocations(supabase, [response]),
+  ]);
   return response;
 }
 
@@ -722,9 +731,27 @@ function mapChecklistResponse(
     total_photos: item.total_photos,
     generalPhotos: item.evidencia_general_fotos ?? [],
     answers: item.respuestas_json?.respuestas ?? [],
+    verification: item.respuestas_json?.verification
+      ? { ...item.respuestas_json.verification, location: null }
+      : undefined,
     estado_operatividad:
       (item.respuestas_json as any)?.resumen?.estado_operatividad ?? null,
   };
+}
+
+async function attachChecklistLocations(
+  supabase: SupabaseClient,
+  responses: AdminChecklistResponseRow[],
+) {
+  const ids = responses.flatMap(row =>
+    row.client_submission_id ? [row.client_submission_id] : [],
+  );
+  const locations = await getChecklistResponseLocations(supabase, ids);
+  for (const row of responses) {
+    if (row.verification && row.client_submission_id) {
+      row.verification.location = locations.get(row.client_submission_id) ?? null;
+    }
+  }
 }
 
 async function hydrateAnswerWeights(

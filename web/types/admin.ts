@@ -296,6 +296,7 @@ export interface AdminChecklistPhotoRef {
 }
 
 export interface AdminChecklistResponseRow {
+  verification?: import('@/types/checklist-verification').ChecklistVerification;
   id: string;
   client_submission_id: string | null;
   user_created: string | null;
