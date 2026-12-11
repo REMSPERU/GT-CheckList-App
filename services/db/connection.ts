@@ -511,11 +511,32 @@ export async function initDatabase() {
           created_at TEXT DEFAULT CURRENT_TIMESTAMP,
           synced_at TEXT
         );
-        CREATE UNIQUE INDEX IF NOT EXISTS offline_extraordinary_assignment_uq
+        CREATE TABLE IF NOT EXISTS checklist_remote_progress (
+          viewer TEXT NOT NULL, client_submission_id TEXT NOT NULL,
+          equipo_id TEXT NOT NULL, frequency TEXT NOT NULL, period_start TEXT NOT NULL,
+          PRIMARY KEY(viewer, client_submission_id)
+        );
+        CREATE INDEX IF NOT EXISTS checklist_remote_progress_period
+          ON checklist_remote_progress(viewer, period_start, equipo_id);
+        CREATE VIEW IF NOT EXISTS checklist_progress AS
+          WITH session AS (SELECT user_id FROM app_session ORDER BY last_active DESC LIMIT 1)
+          SELECT r.equipo_id, e.id_property AS building_id, e.id_equipamento AS equipamento_id,
+            r.frequency, r.period_start, 'synced' AS status
+          FROM checklist_remote_progress r JOIN session ON session.user_id = r.viewer
+          JOIN local_equipos e ON e.id = r.equipo_id
+          UNION ALL
+          SELECT l.equipo_id, l.building_id, l.equipamento_id, l.frequency, l.period_start, l.status
+          FROM offline_checklist_responses l JOIN session ON session.user_id = l.user_created
+          WHERE l.status <> 'withdrawn' AND NOT EXISTS (
+            SELECT 1 FROM checklist_remote_progress r
+            WHERE r.viewer = session.user_id AND r.client_submission_id = l.client_submission_id
+          );
+        DROP INDEX IF EXISTS offline_extraordinary_assignment_uq;
+        CREATE UNIQUE INDEX IF NOT EXISTS offline_active_extraordinary_assignment_uq
           ON offline_checklist_responses (
             json_extract(payload_json, '$.extraordinary_assignment_id')
           )
-          WHERE frequency = 'EXTRAORDINARIA' AND json_valid(payload_json);
+          WHERE frequency = 'EXTRAORDINARIA' AND status <> 'withdrawn' AND json_valid(payload_json);
 
         CREATE TABLE IF NOT EXISTS offline_checklist_photos (
           id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -1,3 +1,4 @@
+import { syncChecklistProgress } from './db/checklist-progress';
 import { getGemaPermissions, normalizeGemaRole } from '@/types/gema-role';
 import { supabase } from '@/lib/supabase';
 import { DatabaseService } from './db';
@@ -397,6 +398,7 @@ class SyncService {
   private reconnectPullTimeoutId: ReturnType<typeof setTimeout> | null = null;
   private initialized = false;
   private lastPullTimestamp = 0;
+  private lastPullIncomplete = false;
   private pullWaitingForSession = false;
 
   // --- Centralized sync orchestrator state ---
@@ -849,6 +851,19 @@ class SyncService {
     await this._executeFullSync(reason, normalizedOptions);
   }
 
+  /** Manual refresh waits for the data to be committed before the UI rereads SQLite. */
+  async syncNow() {
+    await this.pushData();
+    // A passive pull may have started before this upload, or been throttled.
+    if (!(await this.pullData(true, true))) {
+      throw new Error('No se pudo actualizar la información del servidor.');
+    }
+    this.lastFullSyncTimestamp = Date.now();
+    await AsyncStorage.setItem('@sync:last-sync-timestamp', String(this.lastFullSyncTimestamp));
+    this.markReady();
+    if (this.lastPullIncomplete) throw new Error('Algunos datos siguen pendientes de actualizar.');
+  }
+
   /** Resume a download deferred while Supabase was restoring the session. */
   async resumePendingPull() {
     if (!this.pullWaitingForSession) return;
@@ -885,7 +900,7 @@ class SyncService {
         : await this.pullData(options?.force);
 
       const totalDuration = Date.now() - startTime;
-      if (pulled) {
+      if (pulled && !options?.pushOnly) {
         this.lastFullSyncTimestamp = Date.now();
         void AsyncStorage.setItem(
           '@sync:last-sync-timestamp',
@@ -1968,9 +1983,11 @@ class SyncService {
   // ----------------------------------------------------------------
   // PULL DATA — with limits and error checking
   // ----------------------------------------------------------------
-  async pullData(force = false): Promise<boolean> {
+  async pullData(force = false, fresh = false): Promise<boolean> {
     await DatabaseService.ensureInitialized();
-    if (this.currentSyncPromise) return this.currentSyncPromise;
+    if (fresh) {
+      while (this.currentSyncPromise) await this.currentSyncPromise;
+    } else if (this.currentSyncPromise) return this.currentSyncPromise;
 
     this.currentSyncPromise = this.runSerializedSyncOperation(async () => {
       try {
@@ -2332,6 +2349,8 @@ class SyncService {
           }
         }
 
+        await syncChecklistProgress(currentUserId);
+        this.lastPullIncomplete = failedTables.length > 0;
         this.lastPullTimestamp = Date.now();
         log('Down-Sync Completed.');
         return true;
