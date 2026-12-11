@@ -1341,7 +1341,7 @@ export default function AuditoriaSessionScreen() {
 
       showAlert(
         'Guardado',
-        'Auditoria guardada localmente. Revise el historial para generar el informe cuando este subida.',
+        'Auditoría guardada. El informe estará disponible en el historial después del envío.',
       );
     } catch (error) {
       console.error('Failed to save audit session:', error);

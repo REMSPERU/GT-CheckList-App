@@ -224,7 +224,7 @@ async function upsertMirrorRows<T>(
 }
 
 const INSERT_EQUIPO =
-  'INSERT OR REPLACE INTO local_equipos (id, id_property, id_equipamento, codigo, ubicacion, detalle_ubicacion, estatus, equipment_detail, config, last_synced_at, checklist_parent_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
+  'INSERT OR REPLACE INTO local_equipos (id, id_property, id_equipamento, codigo, ubicacion, detalle_ubicacion, estatus, equipment_detail, config, last_synced_at, checklist_parent_id, checklist_excluded_question_ids) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
 const INSERT_SISTEMA =
   'INSERT OR REPLACE INTO local_sistemas (id, nombre, activo) VALUES (?, ?, ?)';
 const INSERT_EQUIPAMENTO =
@@ -243,6 +243,7 @@ function equipoParams(item: any) {
     item.config ? 1 : 0,
     new Date().toISOString(),
     item.checklist_parent_id ?? null,
+    JSON.stringify(item.checklist_excluded_question_ids ?? []),
   ];
 }
 

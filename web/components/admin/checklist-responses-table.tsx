@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
+import { useAdminSession } from '@/hooks/auth/use-admin-session';
 
 import { CHECKLIST_LOCATION_LABELS } from '../../../types/checklist-verification';
 import type { AdminChecklistResponseRow } from '@/types/admin';
@@ -184,6 +185,8 @@ function ResponseCard({
 }
 
 function LocationNotice({ response }: { response: AdminChecklistResponseRow }) {
+  const { user } = useAdminSession();
+  if (!user?.is_active || user.role !== 'SUPERADMIN') return null;
   const status = response.verification?.location?.status;
   if (status !== 'outside' && status !== 'unconfirmed') return null;
 

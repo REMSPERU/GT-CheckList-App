@@ -67,9 +67,7 @@ export function InitialSyncScreen({ onComplete }: InitialSyncScreenProps) {
       console.error('[InitialSyncScreen] Sync failed:', error);
       setStatus('error');
       setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : 'Error al conectar con el servidor. Revisa tu conexión a internet.',
+        'No se pudieron descargar tus inmuebles. Revisa tu conexión y vuelve a intentarlo.',
       );
       try {
         await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
@@ -91,14 +89,13 @@ export function InitialSyncScreen({ onComplete }: InitialSyncScreenProps) {
             <View style={[styles.iconContainer, styles.iconContainerIdle]}>
               <Feather name="download-cloud" size={32} color="#06B6D4" />
             </View>
-            <Text style={styles.title}>Configuración Inicial</Text>
+            <Text style={styles.title}>Descargar inmuebles</Text>
             <Text style={styles.description}>
-              Para poder trabajar sin conexión y ver tus inmuebles asignados,
-              necesitamos descargar la base de datos por primera vez.
+              Descarga tus inmuebles y equipos para trabajar sin conexión.
             </Text>
             <TouchableOpacity style={styles.button} onPress={handleSync}>
               <Feather name="refresh-cw" size={18} color="#FFFFFF" />
-              <Text style={styles.buttonText}>Descargar Datos Iniciales</Text>
+              <Text style={styles.buttonText}>Descargar</Text>
             </TouchableOpacity>
           </>
         )}
@@ -108,7 +105,7 @@ export function InitialSyncScreen({ onComplete }: InitialSyncScreenProps) {
             <View style={styles.spinnerContainer}>
               <ActivityIndicator size="large" color="#06B6D4" />
             </View>
-            <Text style={styles.title}>Sincronizando...</Text>
+            <Text style={styles.title}>Actualizando…</Text>
             <Text style={styles.description}>
               Descargando inmuebles, equipos, sistemas y configuraciones. Esto
               puede tardar unos momentos, por favor no cierres la app.
@@ -124,10 +121,9 @@ export function InitialSyncScreen({ onComplete }: InitialSyncScreenProps) {
             <View style={[styles.iconContainer, styles.iconContainerSuccess]}>
               <Feather name="check" size={36} color="#FFFFFF" />
             </View>
-            <Text style={styles.title}>¡Actualizado Correctamente!</Text>
+            <Text style={styles.title}>Descarga completa</Text>
             <Text style={styles.description}>
-              Se han descargado todos los datos asignados. La aplicación está
-              lista para usarse de forma offline.
+              Ya puedes trabajar sin conexión.
             </Text>
           </>
         )}
@@ -137,14 +133,14 @@ export function InitialSyncScreen({ onComplete }: InitialSyncScreenProps) {
             <View style={[styles.iconContainer, styles.iconContainerError]}>
               <Feather name="alert-triangle" size={32} color="#EF4444" />
             </View>
-            <Text style={styles.title}>Error de Descarga</Text>
+            <Text style={styles.title}>No se pudo completar la descarga</Text>
             <Text style={styles.description}>
               {errorMessage ||
                 'No se pudo completar la sincronización inicial. Revisa tu conexión a internet e inténtalo de nuevo.'}
             </Text>
             <TouchableOpacity style={styles.buttonRetry} onPress={handleSync}>
               <Feather name="rotate-ccw" size={18} color="#FFFFFF" />
-              <Text style={styles.buttonText}>Reintentar Descarga</Text>
+              <Text style={styles.buttonText}>Reintentar</Text>
             </TouchableOpacity>
           </>
         )}

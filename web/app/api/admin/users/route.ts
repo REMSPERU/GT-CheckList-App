@@ -59,7 +59,7 @@ export async function GET(request: NextRequest) {
     console.error('[admin-users] Failed to load users', error);
 
     return NextResponse.json(
-      { error: 'Error de configuracion del servidor' },
+      { error: 'La gestión de usuarios no está disponible en este momento.' },
       { status: 500 },
     );
   }

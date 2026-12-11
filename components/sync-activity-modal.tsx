@@ -20,10 +20,10 @@ export function SyncActivityModal() {
           style={styles.card}
           accessible
           accessibilityRole="progressbar"
-          accessibilityLabel="Sincronizando"
+          accessibilityLabel="Actualizando"
           accessibilityLiveRegion="polite">
           <ActivityIndicator size="small" color="#0e7490" />
-          <Text style={styles.label}>Sincronizando…</Text>
+          <Text style={styles.label}>Actualizando…</Text>
         </View>
       </View>
     </Modal>

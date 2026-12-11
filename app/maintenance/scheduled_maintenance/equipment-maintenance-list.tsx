@@ -67,17 +67,9 @@ interface ExecutionRouteParams {
   sessionId: string;
 }
 
-interface SyncBadgeConfig {
-  label: string;
-  color: string;
-  bgColor: string;
-}
-
 interface MaintenanceCardProps {
   item: MaintenanceByPropertyItem;
   statusColor: string;
-  syncBadge: SyncBadgeConfig;
-  syncErrorMessage?: string | null;
   onPressItem: (item: MaintenanceByPropertyItem) => void;
 }
 
@@ -98,40 +90,9 @@ function getStatusColor(status: string) {
   }
 }
 
-function getSyncBadgeConfig(syncStatus?: string): SyncBadgeConfig {
-  switch (syncStatus) {
-    case 'pending':
-      return {
-        label: 'PENDIENTE SYNC',
-        color: '#B45309',
-        bgColor: '#FEF3C7',
-      };
-    case 'syncing':
-      return {
-        label: 'SINCRONIZANDO',
-        color: '#0369A1',
-        bgColor: '#E0F2FE',
-      };
-    case 'error':
-      return {
-        label: 'ERROR SYNC',
-        color: '#B91C1C',
-        bgColor: '#FEE2E2',
-      };
-    default:
-      return {
-        label: 'SINCRONIZADO',
-        color: '#047857',
-        bgColor: '#D1FAE5',
-      };
-  }
-}
-
 const MaintenanceCard = React.memo(function MaintenanceCard({
   item,
   statusColor,
-  syncBadge,
-  syncErrorMessage,
   onPressItem,
 }: MaintenanceCardProps) {
   const equipment = item.equipos || ({} as EquipmentInfo);
@@ -175,34 +136,13 @@ const MaintenanceCard = React.memo(function MaintenanceCard({
         </Text>
       </View>
 
-      {item.estatus === MaintenanceStatusEnum.FINALIZADO && (
-        <>
-          <View
-            style={[
-              styles.syncBadge,
-              {
-                backgroundColor: syncBadge.bgColor,
-              },
-            ]}>
-            <Text
-              style={[
-                styles.syncBadgeText,
-                {
-                  color: syncBadge.color,
-                },
-              ]}>
-              {syncBadge.label}
-            </Text>
-          </View>
-          {item.sync_status === 'error' && !!syncErrorMessage && (
-            <View style={styles.syncErrorBox}>
-              <Ionicons name="alert-circle-outline" size={14} color="#B91C1C" />
-              <Text style={styles.syncErrorText} numberOfLines={3}>
-                {syncErrorMessage}
-              </Text>
-            </View>
-          )}
-        </>
+      {item.sync_status === 'error' && (
+        <View style={styles.syncErrorBox}>
+          <Ionicons name="alert-circle-outline" size={14} color="#B91C1C" />
+          <Text style={styles.syncErrorText}>
+            No se pudo enviar el mantenimiento. Pulsa Actualizar ahora.
+          </Text>
+        </View>
       )}
 
       <View style={styles.infoRow}>
@@ -440,8 +380,8 @@ export default function EquipmentMaintenanceListScreen() {
     } catch (error) {
       console.error('Manual sync failed in equipment list:', error);
       Alert.alert(
-        'Sincronizacion incompleta',
-        'No se pudo completar la sincronizacion. Revisa las tarjetas con ERROR SYNC para ver el motivo y vuelve a intentar.',
+        'Actualización incompleta',
+        'Revisa tu conexión y pulsa Actualizar.',
       );
     } finally {
       setIsManualSyncing(false);
@@ -530,14 +470,11 @@ export default function EquipmentMaintenanceListScreen() {
   >(
     ({ item }) => {
       const statusColor = getStatusColor(item.estatus || '');
-      const syncBadge = getSyncBadgeConfig(item.sync_status);
 
       return (
         <MaintenanceCard
           item={item}
           statusColor={statusColor}
-          syncBadge={syncBadge}
-          syncErrorMessage={item.sync_error_message}
           onPressItem={handlePressMaintenance}
         />
       );
@@ -604,14 +541,14 @@ export default function EquipmentMaintenanceListScreen() {
           onPress={handleManualSync}
           disabled={isManualSyncing}
           accessibilityRole="button"
-          accessibilityLabel="Sincronizar ahora">
+          accessibilityLabel="Actualizar ahora">
           {isManualSyncing ? (
             <ActivityIndicator size="small" color="#FFFFFF" />
           ) : (
             <Ionicons name="sync-outline" size={16} color="#FFFFFF" />
           )}
           <Text style={styles.manualSyncButtonText}>
-            {isManualSyncing ? 'Sincronizando...' : 'Sincronizar ahora'}
+            {isManualSyncing ? 'Actualizando…' : 'Actualizar ahora'}
           </Text>
         </Pressable>
 

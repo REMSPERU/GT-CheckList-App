@@ -86,7 +86,10 @@ export interface QuestionGroup {
   questions: AdminChecklistQuestionRow[];
 }
 
-export function useAdminChecklist(activeTab: AdminChecklistTab) {
+export function useAdminChecklist(
+  activeTab: AdminChecklistTab,
+  includeLocation: boolean,
+) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -388,7 +391,7 @@ export function useAdminChecklist(activeTab: AdminChecklistTab) {
           search: deferredResponseSearch || undefined,
           reviewStatus:
             responseReviewStatus === 'all' ? undefined : responseReviewStatus,
-        });
+        }, includeLocation);
 
         if (isMounted) {
           setResponses(responseResult.items);
@@ -415,6 +418,7 @@ export function useAdminChecklist(activeTab: AdminChecklistTab) {
     };
   }, [
     activeTab,
+    includeLocation,
     deferredResponseSearch,
     responseEquipmentTypeIds,
     selectedQuestionEquipmentType,

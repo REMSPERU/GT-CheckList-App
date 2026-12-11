@@ -70,7 +70,7 @@ export function HistorySessionCard({
 
       {item.sync_status === 'error' && item.error_message ? (
         <Text style={historyScreenStyles.errorMessage}>
-          {item.error_message}
+          No se pudo enviar la auditoría. Revisa tu conexión y vuelve a intentarlo.
         </Text>
       ) : null}
 
@@ -102,8 +102,7 @@ export function HistorySessionCard({
 
       {item.sync_status === 'syncing' ? (
         <Text style={historyScreenStyles.warningMessage}>
-          Si permanece en Subiendo, use Reintentar subida. La auditoria sigue
-          guardada localmente.
+          El informe estará disponible cuando termine el envío.
         </Text>
       ) : null}
 
@@ -131,7 +130,7 @@ export function HistorySessionCard({
           onPress={() => onRetryUpload(item)}
           disabled={isRetryingUpload}>
           <Text style={historyScreenStyles.retryButtonText}>
-            {isRetryingUpload ? 'Reintentando...' : 'Reintentar subida'}
+            {isRetryingUpload ? 'Reintentando...' : 'Reintentar envío'}
           </Text>
         </Pressable>
       ) : null}

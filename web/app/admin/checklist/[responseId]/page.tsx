@@ -4,6 +4,7 @@ import { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 
+import { useAdminSession } from '@/hooks/auth/use-admin-session';
 import { Alert } from '@/components/ui/alert';
 import { getSupabaseClient } from '@/lib/supabase-browser';
 import { getAdminChecklistResponseById } from '@/services/admin/checklist.service';
@@ -28,6 +29,8 @@ type AnswerFilter = 'all' | 'observed' | 'unanswered' | 'photos';
 function AdminChecklistResponseDetailContent() {
   const params = useParams<{ responseId: string }>();
   const searchParams = useSearchParams();
+  const { user } = useAdminSession();
+  const includeLocation = !!user?.is_active && user.role === 'SUPERADMIN';
   const returnToParam = searchParams.get('returnTo');
   const returnHref = returnToParam?.startsWith('/admin/checklist')
     ? returnToParam
@@ -50,6 +53,7 @@ function AdminChecklistResponseDetailContent() {
         const result = await getAdminChecklistResponseById(
           supabase,
           params.responseId,
+          includeLocation,
         );
 
         if (isMounted) setResponse(result);
@@ -71,7 +75,7 @@ function AdminChecklistResponseDetailContent() {
     return () => {
       isMounted = false;
     };
-  }, [params.responseId]);
+  }, [params.responseId, includeLocation]);
 
   const filteredAnswers = useMemo(() => {
     const answers = response?.answers ?? [];
@@ -108,7 +112,7 @@ function AdminChecklistResponseDetailContent() {
         <DetailHeader returnHref={returnHref} />
         <Alert>{errorMessage}</Alert>
         <section className="rounded-[24px] border border-slate-900/10 bg-white/80 p-8 text-slate-500 shadow-[0_20px_60px_rgba(12,23,32,0.08)]">
-          No se encontro este checklist sincronizado.
+          No se encontró el checklist.
         </section>
       </main>
     );
@@ -246,12 +250,12 @@ function AdminChecklistResponseDetailContent() {
           <p className="mb-0 mt-2 text-sm text-slate-700">
             QR verificado{response.verification.qrCode ? ` · ${response.verification.qrCode}` : ''} · {formatDateTime(response.verification.qrScannedAt)}
           </p>
-          <p className="mb-0 mt-1 text-sm font-semibold text-slate-800">
-            {response.verification.location
-              ? CHECKLIST_LOCATION_LABELS[response.verification.location.status] ?? 'Ubicación sin confirmar'
-              : 'Ubicación no solicitada'}
-          </p>
-          {response.verification.location?.capturedAt ? (
+          {includeLocation && response.verification.location ? (
+            <p className="mb-0 mt-1 text-sm font-semibold text-slate-800">
+              {CHECKLIST_LOCATION_LABELS[response.verification.location.status]}
+            </p>
+          ) : null}
+          {includeLocation && response.verification.location?.capturedAt ? (
             <p className="mb-0 mt-1 text-xs text-slate-600">
               {formatDateTime(response.verification.location.capturedAt)}
               {typeof response.verification.location.accuracyM === 'number'
@@ -262,7 +266,7 @@ function AdminChecklistResponseDetailContent() {
                 : ''}
             </p>
           ) : null}
-          {response.verification.location?.reason ? (
+          {includeLocation && response.verification.location?.reason ? (
             <p className="mb-0 mt-1 text-xs text-slate-600">
               {CHECKLIST_LOCATION_REASONS[response.verification.location.reason]}
             </p>

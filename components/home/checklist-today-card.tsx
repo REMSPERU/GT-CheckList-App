@@ -37,6 +37,7 @@ export function ChecklistTodayCard({
         const systems = await DatabaseService.getChecklistSystemsByProperty(
           propertyId,
           true,
+          true,
         );
         const submittedAt = new Date().toISOString();
         const results = await Promise.all(
@@ -62,6 +63,7 @@ export function ChecklistTodayCard({
                 type.id,
                 day.frequency,
                 day.period_start,
+                true,
               );
               const completed = Math.min(
                 type.equipos_count,
