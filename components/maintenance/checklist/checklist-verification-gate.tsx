@@ -1,351 +1,307 @@
 import {
-  useCallback,
+  createContext,
+  useContext,
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from 'react';
-import {
-  CameraView,
-  useCameraPermissions,
-  type BarcodeScanningResult,
-} from 'expo-camera';
-import { useFocusEffect, useRouter } from 'expo-router';
-import {
-  ActivityIndicator,
-  Linking,
-  Pressable,
-  ScrollView,
-  Share,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
-
 import { useAuth } from '@/contexts/AuthContext';
+import { EquipmentScanner } from '@/components/equipment-scanner';
 import { useUserRole } from '@/hooks/use-user-role';
 import { captureChecklistLocation } from '@/services/checklist-location';
 import {
   getChecklistLabels,
+  getCurrentChecklistScan,
+  subscribeChecklistScan,
   getChecklistScan,
-  type ChecklistLabel,
   rememberChecklistScan,
 } from '@/services/checklist-qr-scan';
 import { getLocalChecklistQrEquipment } from '@/services/db/queries';
 import { DatabaseService } from '@/services/database';
-import type {
-  ChecklistLocationEvidence,
-  ChecklistVerification,
+import { queueQrReport } from '@/services/db/qr-reports';
+import { syncService } from '@/services/sync';
+import {
+  CHECKLIST_LOCATION_LABELS,
+  CHECKLIST_LOCATION_REASONS,
+  type ChecklistVerification,
+  type ChecklistLocationEvidence,
 } from '@/types/checklist-verification';
 import { unconfirmedChecklistLocation } from '@/utils/checklist-visit';
-import { extractEquipmentCode } from '@/utils/equipment-qr';
 
-interface ChecklistVerificationGateProps {
+interface Visit {
+  verified: boolean;
+  locationText: string;
+  outside: boolean;
+  verify: () => Promise<ChecklistVerification | null>;
+}
+const VisitContext = createContext<Visit | null>(null);
+export const useChecklistVisit = () => useContext(VisitContext);
+
+export function ChecklistVisitStatus() {
+  const visit = useChecklistVisit();
+  if (!visit) return null;
+  return (
+    <View style={styles.status}>
+      <View style={styles.scanRow}>
+        <Text style={styles.label}>
+          {visit.verified ? 'QR verificado' : 'QR pendiente'}
+        </Text>
+        {!visit.verified && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => void visit.verify()}>
+            <Text style={styles.link}>Escanear QR</Text>
+          </Pressable>
+        )}
+      </View>
+      <Text
+        accessibilityLiveRegion="polite"
+        style={[styles.detail, visit.outside && styles.warning]}>
+        {visit.locationText}
+      </Text>
+    </View>
+  );
+}
+
+interface Props {
   propertyId: string;
   equipmentTypeId: string;
   equipmentId: string;
-  children: (verification: ChecklistVerification | null) => ReactNode;
+  children: ReactNode;
 }
 
-export function ChecklistVerificationGate(
-  props: ChecklistVerificationGateProps,
-) {
+export function ChecklistVerificationGate(props: Props) {
   const { user } = useAuth();
   const { isTechnician } = useUserRole();
-  const { propertyId, equipmentId, equipmentTypeId } = props;
+  if (!isTechnician) return props.children;
+  return (
+    <TechnicianVisit
+      key={JSON.stringify([user?.id, props.propertyId, props.equipmentId])}
+      {...props}
+      userId={user?.id ?? ''}
+    />
+  );
+}
+
+function TechnicianVisit({
+  propertyId,
+  equipmentId,
+  equipmentTypeId,
+  userId,
+  children,
+}: Props & { userId: string }) {
   const scope = useQuery({
     queryKey: [
       'checklist-verification-scope',
-      user?.id,
+      userId,
       propertyId,
       equipmentTypeId,
       equipmentId,
     ],
-    enabled: isTechnician && !!user && !!propertyId,
     networkMode: 'always',
-    retry: false,
     gcTime: 0,
     queryFn: async () => {
       const property = await DatabaseService.getLocalPropertyById(propertyId);
-      if (!property)
-        throw new Error('Falta el inmueble en el inventario local.');
+      if (!property) throw new Error('Inmueble pendiente de sincronizar.');
       const equipment = await getLocalChecklistQrEquipment(
         propertyId,
         equipmentTypeId,
         equipmentId,
       );
-      return { property, equipment };
+      return { property, labels: getChecklistLabels(equipmentId, equipment) };
     },
   });
-
-  if (!isTechnician) return props.children(null);
-  if (!user || !propertyId || scope.isError) {
-    return (
-      <ChecklistQrScreen message="No se pudo verificar el inmueble. Sincroniza su inventario y vuelve a abrir el checklist." />
-    );
-  }
-  if (scope.isPending) return <ChecklistQrScreen loading />;
-
-  const { property, equipment } = scope.data;
-  const labels = getChecklistLabels(equipmentId, equipment);
-  if (!labels.length) {
-    return (
-      <ChecklistQrScreen
-        reportCode={equipment?.entryCode ?? equipmentId}
-        message="El código del equipo falta o no identifica un solo activo. Repórtalo a Gestión Técnica para que lo corrijan."
-      />
-    );
-  }
-
-  return (
-    <EquipmentChecklistGate
-      key={JSON.stringify([user.id, propertyId, equipmentId, labels])}
-      userId={user.id}
-      propertyId={propertyId}
-      entryId={equipmentId}
-      labels={labels}
-      radiusM={property.checklist_location_radius_m}
-      latitude={property.latitude}
-      longitude={property.longitude}>
-      {props.children}
-    </EquipmentChecklistGate>
+  const property = scope.data?.property;
+  const labels = scope.data?.labels ?? [];
+  const [open, setOpen] = useState(false);
+  const pending = useRef<
+    ((value: ChecklistVerification | null) => void) | null
+  >(null);
+  const [location, setLocation] = useState<ChecklistLocationEvidence | null>(
+    null,
   );
-}
-
-interface EquipmentChecklistGateProps {
-  entryId: string;
-  userId: string;
-  propertyId: string;
-  labels: ChecklistLabel[];
-  radiusM: number | null;
-  latitude: number | null;
-  longitude: number | null;
-  children: ChecklistVerificationGateProps['children'];
-}
-
-function EquipmentChecklistGate({
-  entryId,
-  userId,
-  propertyId,
-  labels,
-  radiusM,
-  latitude,
-  longitude,
-  children,
-}: EquipmentChecklistGateProps) {
-  const [propertyAtOpening] = useState(() =>
-    radiusM !== null && radiusM > 0 ? { latitude, longitude, radiusM } : null,
+  const latest = useRef<ChecklistLocationEvidence | null>(null);
+  const radius = property?.checklist_location_radius_m;
+  const lat = property?.latitude;
+  const lon = property?.longitude;
+  useEffect(() => {
+    latest.current = null;
+    if (!radius) return;
+    const controller = new AbortController();
+    const waiting = unconfirmedChecklistLocation('pending_at_save');
+    latest.current = waiting;
+    setLocation(waiting);
+    void captureChecklistLocation(
+      { latitude: lat ?? null, longitude: lon ?? null, radiusM: radius },
+      controller.signal,
+    ).then(result => {
+      if (!controller.signal.aborted) {
+        latest.current = result;
+        setLocation(result);
+      }
+    });
+    return () => controller.abort();
+  }, [radius, lat, lon]);
+  useEffect(
+    () => () => {
+      pending.current?.(null);
+      pending.current = null;
+    },
+    [],
   );
-  const [scan, setScan] = useState(() => {
+  const scan = useSyncExternalStore(
+    subscribeChecklistScan,
+    getCurrentChecklistScan,
+    () => null,
+  );
+  const verified =
+    scan?.userId === userId &&
+    scan.propertyId === propertyId &&
+    labels.some(
+      label =>
+        label.equipmentId === scan.equipmentId && label.code === scan.code,
+    );
+  const evidence = () => {
     for (const label of labels) {
-      const scannedAt = getChecklistScan({ userId, propertyId, ...label });
-      if (scannedAt) return { ...label, scannedAt };
+      const qrScannedAt = getChecklistScan({ userId, propertyId, ...label });
+      if (qrScannedAt)
+        return {
+          qrScannedAt,
+          qrEquipmentId: label.equipmentId,
+          qrCode: label.code,
+          location: radius
+            ? (latest.current ??
+              unconfirmedChecklistLocation('pending_at_save'))
+            : null,
+        };
     }
     return null;
-  });
-  const [location, setLocation] = useState<ChecklistLocationEvidence | null>(
-    () =>
-      propertyAtOpening
-        ? unconfirmedChecklistLocation('pending_at_save')
-        : null,
-  );
-
-  useEffect(() => {
-    if (!propertyAtOpening) return;
-    const controller = new AbortController();
-    void captureChecklistLocation(propertyAtOpening, controller.signal).then(
-      value => {
-        if (!controller.signal.aborted) setLocation(value);
-      },
-    );
-    return () => controller.abort();
-  }, [propertyAtOpening]);
-
-  if (scan)
-    return children({
-      qrScannedAt: scan.scannedAt,
-      qrEquipmentId: scan.equipmentId,
-      qrCode: scan.code,
-      location,
-    });
-  return (
-    <ChecklistQrScreen
-      labels={labels}
-      onConfirm={label => {
-        const scannedAt = rememberChecklistScan(
-          { userId, propertyId, ...label },
-          entryId,
-        );
-        setScan({ ...label, scannedAt });
-      }}
-    />
-  );
-}
-
-function ChecklistQrScreen({
-  labels,
-  onConfirm,
-  message,
-  loading,
-  reportCode = labels?.[0]?.code,
-}: {
-  labels?: ChecklistLabel[];
-  onConfirm?: (label: ChecklistLabel) => void;
-  message?: string;
-  loading?: boolean;
-  reportCode?: string;
-}) {
-  const code = labels?.map(label => label.code).join(' o ');
-  const router = useRouter();
-  const [permission, requestPermission] = useCameraPermissions();
-  const [cameraOpen, setCameraOpen] = useState(false);
-  const [notice, setNotice] = useState('');
-  const confirmed = useRef(false);
-
-  const focused = useRef(false);
-  useFocusEffect(
-    useCallback(() => {
-      focused.current = true;
-      return () => {
-        focused.current = false;
-        setCameraOpen(false);
-      };
-    }, []),
-  );
-
-  const scan = ({ data }: BarcodeScanningResult) => {
-    if (!focused.current || !onConfirm || confirmed.current) return;
-    const scannedCode = extractEquipmentCode(data);
-    const label = labels?.find(
-      item => item.code.toUpperCase() === scannedCode.toUpperCase(),
-    );
-    if (!label) {
-      setNotice(
-        scannedCode
-          ? `El QR de ${scannedCode} no corresponde. Escanea la etiqueta de ${code}.`
-          : 'Acerca la etiqueta QR del equipo e inténtalo de nuevo.',
-      );
-      return;
-    }
-
-    confirmed.current = true;
-    setCameraOpen(false);
-    onConfirm(label);
   };
-
-  const openCamera = async () => {
+  const finish = (result: ChecklistVerification | null) => {
+    pending.current?.(result);
+    pending.current = null;
+    setOpen(false);
+  };
+  const report = async () => {
     try {
-      const result = permission?.granted ? permission : await requestPermission();
-      if (!focused.current) return;
-      if (result.granted) setCameraOpen(true);
-      else setNotice('Habilita el acceso a la cámara para verificar el equipo.');
+      await queueQrReport(userId, equipmentId);
+      finish(null);
+      void syncService.triggerSync('qr-report', { pushOnly: true });
+      Alert.alert(
+        'Reporte guardado',
+        'Se enviará a Gestión Técnica al sincronizar.',
+      );
     } catch {
-      if (focused.current) {
-        setNotice('No se pudo acceder a la cámara. Vuelve a intentarlo.');
-      }
+      Alert.alert('No se pudo guardar el reporte');
     }
   };
-
+  const verify = async () => {
+    const previous = evidence();
+    if (previous) return previous;
+    if (!userId || !scope.data) {
+      Alert.alert(
+        'Inventario pendiente',
+        'Sincroniza el inmueble y vuelve a intentar.',
+      );
+      void scope.refetch();
+      return null;
+    }
+    if (!labels.length) {
+      Alert.alert('Etiqueta sin código único', undefined, [
+        { text: 'Cancelar' },
+        { text: 'Reportar etiqueta', onPress: () => void report() },
+      ]);
+      return null;
+    }
+    if (pending.current) return null;
+    return new Promise<ChecklistVerification | null>(resolve => {
+      pending.current = resolve;
+      setOpen(true);
+    });
+  };
+  const locationText = !property
+    ? 'Ubicación: configuración pendiente'
+    : !radius
+      ? 'Ubicación desactivada para este inmueble'
+      : !location || location.reason === 'pending_at_save'
+        ? 'Obteniendo ubicación…'
+        : location.status === 'unconfirmed' && location.reason
+          ? 'Ubicación sin confirmar · ' +
+            CHECKLIST_LOCATION_REASONS[location.reason]
+          : CHECKLIST_LOCATION_LABELS[location.status];
   return (
-    <SafeAreaView style={styles.screen}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.card}>
-          <Text style={styles.title}>QR pendiente de escaneo</Text>
-          {code ? <Text style={styles.code}>{code}</Text> : null}
-          {loading ? <ActivityIndicator color="#047857" /> : null}
-          <Text style={styles.text}>
-            {message ??
-              (loading
-                ? 'Cargando el inventario…'
-                : 'Escanea la etiqueta del activo para iniciar el checklist.')}
-          </Text>
-          {cameraOpen ? (
-            <CameraView
-              style={styles.camera}
-              facing="back"
-              barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-              onBarcodeScanned={scan}
-              onMountError={() => {
-                setCameraOpen(false);
-                setNotice('No se pudo abrir la cámara. Vuelve a intentarlo.');
+    <VisitContext.Provider
+      value={{
+        verify,
+        verified,
+        locationText,
+        outside: !!radius && location?.status === 'outside',
+      }}>
+      {children}
+      <Modal
+        visible={open}
+        onRequestClose={() => finish(null)}
+        animationType="slide">
+        {open && (
+          <SafeAreaView style={styles.modal}>
+            <EquipmentScanner
+              expected={labels.map(label => label.code).join(' / ')}
+              verify={code => {
+                const label = labels.find(
+                  item => item.code.toUpperCase() === code.toUpperCase(),
+                );
+                if (!label || !pending.current) return false;
+                rememberChecklistScan(
+                  { userId, propertyId, ...label },
+                  equipmentId,
+                );
+                finish(evidence());
+                return true;
               }}
             />
-          ) : null}
-          {notice ? (
-            <Text accessibilityLiveRegion="polite" style={styles.notice}>
-              {notice}
-            </Text>
-          ) : null}
-          {code ? (
-            <>
-              {!cameraOpen ? (
-                <Pressable
-                  accessibilityRole="button"
-                  style={styles.button}
-                  onPress={openCamera}>
-                  <Text style={styles.buttonText}>Escanear QR</Text>
-                </Pressable>
-              ) : null}
-              {permission && !permission.granted && !permission.canAskAgain ? (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => void Linking.openSettings()}>
-                  <Text style={styles.link}>Abrir configuración</Text>
-                </Pressable>
-              ) : null}
-              <Text style={styles.text}>
-                Si la etiqueta falta o no se lee, reporta el código del equipo a
-                Gestión Técnica. El checklist quedará pendiente.
-              </Text>
-            </>
-          ) : null}
-          {reportCode ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() =>
-                void Share.share({
-                  message: `Hola, reporto un problema con el QR del activo ${reportCode}. El checklist quedó pendiente.`,
-                }).catch(() => {
-                  setNotice(
-                    'No se pudo abrir el menú para compartir el reporte.',
-                  );
-                })
-              }>
-              <Text style={styles.link}>Reportar problema con el QR</Text>
-            </Pressable>
-          ) : null}
-          <Pressable
-            accessibilityRole="button"
-            onPress={() =>
-              router.canGoBack() ? router.back() : router.replace('/')
-            }>
-            <Text style={styles.link}>Volver</Text>
-          </Pressable>
-        </View>
-      </ScrollView>
-    </SafeAreaView>
+            <View style={styles.actions}>
+              <Pressable
+                onPress={() => finish(null)}
+                accessibilityRole="button">
+                <Text style={styles.link}>Volver</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => void report()}
+                accessibilityRole="button">
+                <Text style={styles.link}>Reportar etiqueta</Text>
+              </Pressable>
+            </View>
+          </SafeAreaView>
+        )}
+      </Modal>
+    </VisitContext.Provider>
   );
 }
-
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#f0fdf4' },
-  content: { flexGrow: 1, padding: 16, justifyContent: 'center' },
-  card: {
-    padding: 18,
-    gap: 12,
-    borderRadius: 18,
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: '#d1fae5',
+  modal: { flex: 1, backgroundColor: '#fff' },
+  status: { gap: 3, marginBottom: 8 },
+  label: { fontSize: 14, fontWeight: '700', color: '#0f172a' },
+  scanRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
-  title: { color: '#0f172a', fontSize: 22, fontWeight: '700' },
-  code: { color: '#065f46', fontSize: 16, fontWeight: '700' },
-  text: { color: '#475569', fontSize: 14, lineHeight: 20 },
-  notice: { color: '#92400e', fontSize: 14, fontWeight: '600' },
-  camera: { height: 200, borderRadius: 12, overflow: 'hidden' },
-  button: { backgroundColor: '#047857', padding: 13, borderRadius: 10 },
-  buttonText: { color: '#fff', fontWeight: '700', textAlign: 'center' },
-  link: { color: '#047857', fontWeight: '700', paddingVertical: 5 },
+  warning: {
+    backgroundColor: '#ffedd5',
+    color: '#9a3412',
+    padding: 8,
+    fontWeight: '700',
+  },
+  detail: { fontSize: 13, color: '#475569' },
+  actions: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    padding: 16,
+  },
+  link: { fontWeight: '700', color: '#0e7490', padding: 6 },
 });

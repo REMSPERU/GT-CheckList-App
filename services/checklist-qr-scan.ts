@@ -43,12 +43,25 @@ interface ScanScope extends ChecklistLabel {
 
 let visit: (ScanScope & { scannedAt: string; entryId: string }) | null = null;
 
+const scanListeners = new Set<() => void>();
+
+export function subscribeChecklistScan(listener: () => void) {
+  scanListeners.add(listener);
+  return () => {
+    scanListeners.delete(listener);
+  };
+}
+
+export const getCurrentChecklistScan = () => visit;
+
 export function rememberChecklistScan(
   scope: ScanScope,
   entryId = scope.equipmentId,
 ) {
   visit = { ...scope, entryId, scannedAt: new Date().toISOString() };
-  return visit.scannedAt;
+  const scannedAt = visit.scannedAt;
+  scanListeners.forEach(listener => listener());
+  return scannedAt;
 }
 
 export function getChecklistScan(scope: ScanScope) {
@@ -83,6 +96,9 @@ export function endChecklistVisitOutside(path: string, equipmentId?: string) {
     !assetScreen ||
     (equipmentId !== visit?.equipmentId && equipmentId !== visit?.entryId)
   ) {
-    visit = null;
+    if (visit) {
+      visit = null;
+      scanListeners.forEach(listener => listener());
+    }
   }
 }

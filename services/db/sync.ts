@@ -1,3 +1,4 @@
+import { getSyncedChecklistLocation } from '@/utils/checklist-property-location';
 import type { ChecklistPropertyTemplate } from '@/types/checklist';
 
 import { dbPromise, withLock, ensureInitialized } from './connection';
@@ -400,9 +401,7 @@ export async function bulkInsertMirrorData(
               item.basement !== undefined && item.basement !== null
                 ? item.basement
                 : null,
-              item.latitude ?? null,
-              item.longitude ?? null,
-              item.checklist_location_radius_m ?? null,
+              ...getSyncedChecklistLocation(item),
             ],
           );
         }

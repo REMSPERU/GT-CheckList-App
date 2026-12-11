@@ -215,6 +215,8 @@ export async function hasPendingChecklistUpload() {
       `SELECT 1 FROM offline_checklist_responses
        WHERE user_created = (SELECT user_id FROM app_session ORDER BY last_active DESC LIMIT 1)
          AND status IN ('pending', 'syncing', 'error')
+       UNION ALL SELECT 1 FROM pending_qr_reports
+       WHERE reporter = (SELECT user_id FROM app_session ORDER BY last_active DESC LIMIT 1)
        LIMIT 1`,
     );
     return row != null;
