@@ -64,10 +64,10 @@ export function formatDateTime(value: string | null) {
 export function getSyncStatusLabel(
   syncStatus: OfflineAuditSession['sync_status'],
 ) {
-  if (syncStatus === 'synced') return 'Subida';
-  if (syncStatus === 'syncing') return 'Subiendo';
+  if (syncStatus === 'synced') return 'Enviada';
+  if (syncStatus === 'syncing') return 'Enviando…';
   if (syncStatus === 'error') return 'Error';
-  return 'Pendiente';
+  return 'Guardada';
 }
 
 export function normalizeAuditStatus(

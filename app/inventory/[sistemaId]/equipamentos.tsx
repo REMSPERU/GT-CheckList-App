@@ -77,7 +77,7 @@ export default function InventoryEquipamentosScreen() {
       });
       await queryClient.invalidateQueries({ queryKey: inventoryKeys.all });
     } catch {
-      Alert.alert('Error', 'No se pudo sincronizar con el servidor.');
+      Alert.alert('Error', 'No se pudo actualizar la lista. Vuelve a intentarlo.');
     }
   }, [queryClient]);
 

@@ -121,7 +121,7 @@ function EmptyState() {
       <div>
         <strong className="block text-lg text-[#0c1720]">Sin auditorias</strong>
         <p className="mb-0 mt-2">
-          No hay auditorias sincronizadas para el filtro seleccionado.
+          No se encontraron auditorías con estos filtros.
         </p>
       </div>
     </div>

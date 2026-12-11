@@ -174,7 +174,7 @@ export function EquipmentScanner({
         }
         if (!launchData) {
           reactivateScannerSoon(
-            'Equipo no encontrado en datos locales. Reintentando escaneo...',
+            'Equipo no disponible. Escanea el QR otra vez.',
           );
           return;
         }

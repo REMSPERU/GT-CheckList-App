@@ -128,33 +128,6 @@ export function EquipmentList<T extends BaseEquipment>({
         );
       }
 
-      if (syncStatus === 'syncing') {
-        return (
-          <View style={styles.syncBadgePending}>
-            <ActivityIndicator
-              size={12}
-              color="#0891B2"
-              style={styles.badgeIcon}
-            />
-            <Text style={styles.syncBadgeSyncingText}>Sincronizando...</Text>
-          </View>
-        );
-      }
-
-      if (syncStatus === 'pending') {
-        return (
-          <View style={styles.syncBadgePending}>
-            <Ionicons
-              name="cloud-upload-outline"
-              size={14}
-              color="#D97706"
-              style={styles.badgeIcon}
-            />
-            <Text style={styles.syncBadgePendingText}>Pendiente</Text>
-          </View>
-        );
-      }
-
       if (syncStatus === 'error' || syncStatus === 'fatal_error') {
         if (onRetrySync) {
           return (

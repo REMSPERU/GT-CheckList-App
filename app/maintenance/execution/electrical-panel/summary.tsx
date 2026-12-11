@@ -277,7 +277,7 @@ export default function SummaryScreen() {
 
       if (isOnline) {
         // Try to sync immediately
-        setModalMessage('Sincronizando con el servidor...');
+        setModalMessage('Enviando…');
         try {
           await withTimeout(
             syncService.triggerSync('electrical-panel-summary-finalize', {
@@ -306,8 +306,7 @@ export default function SummaryScreen() {
 
             setModalStatus('offline');
             setModalMessage(
-              syncResult?.error_message ||
-                'Guardado local. Se reintentará la sincronización automáticamente.',
+              'El envío se reintentará automáticamente.',
             );
             return;
           }
@@ -334,15 +333,13 @@ export default function SummaryScreen() {
 
           // Sync succeeded!
           setModalStatus('success');
-          setModalMessage(
-            'El mantenimiento se ha guardado y sincronizado correctamente.',
-          );
+          setModalMessage(undefined);
         } catch (syncError) {
           console.error('Sync failed:', syncError);
           // Saved locally but sync failed - continue flow with offline status
           setModalStatus('offline');
           setModalMessage(
-            'Guardado local. La sincronización está tardando o falló temporalmente; se reintentará automáticamente.',
+            'El mantenimiento está guardado. El envío se reintentará automáticamente.',
           );
         }
       } else {

@@ -28,7 +28,7 @@ const statusConfig = {
   },
   success: {
     icon: 'checkmark-circle' as const,
-    title: '¡Guardado exitosamente!',
+    title: 'Mantenimiento guardado',
     color: '#10B981',
     bgColor: '#ECFDF5',
   },
@@ -39,10 +39,10 @@ const statusConfig = {
     bgColor: '#FEF2F2',
   },
   offline: {
-    icon: 'cloud-offline' as const,
-    title: 'Guardado localmente',
-    color: '#F59E0B',
-    bgColor: '#FFFBEB',
+    icon: 'checkmark-circle' as const,
+    title: 'Mantenimiento guardado',
+    color: '#10B981',
+    bgColor: '#ECFDF5',
   },
 };
 
@@ -56,12 +56,12 @@ export function SaveFeedbackModal({
   const config = statusConfig[status];
 
   const defaultMessages = {
-    loading: 'Por favor espere...',
-    success: 'El mantenimiento se ha sincronizado correctamente.',
+    loading: '',
+    success: '',
     error:
-      'Hubo un problema al subir los datos. Los datos están guardados localmente y se reintentará.',
+      'Vuelve a intentarlo.',
     offline:
-      'Sin conexión a internet. Los datos se sincronizarán automáticamente cuando vuelva la conexión.',
+      '',
   };
 
   const displayMessage = message || defaultMessages[status];
@@ -88,7 +88,7 @@ export function SaveFeedbackModal({
           <Text style={styles.title}>{config.title}</Text>
 
           {/* Message */}
-          <Text style={styles.message}>{displayMessage}</Text>
+          {displayMessage ? <Text style={styles.message}>{displayMessage}</Text> : null}
 
           {/* Buttons */}
           {status !== 'loading' && (

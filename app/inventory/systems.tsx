@@ -361,7 +361,7 @@ export default function InventorySystemsScreen() {
         'Inventario',
         error instanceof Error
           ? error.message
-          : 'No se pudo sincronizar el inventario.',
+          : 'No se pudo actualizar el inventario.',
       );
     } finally {
       setIsRefreshing(false);

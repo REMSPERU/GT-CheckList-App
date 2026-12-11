@@ -664,7 +664,7 @@ function EquipmentChecklistListScreenContent() {
       await syncService.syncNow();
     } catch (error) {
       console.error('Checklist list refresh failed:', error);
-      Alert.alert('Sincronización incompleta', 'Vuelve a intentar con conexión.');
+      Alert.alert('Actualización incompleta', 'Vuelve a intentar con conexión.');
     } finally {
       setRefreshing(false);
       await loadData();

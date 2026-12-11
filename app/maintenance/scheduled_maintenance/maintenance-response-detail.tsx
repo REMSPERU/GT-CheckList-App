@@ -422,7 +422,7 @@ export default function MaintenanceResponseDetailScreen() {
               {userData
                 ? `${userData?.first_name || ''} ${userData?.last_name || ''}`.trim() ||
                   'No especificado'
-                : 'Registro local (pendiente de sincronizar)'}
+                : 'No disponible'}
             </Text>
           </View>
           <View style={styles.metaRow}>

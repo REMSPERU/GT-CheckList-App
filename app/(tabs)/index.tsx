@@ -251,7 +251,7 @@ function HomeScreen() {
             {isManualSyncing ? (
               <ActivityIndicator size="small" color="#06B6D4" />
             ) : (
-              <Text style={styles.syncButtonText}>Sincronizar ahora</Text>
+              <Text style={styles.syncButtonText}>Actualizar ahora</Text>
             )}
           </TouchableOpacity>
         </View>

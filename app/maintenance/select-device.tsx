@@ -404,7 +404,7 @@ function SelectDeviceContent() {
       // 2. Reload local data
       await loadData();
     } catch (e) {
-      Alert.alert('Error', 'No se pudo sincronizar con el servidor.');
+      Alert.alert('Error', 'No se pudo actualizar la lista. Vuelve a intentarlo.');
       console.error(e);
     }
 

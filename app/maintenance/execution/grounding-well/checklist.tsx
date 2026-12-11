@@ -350,7 +350,7 @@ export default function GroundingWellChecklistScreen() {
   const persistDraft = useCallback(
     async (
       draft: GroundingWellSession,
-      successMessage = 'Borrador guardado localmente',
+      successMessage = 'Borrador guardado',
     ) => {
       try {
         await AsyncStorage.setItem(sessionKey, JSON.stringify(draft));
@@ -422,7 +422,7 @@ export default function GroundingWellChecklistScreen() {
 
       if (options?.persistDraft) return;
       setSaveStatus('pendiente-local');
-      setStatusMessage('Cambios pendientes por guardar en el celular');
+      setStatusMessage('Cambios sin guardar');
     },
     [persistDraft, scheduleDraftSave],
   );
@@ -444,7 +444,7 @@ export default function GroundingWellChecklistScreen() {
         setData(restored);
         dataRef.current = restored;
         setSaveStatus('guardado-local');
-        setStatusMessage('Borrador restaurado desde el celular');
+        setStatusMessage('Borrador recuperado');
         draftLog('Draft restored for key:', sessionKey, {
           preMeasurement: restored.preMeasurement,
           hasPreMeasurementPhoto: !!restored.preMeasurementPhoto,
@@ -718,38 +718,38 @@ export default function GroundingWellChecklistScreen() {
 
       if (!localSyncState) {
         setSaveStatus('guardado-local');
-        setStatusMessage('Guardado local. Se reintentara automaticamente');
+        setStatusMessage('Checklist guardado');
         return;
       }
 
       if (localSyncState.status === 'synced') {
         setSaveStatus('sincronizado');
-        setStatusMessage('Checklist sincronizado correctamente');
+        setStatusMessage('Checklist enviado');
         return;
       }
 
       if (localSyncState.status === 'syncing') {
         setSaveStatus('sincronizando');
-        setStatusMessage('Sincronizacion en progreso en segundo plano');
+        setStatusMessage('Enviando checklist…');
         return;
       }
 
       if (localSyncState.status === 'error') {
         setSaveStatus('error-sync');
         setStatusMessage(
-          `Error al sincronizar: ${localSyncState.error_message || 'sin detalle'}`,
+          'No se pudo enviar el checklist. Revisa tu conexión y vuelve a intentarlo.',
         );
         return;
       }
 
       if (fallbackError) {
         setSaveStatus('error-sync');
-        setStatusMessage(`Error al sincronizar: ${fallbackError}`);
+        setStatusMessage('No se pudo enviar el checklist. Revisa tu conexión y vuelve a intentarlo.');
         return;
       }
 
       setSaveStatus('guardado-local');
-      setStatusMessage('Guardado local. Pendiente de sincronizar');
+      setStatusMessage('Checklist guardado');
     },
     [],
   );
@@ -789,7 +789,7 @@ export default function GroundingWellChecklistScreen() {
   const syncInBackground = useCallback(
     async (localId: number) => {
       setSaveStatus('sincronizando');
-      setStatusMessage('Sincronizando con el servidor...');
+      setStatusMessage('Enviando…');
       let fallbackErrorMessage: string | null = null;
 
       try {
@@ -802,7 +802,7 @@ export default function GroundingWellChecklistScreen() {
         const readableError = getReadableSyncError(syncError);
         fallbackErrorMessage = readableError;
         setSaveStatus('error-sync');
-        setStatusMessage(`Error al sincronizar: ${readableError}`);
+        setStatusMessage('No se pudo enviar el checklist. Revisa tu conexión y vuelve a intentarlo.');
       } finally {
         try {
           await refreshGroundingWellSyncStatus(localId, fallbackErrorMessage);
@@ -976,8 +976,8 @@ export default function GroundingWellChecklistScreen() {
       setSaveStatus('guardado-local');
       setStatusMessage(
         data.executionStatus === 'reprogrammed'
-          ? 'Pozo reprogramado. Pendiente de sincronizar'
-          : 'Guardado local. Pendiente de sincronizar',
+          ? 'Pozo reprogramado'
+          : 'Checklist guardado',
       );
 
       if (maintenanceId) {
@@ -1028,8 +1028,8 @@ export default function GroundingWellChecklistScreen() {
 
     if (latestChecklistLocalId === null) {
       Alert.alert(
-        'Sin registro local',
-        'Aun no hay un checklist local pendiente para reintentar sincronizacion.',
+        'Checklist no disponible',
+        'Todavía no hay un checklist para enviar.',
       );
       return;
     }
@@ -1606,7 +1606,7 @@ export default function GroundingWellChecklistScreen() {
           ]}
         />
         <Text style={styles.syncStatusText}>{statusMessage}</Text>
-        {(saveStatus === 'error-sync' || saveStatus === 'guardado-local') && (
+        {saveStatus === 'error-sync' && (
           <Pressable
             style={({ pressed }) => [
               styles.syncRetryButton,

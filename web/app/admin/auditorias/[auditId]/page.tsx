@@ -848,7 +848,7 @@ export default function AdminAuditoriaDetailPage() {
         <DetailHeader />
         <Alert>{errorMessage}</Alert>
         <section className="rounded-[24px] border border-slate-900/10 bg-white/80 p-8 text-slate-500 shadow-[0_20px_60px_rgba(12,23,32,0.08)]">
-          No se encontró esta auditoria sincronizada.
+          No se encontró la auditoría.
         </section>
       </main>
     );
@@ -1881,7 +1881,7 @@ function PhotoGrid({ photos }: { photos: AdminAuditPhotoRef[] }) {
             <span className="text-lg">📷🚫</span>
             <span className="text-xs font-semibold">No disponible</span>
             <span className="text-[9px] leading-tight mt-0.5">
-              Archivo no sincronizado
+              Archivo aún no disponible
             </span>
           </div>
         );
