@@ -2056,7 +2056,7 @@ class SyncService {
         const revisions = await readSyncRevisions();
         const previous = this.mirrorVersions;
         // Recheck assignments and time-based expiry even when no database row changes.
-        const full = !revisions || !previous || previous.user !== currentUserId
+        const full = fresh || !revisions || !previous || previous.user !== currentUserId
           || now >= previous.refreshBy || previous.revisions.catalog !== revisions.catalog;
         const inventoryChanged = full || previous?.revisions.inventory !== revisions?.inventory;
         const maintenanceChanged = full || previous?.revisions.maintenance !== revisions?.maintenance;
