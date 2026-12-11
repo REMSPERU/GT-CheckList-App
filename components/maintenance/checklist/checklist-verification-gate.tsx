@@ -36,6 +36,7 @@ import { unconfirmedChecklistLocation } from '@/utils/checklist-visit';
 interface Visit {
   verified: boolean;
   locationText: string;
+  outside: boolean;
   verify: () => Promise<ChecklistVerification | null>;
 }
 const VisitContext = createContext<Visit | null>(null);
@@ -46,10 +47,23 @@ export function ChecklistVisitStatus() {
   if (!visit) return null;
   return (
     <View style={styles.status}>
-      <Text style={styles.label}>
-        {visit.verified ? 'QR verificado' : 'QR pendiente'}
+      <View style={styles.scanRow}>
+        <Text style={styles.label}>
+          {visit.verified ? 'QR verificado' : 'QR pendiente'}
+        </Text>
+        {!visit.verified && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => void visit.verify()}>
+            <Text style={styles.link}>Escanear QR</Text>
+          </Pressable>
+        )}
+      </View>
+      <Text
+        accessibilityLiveRegion="polite"
+        style={[styles.detail, visit.outside && styles.warning]}>
+        {visit.locationText}
       </Text>
-      <Text style={styles.detail}>{visit.locationText}</Text>
     </View>
   );
 }
@@ -221,7 +235,13 @@ function TechnicianVisit({
             CHECKLIST_LOCATION_REASONS[location.reason]
           : CHECKLIST_LOCATION_LABELS[location.status];
   return (
-    <VisitContext.Provider value={{ verify, verified, locationText }}>
+    <VisitContext.Provider
+      value={{
+        verify,
+        verified,
+        locationText,
+        outside: !!radius && location?.status === 'outside',
+      }}>
       {children}
       <Modal
         visible={open}
@@ -266,6 +286,17 @@ const styles = StyleSheet.create({
   modal: { flex: 1, backgroundColor: '#fff' },
   status: { gap: 3, marginBottom: 8 },
   label: { fontSize: 14, fontWeight: '700', color: '#0f172a' },
+  scanRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  warning: {
+    backgroundColor: '#ffedd5',
+    color: '#9a3412',
+    padding: 8,
+    fontWeight: '700',
+  },
   detail: { fontSize: 13, color: '#475569' },
   actions: {
     flexDirection: 'row',
