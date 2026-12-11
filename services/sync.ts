@@ -1,3 +1,4 @@
+import { beginSyncActivity } from './sync-activity';
 import { syncChecklistProgress } from './db/checklist-progress';
 import { getGemaPermissions, normalizeGemaRole } from '@/types/gema-role';
 import { supabase } from '@/lib/supabase';
@@ -853,6 +854,15 @@ class SyncService {
 
   /** Manual refresh waits for the data to be committed before the UI rereads SQLite. */
   async syncNow() {
+    const release = beginSyncActivity();
+    try {
+      await this.refreshNow();
+    } finally {
+      release();
+    }
+  }
+
+  private async refreshNow() {
     await this.pushData();
     // A passive pull may have started before this upload, or been throttled.
     if (!(await this.pullData(true, true))) {
@@ -1990,6 +2000,7 @@ class SyncService {
     } else if (this.currentSyncPromise) return this.currentSyncPromise;
 
     this.currentSyncPromise = this.runSerializedSyncOperation(async () => {
+      let release: (() => void) | undefined;
       try {
         const state = await NetInfo.fetch();
         if (!canReachNetwork(state)) {
@@ -2015,6 +2026,7 @@ class SyncService {
           return true;
         }
 
+        release = beginSyncActivity();
         this.isSyncing = true;
         log('Starting Down-Sync...');
 
@@ -2359,6 +2371,7 @@ class SyncService {
         return false;
       } finally {
         this.isSyncing = false;
+        release?.();
       }
     });
 
