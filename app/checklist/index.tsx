@@ -14,6 +14,7 @@ import {
   Pressable,
   ActivityIndicator,
   RefreshControl,
+  Alert,
   Platform,
   TextInput,
 } from 'react-native';
@@ -658,12 +659,13 @@ function EquipmentChecklistListScreenContent() {
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await syncService.triggerSync('checklist-index-refresh', { force: true });
-      await loadData();
+      await syncService.syncNow();
     } catch (error) {
       console.error('Checklist list refresh failed:', error);
+      Alert.alert('Sincronización incompleta', 'Vuelve a intentar con conexión.');
     } finally {
       setRefreshing(false);
+      await loadData();
     }
   }, [loadData]);
 

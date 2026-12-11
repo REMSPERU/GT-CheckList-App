@@ -316,16 +316,16 @@ export async function getChecklistCountsByEquipo(
          SUM(CASE WHEN status = 'synced' THEN 1 ELSE 0 END) AS synced_count,
          SUM(CASE WHEN status IN ('pending', 'syncing', 'error') THEN 1 ELSE 0 END) AS pending_count,
          SUM(CASE WHEN status = 'conflict' THEN 1 ELSE 0 END) AS conflict_count
-       FROM offline_checklist_responses
+       FROM checklist_progress
        WHERE building_id = ?
          AND equipamento_id = ?
          AND frequency = ?
          AND period_start = ?
          AND EXISTS (
            SELECT 1 FROM local_equipos e
-           WHERE e.id = offline_checklist_responses.equipo_id
-             AND e.id_property = offline_checklist_responses.building_id
-             AND e.id_equipamento = offline_checklist_responses.equipamento_id
+           WHERE e.id = checklist_progress.equipo_id
+             AND e.id_property = checklist_progress.building_id
+             AND e.id_equipamento = checklist_progress.equipamento_id
              AND (e.estatus IS NULL OR e.estatus != 'INACTIVO')
          )
        GROUP BY equipo_id`,
@@ -618,7 +618,7 @@ export async function validateLocalChecklistSchedule(
     if (equipoId) {
       const countRes = await db.getFirstAsync<{ count: number }>(
         `SELECT COUNT(*) as count
-         FROM offline_checklist_responses
+         FROM checklist_progress
          WHERE status IN ('pending', 'syncing', 'synced', 'error')
            AND frequency <> 'EXTRAORDINARIA'
            AND equipo_id = ?
@@ -629,7 +629,7 @@ export async function validateLocalChecklistSchedule(
     } else {
       const countRes = await db.getFirstAsync<{ count: number }>(
         `SELECT COUNT(*) as count
-         FROM offline_checklist_responses
+         FROM checklist_progress
          WHERE status IN ('pending', 'syncing', 'synced', 'error')
            AND frequency <> 'EXTRAORDINARIA'
            AND building_id = ?

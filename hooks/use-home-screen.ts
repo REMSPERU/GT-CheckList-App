@@ -1,3 +1,4 @@
+import { Alert } from 'react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
@@ -97,15 +98,14 @@ export function useHomeScreen() {
   const handleManualSync = useCallback(async () => {
     setIsManualSyncing(true);
     try {
-      await syncService.triggerSync('home-screen-manual-refresh', {
-        force: true,
-      });
+      await syncService.syncNow();
       await refetch();
-      await fetchLastSyncTime();
     } catch (error) {
       console.error('Manual sync failed on home:', error);
+      Alert.alert('Sincronización incompleta', 'Vuelve a intentar con conexión.');
     } finally {
       setIsManualSyncing(false);
+      await fetchLastSyncTime();
     }
   }, [refetch, fetchLastSyncTime]);
 

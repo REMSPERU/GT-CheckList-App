@@ -435,9 +435,7 @@ export default function EquipmentMaintenanceListScreen() {
     setIsManualSyncing(true);
 
     try {
-      await syncService.triggerSync('equipment-maintenance-list-manual-sync', {
-        force: true,
-      });
+      await syncService.syncNow();
       await refetch();
     } catch (error) {
       console.error('Manual sync failed in equipment list:', error);
