@@ -9,6 +9,7 @@ import { getGemaPermissions } from '../../../types/gema-role';
 import { AdminPagination } from '@/components/admin/admin-pagination';
 import { propertyChecklistHref } from '@/lib/property-checklist-routes';
 import { ChecklistQuestionGroups } from '@/components/admin/checklist-question-groups';
+import { ChecklistQrAlerts } from '@/components/admin/checklist-qr-alerts';
 import { ChecklistResponsesTable } from '@/components/admin/checklist-responses-table';
 import { ChecklistScheduleMatrix } from '@/components/admin/checklist-schedule-matrix';
 import { Alert } from '@/components/ui/alert';
@@ -335,6 +336,7 @@ export function AdminChecklistContent({ routeTab, property }: AdminChecklistCont
 
       {activeTab === 'responses' ? (
         <section className="grid gap-4">
+          <ChecklistQrAlerts />
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
             <SearchInput
               placeholder="Buscar inmueble, activo, codigo o frecuencia"
