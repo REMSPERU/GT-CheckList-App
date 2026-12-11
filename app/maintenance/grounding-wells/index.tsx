@@ -1,3 +1,4 @@
+import { useMirrorRevision } from '@/services/sync-notifications';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { View, StyleSheet, Text, Pressable } from 'react-native';
 import {
@@ -47,6 +48,7 @@ const log = (...args: unknown[]) => {
 };
 
 export default function GroundingWellsScreen() {
+  const mirrorRevision = useMirrorRevision();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams();
@@ -154,7 +156,7 @@ export default function GroundingWellsScreen() {
 
   useEffect(() => {
     loadData();
-  }, [loadData]);
+  }, [loadData, mirrorRevision]);
 
   const onRefresh = useCallback(async () => {
     setIsRefreshing(true);

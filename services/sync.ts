@@ -1,3 +1,6 @@
+import { readSyncRevisions, startLiveSync, type SyncRevisions } from './live-sync';
+import { notifyMirrorUpdated } from './sync-notifications';
+import { queryClient } from '@/lib/query-provider';
 import { beginSyncActivity } from './sync-activity';
 import { syncChecklistProgress } from './db/checklist-progress';
 import { getGemaPermissions, normalizeGemaRole } from '@/types/gema-role';
@@ -247,10 +250,25 @@ async function safeFetch<T = any>(
       console.error('[SYNC] Supabase query error:', error.message || error);
       return { data: null, failed: true };
     }
-    return { data: data ?? [], failed: false };
+    return { data, failed: data === null };
   } catch (err) {
     console.error('[SYNC] Supabase query exception:', err);
     return { data: null, failed: true };
+  }
+}
+
+async function fetchMirrorPages<T = any>(
+  enabled: boolean,
+  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: any }>,
+): Promise<{data: T[] | null; failed: boolean}> {
+  if (!enabled) return { data: null, failed: false };
+  const rows: T[] = [];
+  const size = 500;
+  for (let offset = 0; ; offset += size) {
+    const next = await safeFetch<T>(() => page(offset, offset + size - 1));
+    if (next.failed || !next.data) return {data: null, failed: true};
+    rows.push(...next.data);
+    if (next.data.length < size) return {data: rows, failed: false};
   }
 }
 
@@ -400,6 +418,8 @@ class SyncService {
   private initialized = false;
   private lastPullTimestamp = 0;
   private lastPullIncomplete = false;
+  private stopLiveSync: (() => void) | null = null;
+  private mirrorVersions: { user: string; revisions: SyncRevisions; refreshBy: number } | null = null;
   private pullWaitingForSession = false;
 
   // --- Centralized sync orchestrator state ---
@@ -584,6 +604,9 @@ class SyncService {
     await DatabaseService.ensureInitialized();
     this.registerSyncHandlers();
     this.initListeners();
+    this.stopLiveSync = startLiveSync(async () => {
+      await this.pullData(true, false, true);
+    }, () => { this.mirrorVersions = null; });
   }
 
   private initListeners() {
@@ -604,6 +627,9 @@ class SyncService {
   }
 
   cleanup() {
+    this.stopLiveSync?.();
+    this.stopLiveSync = null;
+    this.mirrorVersions = null;
     if (this.pollIntervalId) {
       clearInterval(this.pollIntervalId);
       this.pollIntervalId = null;
@@ -1993,7 +2019,7 @@ class SyncService {
   // ----------------------------------------------------------------
   // PULL DATA — with limits and error checking
   // ----------------------------------------------------------------
-  async pullData(force = false, fresh = false): Promise<boolean> {
+  async pullData(force = false, fresh = false, automatic = false): Promise<boolean> {
     await DatabaseService.ensureInitialized();
     if (fresh) {
       while (this.currentSyncPromise) await this.currentSyncPromise;
@@ -2026,11 +2052,24 @@ class SyncService {
           return true;
         }
 
-        release = beginSyncActivity();
+        const currentUserId = session.user.id;
+        const revisions = await readSyncRevisions();
+        const previous = this.mirrorVersions;
+        // Recheck assignments and time-based expiry even when no database row changes.
+        const full = !revisions || !previous || previous.user !== currentUserId
+          || now >= previous.refreshBy || previous.revisions.catalog !== revisions.catalog;
+        const inventoryChanged = full || previous?.revisions.inventory !== revisions?.inventory;
+        const maintenanceChanged = full || previous?.revisions.maintenance !== revisions?.maintenance;
+        const checklistChanged = full || previous?.revisions.checklist !== revisions?.checklist;
+        if (!full && !inventoryChanged && !maintenanceChanged && !checklistChanged) {
+          this.lastPullTimestamp = now;
+          return true;
+        }
+        // Older databases keep the existing pull cadence until the migration is installed.
+        if (automatic && !revisions && now - this.lastPullTimestamp < MIN_PULL_INTERVAL_MS) return true;
+        release = automatic ? undefined : beginSyncActivity();
         this.isSyncing = true;
         log('Starting Down-Sync...');
-
-        const currentUserId = session.user.id;
         const currentLocalUser =
           await DatabaseService.getLocalUserById(currentUserId);
         const currentRole =
@@ -2046,7 +2085,7 @@ class SyncService {
 
         // 1. Fetch user properties FIRST to filter equipments by assigned properties
         log('[SYNC] Fetching user properties...');
-        const userPropertiesResult = await safeFetch(async () => {
+        const userPropertiesResult = inventoryChanged ? await safeFetch(async () => {
           if (currentRole === 'PROVEEDOR' && currentUserId) {
             const { data, error } = await supabase.rpc(
               'list_gema_provider_properties',
@@ -2074,7 +2113,7 @@ class SyncService {
           }
 
           return query;
-        });
+        }) : {data: null, failed: false};
 
         let assignedPropertyIds: string[] | null = null;
         const isRestricted =
@@ -2099,6 +2138,7 @@ class SyncService {
           log('[SYNC] Syncing equipos for an unrestricted role');
         }
 
+        const skipped = { data: null, failed: false } as const;
         // Fetch all other tables in parallel WITH limits and error checking
         const [
           equiposResult,
@@ -2121,29 +2161,29 @@ class SyncService {
           checklistSchedulesResult,
           checklistPropertyTemplatesResult,
         ] = await Promise.all([
-          isRestricted && userPropertiesResult.failed
+          !inventoryChanged ? skipped : isRestricted && userPropertiesResult.failed
             ? Promise.resolve({ data: null, failed: true })
             : fetchEquiposPaginated(assignedPropertyIds || undefined),
-          safeFetch(() =>
-            supabase.from('properties').select('*').limit(SYNC_ROW_LIMIT),
+          fetchMirrorPages(full, (from, to) =>
+            supabase.from('properties').select('*').order('id').range(from, to),
           ),
-          safeFetch(() =>
-            supabase.from('instrumentos').select('*').limit(SYNC_ROW_LIMIT),
+          fetchMirrorPages(full, (from, to) =>
+            supabase.from('instrumentos').select('*').order('id').range(from, to),
           ),
-          safeFetch(() =>
-            supabase.from('sistemas').select('*').limit(SYNC_ROW_LIMIT),
+          fetchMirrorPages(full, (from, to) =>
+            supabase.from('sistemas').select('*').order('id').range(from, to),
           ),
-          safeFetch(() =>
-            supabase.from('equipamentos').select('*').limit(SYNC_ROW_LIMIT),
+          fetchMirrorPages(full, (from, to) =>
+            supabase.from('equipamentos').select('*').order('id').range(from, to),
           ),
-          safeFetch(() =>
+          fetchMirrorPages(full, (from, to) =>
             supabase
               .from('preguntas_equipamento')
               .select('*')
               .eq('activa', true)
-              .limit(SYNC_ROW_LIMIT),
+              .order('id').range(from, to),
           ),
-          safeFetch(() =>
+          fetchMirrorPages(full, (from, to) =>
             supabase
               .from('audit_questions')
               .select(
@@ -2151,49 +2191,49 @@ class SyncService {
               )
               .eq('is_active', true)
               .order('question_text', { ascending: true })
-              .limit(SYNC_ROW_LIMIT),
+              .order('id').range(from, to),
           ),
-          safeFetch(() =>
+          fetchMirrorPages(full, (from, to) =>
             supabase
               .from('equipamentos_property')
               .select('*')
-              .limit(SYNC_ROW_LIMIT),
+              .order('id_property').order('id_equipamentos').range(from, to),
           ),
-          safeFetch(() =>
+          fetchMirrorPages(maintenanceChanged, (from, to) =>
             supabase
               .from('mantenimientos')
               .select(
                 `id, dia_programado, tipo_mantenimiento, observations, estatus, codigo, id_equipo, id_sesion`,
               )
               .order('dia_programado', { ascending: true })
-              .limit(SYNC_ROW_LIMIT),
+              .order('id').range(from, to),
           ),
-          safeFetch(() =>
+          fetchMirrorPages(maintenanceChanged, (from, to) =>
             supabase
               .from('sesion_mantenimiento')
               .select('*')
-              .limit(SYNC_ROW_LIMIT),
+              .order('id').range(from, to),
           ),
-          safeFetch(() =>
+          fetchMirrorPages(maintenanceChanged, (from, to) =>
             supabase
               .from('user_sesion_mantenimiento')
               .select('id_user, id_sesion')
-              .limit(SYNC_ROW_LIMIT),
+              .order('id_user').order('id_sesion').range(from, to),
           ),
-          safeFetch(() =>
+          fetchMirrorPages(maintenanceChanged, (from, to) =>
             supabase
               .from('sesion_mantenimiento_fotos')
               .select('*')
-              .limit(SYNC_ROW_LIMIT),
+              .order('id').range(from, to),
           ),
-          safeFetch(() => {
+          fetchMirrorPages(maintenanceChanged, (from, to) => {
             let query = supabase
               .from('audit_sessions')
               .select(
                 'client_submission_id, property_id, auditor_id, created_by, scheduled_for, status, started_at, submitted_at, audit_payload, summary, created_at',
               )
               .order('created_at', { ascending: false })
-              .limit(SYNC_ROW_LIMIT);
+              .order('id').range(from, to);
 
             if (currentUserId && !canSeeAllAuditSessions) {
               query = query.eq('auditor_id', currentUserId);
@@ -2201,34 +2241,34 @@ class SyncService {
 
             return query;
           }),
-          safeFetch(() =>
-            supabase.from('marca').select('*').limit(SYNC_ROW_LIMIT),
+          fetchMirrorPages(full, (from, to) =>
+            supabase.from('marca').select('*').order('id').range(from, to),
           ),
-          safeFetch(() =>
+          fetchMirrorPages(full, (from, to) =>
             supabase
               .from('equipamento_marca')
               .select('*')
-              .limit(SYNC_ROW_LIMIT),
+              .order('id_equipamento').order('id_marca').range(from, to),
           ),
-          safeFetch(() =>
+          fetchMirrorPages(full, (from, to) =>
             supabase
               .from('checklist_workday_config')
               .select('*')
-              .limit(SYNC_ROW_LIMIT),
+              .order('id').range(from, to),
           ),
-          safeFetch(() =>
+          fetchMirrorPages(full, (from, to) =>
             supabase
               .from('checklist_workday_exceptions')
               .select('*')
-              .limit(SYNC_ROW_LIMIT),
+              .order('id').range(from, to),
           ),
-          safeFetch(() =>
+          fetchMirrorPages(full, (from, to) =>
             supabase
               .from('checklist_schedules')
               .select('*')
-              .limit(SYNC_ROW_LIMIT),
+              .order('id').range(from, to),
           ),
-          fetchChecklistPropertyTemplates(),
+          full ? fetchChecklistPropertyTemplates() : skipped,
         ]);
 
         log('[SYNC] Pull table counts', {
@@ -2286,6 +2326,7 @@ class SyncService {
           return false;
         }
 
+        if (automatic) release = beginSyncActivity();
         // Pass null for failed tables — bulkInsertMirrorData will skip them
         await DatabaseService.bulkInsertMirrorData(
           equiposResult.data,
@@ -2318,7 +2359,7 @@ class SyncService {
 
         if (
           currentUserId &&
-          ['TECNICO', 'TECNICO_REMS'].includes(currentRole)
+          checklistChanged && ['TECNICO', 'TECNICO_REMS'].includes(currentRole)
         ) {
           const result = await safeFetch(async () => {
             const findings: ProviderFinding[] = [];
@@ -2336,6 +2377,7 @@ class SyncService {
                 return { data: findings, error: null };
             }
           });
+          if (result.failed) failedTables.push('provider_equipment_findings');
           if (result.data !== null) {
             await replaceProviderFindings(currentUserId, result.data);
           }
@@ -2353,6 +2395,7 @@ class SyncService {
               if (data.length < pageSize) return { data: rows, error: null };
             }
           });
+          if (assignments.failed) failedTables.push('extraordinary_checklist_assignments');
           if (assignments.data !== null) {
             await replaceExtraordinaryChecklists(
               currentUserId,
@@ -2361,8 +2404,20 @@ class SyncService {
           }
         }
 
-        await syncChecklistProgress(currentUserId);
+        if (checklistChanged) await syncChecklistProgress(currentUserId);
         this.lastPullIncomplete = failedTables.length > 0;
+        if (revisions && !this.lastPullIncomplete) {
+          let refreshBy = full ? now + 60 * 60_000 : previous!.refreshBy;
+          for (const assignment of userPropertiesResult.data ?? []) {
+            const expiry = Date.parse(assignment.expires_at ?? '');
+            if (expiry > now) refreshBy = Math.min(refreshBy, expiry);
+          }
+          this.mirrorVersions = { user: currentUserId, revisions, refreshBy };
+        } else {
+          this.mirrorVersions = null;
+        }
+        notifyMirrorUpdated();
+        void queryClient.invalidateQueries();
         this.lastPullTimestamp = Date.now();
         log('Down-Sync Completed.');
         return true;

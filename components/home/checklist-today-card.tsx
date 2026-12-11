@@ -1,3 +1,4 @@
+import { useMirrorRevision } from '@/services/sync-notifications';
 import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -20,6 +21,7 @@ export function ChecklistTodayCard({
   lastSync: number;
   onOpen: () => void;
 }) {
+  const mirrorRevision = useMirrorRevision();
   const [progress, setProgress] = useState<ChecklistTypeProgress[] | null>(
     null,
   );
@@ -84,7 +86,7 @@ export function ChecklistTodayCard({
       return () => {
         active = false;
       };
-    }, [propertyId, lastSync]),
+    }, [propertyId, lastSync, mirrorRevision]),
   );
 
   const total = progress?.reduce((count, row) => count + row.total, 0) ?? 0;

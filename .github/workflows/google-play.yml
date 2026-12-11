@@ -60,7 +60,7 @@ jobs:
   build-internal:
     name: Compilar candidato de dev
     needs: changes
-    if: github.ref == 'refs/heads/dev' && needs.changes.outputs.mobile == 'true' && inputs.check_migrations_only != true
+    if: github.ref == 'refs/heads/dev' && needs.changes.outputs.mobile == 'true' && inputs.check_migrations_only != true && !contains(github.event.head_commit.message, '[OTA interna]')
     runs-on: ubuntu-latest
     timeout-minutes: 75
     env:
@@ -144,6 +144,90 @@ jobs:
         env:
           PLAY_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
         run: node scripts/google-play-release.mjs internal-ota gema.aab
+
+  update-internal:
+    name: Actualizar testers por EAS sin recompilar
+    needs: changes
+    if: github.ref == 'refs/heads/dev' && needs.changes.outputs.mobile == 'true' && contains(github.event.head_commit.message, '[OTA interna]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    env:
+      APP_ENV: production
+      GEMA_UPDATE_CHANNEL: preview
+      EXPO_NO_DOTENV: '1'
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Identificar el candidato enviado a Play
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=gema-candidato-android&per_page=50" --jq '[.artifacts[] | select(.expired == false and .workflow_run.head_branch == "dev")] | sort_by(.created_at) | last | .workflow_run.id')
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" --jq '.jobs[] | select(.name == "Enviar candidato a Pruebas internas") | .conclusion' | grep -Fx success
+          echo "run=$id" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: gema-candidato-android
+          path: ${{ runner.temp }}/gema-base
+          run-id: ${{ steps.candidate.outputs.run }}
+          github-token: ${{ github.token }}
+      - name: Leer la huella nativa del AAB
+        run: |
+          runtime=$(unzip -p "$RUNNER_TEMP/gema-base/gema.aab" base/assets/fingerprint)
+          [[ "$runtime" =~ ^[0-9a-f]{40}$ ]]
+          echo "EXPECTED_RUNTIME=$runtime" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Exportar el bundle de Android con los valores de Pruebas internas
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_KEY }}
+          EXPO_PUBLIC_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_API_BASE_URL }}
+        run: |
+          : "${EXPO_PUBLIC_SUPABASE_URL:?}" "${EXPO_PUBLIC_SUPABASE_KEY:?}" "${EXPO_PUBLIC_API_BASE_URL:?}"
+          npx expo export --platform android --dump-assetmap --output-dir "$RUNNER_TEMP/gema-ota"
+      - name: Verificar el canal y el runtime del AAB interno
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          npx --yes eas-cli@27.11.0 channel:view preview --json > "$RUNNER_TEMP/preview.json"
+          if ! npx --yes eas-cli@27.11.0 channel:view production --json > "$RUNNER_TEMP/production.json" 2> "$RUNNER_TEMP/production-error.txt"; then
+            if ! grep -Fq 'Could not find channel with the name production' "$RUNNER_TEMP/production-error.txt"; then
+              cat "$RUNNER_TEMP/production-error.txt" >&2
+              exit 1
+            fi
+            printf '{"currentPage":{"updateBranches":[]}}\n' > "$RUNNER_TEMP/production.json"
+          fi
+          jq -e --slurpfile production "$RUNNER_TEMP/production.json" '
+            .currentPage as $preview |
+            $preview.name == "preview" and $preview.isPaused != true and
+            ($preview.updateBranches | length) == 1 and
+            ($preview.updateBranches[0].id as $id |
+              all($production[0].currentPage.updateBranches[]; .id != $id))
+          ' "$RUNNER_TEMP/preview.json" > /dev/null
+
+          npx --yes eas-cli@27.11.0 fingerprint:generate --platform android --environment production --json > "$RUNNER_TEMP/fingerprint.json"
+          fingerprint=$(sed -n '/^[{]/,/^[}]/p' "$RUNNER_TEMP/fingerprint.json" | jq -er '.hash')
+          if [[ "$fingerprint" != "$EXPECTED_RUNTIME" ]]; then
+            printf 'Runtime calculado %s. Runtime del AAB interno %s.\n' "$fingerprint" "$EXPECTED_RUNTIME"
+            exit 1
+          fi
+      - name: Publicar la actualización de testers
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          npx --yes eas-cli@27.11.0 update --channel preview --platform android \
+            --environment production --message 'Sincronización automática de GEMA' \
+            --skip-bundler --input-dir "$RUNNER_TEMP/gema-ota" --non-interactive
 
   release-production:
     name: Promover candidato a Producción
