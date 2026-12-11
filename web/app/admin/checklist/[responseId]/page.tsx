@@ -18,6 +18,10 @@ import {
   getChecklistWeightedScore,
 } from '@/utils/checklist-score';
 import { formatDateTime } from '@/utils/date';
+import {
+  CHECKLIST_LOCATION_LABELS,
+  CHECKLIST_LOCATION_REASONS,
+} from '../../../../../types/checklist-verification';
 
 type AnswerFilter = 'all' | 'observed' | 'unanswered' | 'photos';
 
@@ -235,6 +239,36 @@ function AdminChecklistResponseDetailContent() {
           </div>
         </div>
       </section>
+
+      {response.verification?.qrScannedAt ? (
+        <section aria-label="Verificación del checklist" className="rounded-2xl border border-slate-200 bg-white px-5 py-4">
+          <h2 className="m-0 text-sm font-bold text-slate-900">Verificación del checklist</h2>
+          <p className="mb-0 mt-2 text-sm text-slate-700">
+            QR verificado{response.verification.qrCode ? ` · ${response.verification.qrCode}` : ''} · {formatDateTime(response.verification.qrScannedAt)}
+          </p>
+          <p className="mb-0 mt-1 text-sm font-semibold text-slate-800">
+            {response.verification.location
+              ? CHECKLIST_LOCATION_LABELS[response.verification.location.status] ?? 'Ubicación sin confirmar'
+              : 'Ubicación no solicitada'}
+          </p>
+          {response.verification.location?.capturedAt ? (
+            <p className="mb-0 mt-1 text-xs text-slate-600">
+              {formatDateTime(response.verification.location.capturedAt)}
+              {typeof response.verification.location.accuracyM === 'number'
+                ? ` · Precisión ±${response.verification.location.accuracyM} m`
+                : ''}
+              {typeof response.verification.location.distanceM === 'number'
+                ? ` · Distancia al punto del inmueble ${response.verification.location.distanceM} m`
+                : ''}
+            </p>
+          ) : null}
+          {response.verification.location?.reason ? (
+            <p className="mb-0 mt-1 text-xs text-slate-600">
+              {CHECKLIST_LOCATION_REASONS[response.verification.location.reason]}
+            </p>
+          ) : null}
+        </section>
+      ) : null}
 
       {response.generalPhotos.length > 0 ? (
         <section className="rounded-[24px] border border-emerald-900/10 bg-white/85 p-[18px] shadow-[0_20px_60px_rgba(12,23,32,0.08)]">

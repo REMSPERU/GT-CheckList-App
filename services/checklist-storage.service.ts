@@ -1,4 +1,5 @@
-import { decode } from 'base64-arraybuffer';
+import { fetch as fetchPhoto } from 'expo/fetch';
+import { File } from 'expo-file-system';
 
 import { supabase } from '@/lib/supabase';
 
@@ -13,6 +14,9 @@ interface UploadChecklistPhotoInput {
   userId: string;
   equipoId: string;
   questionId?: string;
+  periodStart: string;
+  clientSubmissionId: string;
+  photoId: number;
   kind: 'general' | 'question';
 }
 
@@ -34,12 +38,9 @@ class ChecklistStorageService {
   }
 
   private buildPhotoPath(input: UploadChecklistPhotoInput): string {
-    const now = new Date();
-    const yyyy = String(now.getUTCFullYear());
-    const mm = String(now.getUTCMonth() + 1).padStart(2, '0');
-    const dd = String(now.getUTCDate()).padStart(2, '0');
+    const [yyyy, mm, dd] = input.periodStart.split('-');
     const ext = this.getFileExtension(input.uri);
-    const uniqueId = `${Date.now()}_${Math.floor(Math.random() * 100000)}`;
+    const uniqueId = `${this.normalizePathSegment(input.clientSubmissionId)}_${input.photoId}`;
     const safeUserId = this.normalizePathSegment(input.userId);
     const safeEquipoId = this.normalizePathSegment(input.equipoId);
 
@@ -65,40 +66,37 @@ class ChecklistStorageService {
     return `file://${uri}`;
   }
 
-  async uploadPhoto(input: UploadChecklistPhotoInput): Promise<StoredPhotoRef> {
-    const cleanUri = this.ensureLocalUri(input.uri);
-    const response = await fetch(cleanUri);
-
-    if (!response.ok) {
-      throw new Error(`No se pudo leer la foto local (${response.status}).`);
+  private async readPhoto(uri: string): Promise<ArrayBuffer> {
+    const cleanUri = this.ensureLocalUri(uri);
+    if (!/^https?:\/\//i.test(cleanUri)) {
+      // Read the persistent file directly without a second base64 copy in JS.
+      return new File(cleanUri).arrayBuffer();
     }
+    const response = await fetchPhoto(cleanUri);
+    if (!response.ok) {
+      throw new Error(`No se pudo leer la foto (${response.status}).`);
+    }
+    return response.arrayBuffer();
+  }
 
-    const blob = await response.blob();
-    const reader = new FileReader();
-
-    const arrayBuffer = await new Promise<ArrayBuffer>((resolve, reject) => {
-      reader.onload = () => {
-        if (!reader.result || typeof reader.result !== 'string') {
-          reject(new Error('No se pudo convertir la imagen para subirla.'));
-          return;
-        }
-
-        try {
-          const decoded = decode(reader.result.split(',')[1]);
-          resolve(decoded);
-        } catch (error) {
-          reject(error);
-        }
-      };
-
-      reader.onerror = () => {
-        reject(new Error('Error al procesar imagen con FileReader.'));
-      };
-
-      reader.readAsDataURL(blob);
-    });
-
+  async uploadPhoto(input: UploadChecklistPhotoInput): Promise<StoredPhotoRef> {
     const path = this.buildPhotoPath(input);
+    const bucket = supabase.storage.from(this.bucketName);
+    const ref = {
+      bucket: this.bucketName,
+      path,
+      public_url: bucket.getPublicUrl(path).data.publicUrl,
+    };
+    let arrayBuffer: ArrayBuffer;
+    try {
+      arrayBuffer = await this.readPhoto(input.uri);
+      if (!arrayBuffer.byteLength)
+        throw new Error('La foto guardada está vacía.');
+    } catch (error) {
+      // Recover after a successful upload with a lost acknowledgement and local file.
+      if ((await bucket.exists(path)).data) return ref;
+      throw error;
+    }
     const extension = this.getFileExtension(input.uri);
     const contentType =
       extension === 'png'
@@ -107,27 +105,21 @@ class ChecklistStorageService {
           ? 'image/webp'
           : 'image/jpeg';
 
-    const { error } = await supabase.storage
-      .from(this.bucketName)
-      .upload(path, arrayBuffer, {
-        contentType,
-        upsert: false,
-        cacheControl: '3600',
-      });
+    const { error } = await bucket.upload(path, arrayBuffer, {
+      contentType,
+      upsert: false,
+      cacheControl: '3600',
+    });
 
     if (error) {
-      throw error;
+      // A previous attempt may have uploaded this exact photo before disconnecting.
+      const duplicate =
+        ('statusCode' in error && error.statusCode === '409') ||
+        /already exists|duplicate/i.test(error.message);
+      if (!duplicate || !(await bucket.exists(path)).data) throw error;
     }
 
-    const {
-      data: { publicUrl },
-    } = supabase.storage.from(this.bucketName).getPublicUrl(path);
-
-    return {
-      bucket: this.bucketName,
-      path,
-      public_url: publicUrl,
-    };
+    return ref;
   }
 
   async removePhotos(photos: StoredPhotoRef[]): Promise<void> {

@@ -223,7 +223,7 @@ async function upsertMirrorRows<T>(
 }
 
 const INSERT_EQUIPO =
-  'INSERT OR REPLACE INTO local_equipos (id, id_property, id_equipamento, codigo, ubicacion, detalle_ubicacion, estatus, equipment_detail, config, last_synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
+  'INSERT OR REPLACE INTO local_equipos (id, id_property, id_equipamento, codigo, ubicacion, detalle_ubicacion, estatus, equipment_detail, config, last_synced_at, checklist_parent_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
 const INSERT_SISTEMA =
   'INSERT OR REPLACE INTO local_sistemas (id, nombre, activo) VALUES (?, ?, ?)';
 const INSERT_EQUIPAMENTO =
@@ -241,6 +241,7 @@ function equipoParams(item: any) {
     JSON.stringify(item.equipment_detail),
     item.config ? 1 : 0,
     new Date().toISOString(),
+    item.checklist_parent_id ?? null,
   ];
 }
 
@@ -385,7 +386,7 @@ export async function bulkInsertMirrorData(
             'local_properties',
             properties,
             'id',
-            'INSERT OR REPLACE INTO local_properties (id, name, code, address, city, image_url, floor, basement) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            'INSERT OR REPLACE INTO local_properties (id, name, code, address, city, image_url, floor, basement, latitude, longitude, checklist_location_radius_m) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             item => [
               item.id,
               item.name,
@@ -399,6 +400,9 @@ export async function bulkInsertMirrorData(
               item.basement !== undefined && item.basement !== null
                 ? item.basement
                 : null,
+              item.latitude ?? null,
+              item.longitude ?? null,
+              item.checklist_location_radius_m ?? null,
             ],
           );
         }

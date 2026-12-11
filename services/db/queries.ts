@@ -1,4 +1,5 @@
 import { dbPromise, ensureInitialized, withLock } from './connection';
+import type { QREquipmentRouteParams } from '@/types/qr-equipment';
 import { getChecklistLocalDate } from '@/utils/checklist-local-date';
 
 // --- READ METHODS FOR UI ---
@@ -88,6 +89,9 @@ export async function getLocalPropertyById(id: string) {
       image_url: row.image_url,
       floor: row.floor,
       basement: row.basement,
+      latitude: row.latitude as number | null,
+      longitude: row.longitude as number | null,
+      checklist_location_radius_m: row.checklist_location_radius_m as number | null,
       // Map other default values for compatibility with PropertyResponse
       property_type: 'Unknown',
       is_active: true,
@@ -96,6 +100,56 @@ export async function getLocalPropertyById(id: string) {
       created_at: '',
     };
   });
+}
+
+/** List the independently scheduled assets verified by the parent's label. */
+export async function getChecklistComponents(propertyId: string, parentId: string) {
+  await ensureInitialized();
+  const db = await dbPromise;
+  return db.getAllAsync<QREquipmentRouteParams>(
+    `SELECT e.id AS equipoId, e.codigo AS equipoCodigo,
+       p.id AS buildingId, p.name AS buildingName,
+       t.id AS equipamentoId, t.nombre AS equipamentoNombre,
+       COALESCE(t.frecuencia, 'MENSUAL') AS frecuencia,
+       COALESCE(e.ubicacion, '') AS equipoUbicacion,
+       COALESCE(e.detalle_ubicacion, '') AS equipoDetalleUbicacion
+     FROM local_equipos e
+     JOIN local_equipamentos t ON t.id = e.id_equipamento
+     JOIN local_properties p ON p.id = e.id_property
+     WHERE e.checklist_parent_id = ? AND e.id_property = ?
+       AND UPPER(COALESCE(e.estatus, '')) <> 'INACTIVO'
+     ORDER BY t.nombre, e.codigo, e.id`,
+    [parentId, propertyId],
+  );
+}
+
+export async function getLocalChecklistQrEquipment(
+  propertyId: string,
+  equipmentTypeId: string,
+  equipmentId: string,
+) {
+  await ensureInitialized();
+  const db = await dbPromise;
+  return db.getFirstAsync<{
+    id: string;
+    codigo: string | null;
+    matches: number;
+    entryCode: string | null;
+    entryMatches: number;
+  }>(
+    `SELECT e.id, e.codigo, target.codigo AS entryCode,
+       (SELECT COUNT(*) FROM local_equipos candidate
+         WHERE UPPER(TRIM(candidate.codigo)) = UPPER(TRIM(target.codigo))) AS entryMatches,
+       (SELECT COUNT(*) FROM local_equipos candidate
+         WHERE UPPER(TRIM(candidate.codigo)) = UPPER(TRIM(e.codigo))) AS matches
+     FROM local_equipos target
+     JOIN local_equipos e ON e.id = COALESCE(target.checklist_parent_id, target.id)
+       AND e.id_property = target.id_property
+     WHERE target.id_property = ? AND target.id_equipamento = ? AND target.id = ?
+       AND UPPER(COALESCE(target.estatus, '')) <> 'INACTIVO'
+       AND UPPER(COALESCE(e.estatus, '')) <> 'INACTIVO'`,
+    [propertyId, equipmentTypeId, equipmentId],
+  );
 }
 
 export async function getEquipamentosByProperty(propertyId: string) {
@@ -375,7 +429,7 @@ export interface ChecklistLaunchDataByEquipmentCode {
  */
 export async function getChecklistLaunchDataByEquipmentCode(
   equipoCodigo: string,
-): Promise<ChecklistLaunchDataByEquipmentCode | null> {
+): Promise<ChecklistLaunchDataByEquipmentCode | 'ambiguous' | null> {
   await ensureInitialized();
 
   return withLock(async () => {
@@ -383,6 +437,7 @@ export async function getChecklistLaunchDataByEquipmentCode(
     const row = (await db.getFirstAsync(
       `
         SELECT
+          COUNT(*) OVER () AS matches,
           e.id as equipo_id,
           e.codigo as equipo_codigo,
           e.ubicacion as equipo_ubicacion,
@@ -396,7 +451,7 @@ export async function getChecklistLaunchDataByEquipmentCode(
         FROM local_equipos e
         LEFT JOIN local_properties p ON p.id = e.id_property
         LEFT JOIN local_equipamentos eq ON eq.id = e.id_equipamento
-        WHERE UPPER(e.codigo) = UPPER(?)
+        WHERE UPPER(TRIM(e.codigo)) = UPPER(TRIM(?))
         LIMIT 1
       `,
       [equipoCodigo],
@@ -406,6 +461,7 @@ export async function getChecklistLaunchDataByEquipmentCode(
       equipo_ubicacion: string | null;
       equipo_detalle_ubicacion: string | null;
       equipo_estatus: string | null;
+      matches: number;
       building_id: string | null;
       building_name: string | null;
       equipamento_id: string | null;
@@ -413,6 +469,7 @@ export async function getChecklistLaunchDataByEquipmentCode(
       equipamento_frecuencia: string | null;
     } | null;
 
+    if (row && row.matches > 1) return 'ambiguous';
     if (
       !row?.equipo_id ||
       row.equipo_estatus === 'INACTIVO' ||

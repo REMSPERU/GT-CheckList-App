@@ -44,6 +44,7 @@ export interface ChecklistQuestionQueryRow {
 
 export interface ChecklistAnswersJson {
   respuestas?: import('@/types/admin').AdminChecklistAnswerItem[];
+  verification?: import('../../../types/checklist-verification').ChecklistVerification;
 }
 
 export interface ChecklistResponseQueryRow {

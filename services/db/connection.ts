@@ -150,6 +150,7 @@ export async function initDatabase() {
         -- Mirror Tables (Read-Only Offline)
         CREATE TABLE IF NOT EXISTS local_equipos (
           id TEXT PRIMARY KEY,
+          checklist_parent_id TEXT,
           id_property TEXT,
           id_equipamento TEXT,
           codigo TEXT,
@@ -169,7 +170,10 @@ export async function initDatabase() {
           city TEXT,
           image_url TEXT,
           floor INTEGER,
-          basement INTEGER
+          basement INTEGER,
+          latitude REAL,
+          longitude REAL,
+          checklist_location_radius_m INTEGER
         );
         
         CREATE TABLE IF NOT EXISTS local_users (
@@ -527,6 +531,7 @@ export async function initDatabase() {
         CREATE INDEX IF NOT EXISTS idx_local_equipos_property ON local_equipos(id_property);
         CREATE INDEX IF NOT EXISTS idx_local_equipos_equipamento ON local_equipos(id_equipamento);
         CREATE INDEX IF NOT EXISTS idx_local_equipos_codigo ON local_equipos(codigo);
+        CREATE INDEX IF NOT EXISTS idx_local_equipos_qr_code ON local_equipos(UPPER(TRIM(codigo)));
         CREATE INDEX IF NOT EXISTS idx_local_equipos_ubicacion ON local_equipos(ubicacion);
         CREATE INDEX IF NOT EXISTS idx_local_equipos_estatus ON local_equipos(estatus);
 
@@ -842,6 +847,34 @@ export async function initDatabase() {
       console.log('Migration: Added basement column to local_properties');
     } catch {
       // Column already exists
+    }
+
+    const equipoColumns = await db.getAllAsync<{ name: string }>(
+      'PRAGMA table_info(local_equipos)',
+    );
+    if (!equipoColumns.some(column => column.name === 'checklist_parent_id')) {
+      await db.execAsync(
+        'ALTER TABLE local_equipos ADD COLUMN checklist_parent_id TEXT',
+      );
+    }
+    await db.execAsync(
+      'CREATE INDEX IF NOT EXISTS idx_local_checklist_parent ON local_equipos(checklist_parent_id)',
+    );
+
+    const propertyColumns = await db.getAllAsync<{ name: string }>(
+      'PRAGMA table_info(local_properties)',
+    );
+    if (!propertyColumns.some(column => column.name === 'latitude')) {
+      await db.execAsync('ALTER TABLE local_properties ADD COLUMN latitude REAL');
+    }
+    if (!propertyColumns.some(column => column.name === 'longitude')) {
+      await db.execAsync('ALTER TABLE local_properties ADD COLUMN longitude REAL');
+    }
+
+    if (!propertyColumns.some(column => column.name === 'checklist_location_radius_m')) {
+      await db.execAsync(
+        'ALTER TABLE local_properties ADD COLUMN checklist_location_radius_m INTEGER',
+      );
     }
 
     // Migration v1.12: Add offline_equipos table and indexes for offline inventory writes

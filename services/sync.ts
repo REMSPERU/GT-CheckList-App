@@ -6,7 +6,8 @@ import { supabaseElectricalPanelService } from './supabase-electrical-panel.serv
 import { supabaseGroundingWellService } from './supabase-grounding-well.service';
 import { supabaseAuditStorageService } from './supabase-audit-storage.service';
 import { checklistStorageService } from './checklist-storage.service';
-import NetInfo from '@react-native-community/netinfo';
+import NetInfo, { type NetInfoState } from '@react-native-community/netinfo';
+import { hasPendingChecklistUpload } from './db/checklist';
 import type { ChecklistPropertyTemplate } from '@/types/checklist';
 import { syncQueue } from './sync-queue';
 import { replaceProviderFindings } from './db/provider-findings';
@@ -18,8 +19,8 @@ import {
 } from './db/extraordinary-checklists';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-interface NetworkState {
-  isConnected: boolean | null;
+function canReachNetwork(state: NetInfoState) {
+  return state.isConnected === true && state.isInternetReachable !== false;
 }
 
 // --- Constants ---
@@ -31,6 +32,7 @@ const MIN_PULL_INTERVAL_MS = 5 * 60 * 1000;
 
 /** Polling interval for background sync checks */
 const POLL_INTERVAL_MS = 30000;
+const CHECKLIST_RETRY_INTERVAL_MS = 120_000;
 
 const AUDIT_PHOTO_UPLOAD_TIMEOUT_MS = 60000;
 const AUDIT_SESSION_UPSERT_TIMEOUT_MS = 45000;
@@ -383,6 +385,7 @@ export interface TriggerSyncOptions {
 
 class SyncService {
   private isConnected = false;
+  private nextChecklistRetryAt = 0;
   private pollIntervalId: ReturnType<typeof setInterval> | null = null;
   private isSyncing = false;
   private isPushing = false;
@@ -514,7 +517,7 @@ class SyncService {
 
   async pullInventoryForProperty(propertyId: string) {
     const network = await NetInfo.fetch();
-    if (!network.isConnected || network.isInternetReachable === false) {
+    if (!canReachNetwork(network)) {
       throw new Error('Conéctate a internet para descargar el inventario.');
     }
 
@@ -589,15 +592,11 @@ class SyncService {
     }, POLL_INTERVAL_MS);
 
     // Network event listener
-    this.netInfoUnsubscribe = NetInfo.addEventListener(
-      (state: NetworkState) => {
-        const wasConnected = this.isConnected;
-        this.isConnected = state.isConnected ?? false;
-        if (this.isConnected && !wasConnected) {
-          this.syncOnReconnect();
-        }
-      },
-    );
+    this.netInfoUnsubscribe = NetInfo.addEventListener(state => {
+      void this.handleNetworkState(state).catch(error =>
+        console.error('[SYNC] Network change failed:', error),
+      );
+    });
   }
 
   cleanup() {
@@ -616,6 +615,7 @@ class SyncService {
 
     this.initialized = false;
     this.isConnected = false;
+    this.nextChecklistRetryAt = 0;
     this.isFullSyncing = false;
     this.pendingSyncRequest = null;
     this.lastFullSyncTimestamp = 0;
@@ -641,15 +641,37 @@ class SyncService {
 
   private async checkNetworkAndMaybeSync() {
     try {
-      const state = await NetInfo.fetch();
-      const wasConnected = this.isConnected;
-      this.isConnected = state.isConnected ?? false;
-
-      if (this.isConnected && !wasConnected) {
-        this.syncOnReconnect();
-      }
+      await this.handleNetworkState(await NetInfo.fetch(), true);
     } catch (err) {
       console.error('[SYNC] Network check failed:', err);
+    }
+  }
+
+  private async handleNetworkState(state: NetInfoState, poll = false) {
+    if (!this.initialized) return;
+    const wasConnected = this.isConnected;
+    this.isConnected = canReachNetwork(state);
+    if (!this.isConnected) return;
+
+    const now = Date.now();
+    if (!wasConnected) {
+      this.nextChecklistRetryAt = now + CHECKLIST_RETRY_INTERVAL_MS;
+      await this.syncOnReconnect();
+      return;
+    }
+
+    // A failed upload can outlive a reconnect event while the network stays up.
+    if (
+      !poll ||
+      this.isSyncActive ||
+      this.isPushing ||
+      now < this.nextChecklistRetryAt
+    ) {
+      return;
+    }
+    this.nextChecklistRetryAt = now + CHECKLIST_RETRY_INTERVAL_MS;
+    if (await hasPendingChecklistUpload()) {
+      await this.pushData();
     }
   }
 
@@ -913,8 +935,7 @@ class SyncService {
 
       try {
         const state = await NetInfo.fetch();
-        this.isConnected = state.isConnected ?? false;
-        if (!this.isConnected || state.isInternetReachable === false) return;
+        if (!canReachNetwork(state)) return;
 
         log('[SYNC] Starting Batch Upload...');
 
@@ -988,6 +1009,7 @@ class SyncService {
       return;
 
     for (const item of ownItems) {
+      let responseConflict = false;
       try {
         await DatabaseService.updateOfflineChecklistResponseStatus(
           item.local_id,
@@ -1009,6 +1031,7 @@ class SyncService {
           if (
             photo.status === 'synced' &&
             photo.remote_bucket &&
+            photo.remote_bucket !== 'missing_evidence' &&
             photo.remote_path &&
             photo.remote_public_url
           ) {
@@ -1029,30 +1052,16 @@ class SyncService {
               'syncing',
             );
 
-            let uploaded;
-            try {
-              uploaded = await checklistStorageService.uploadPhoto({
-                uri: photo.local_uri,
-                userId: item.user_created,
-                equipoId: item.equipo_id,
-                questionId: photo.question_id || undefined,
-                kind: photo.kind,
-              });
-            } catch (err) {
-              if (this.isFileNotFoundError(err)) {
-                console.warn(
-                  '[SYNC-CHECKLIST] Skipping missing photo:',
-                  photo.local_uri,
-                );
-                uploaded = {
-                  bucket: 'missing_evidence',
-                  path: 'file_not_found',
-                  public_url: 'file_not_found',
-                };
-              } else {
-                throw err;
-              }
-            }
+            const uploaded = await checklistStorageService.uploadPhoto({
+              uri: photo.local_uri,
+              userId: item.user_created,
+              equipoId: item.equipo_id,
+              clientSubmissionId: item.client_submission_id,
+              photoId: photo.id,
+              periodStart: item.period_start,
+              questionId: photo.question_id || undefined,
+              kind: photo.kind,
+            });
 
             const uploadedRef = {
               bucket: uploaded.bucket,
@@ -1105,7 +1114,17 @@ class SyncService {
             ignoreDuplicates: true,
           });
 
-        if (error) throw error;
+        if (error) {
+          const duplicate = this.isUniqueConflict(error);
+          const checkPreviousAttempt =
+            item.status !== 'pending' &&
+            (duplicate || error.code === '42501' || error.code?.startsWith('23'));
+          // A lost acknowledgement can precede removal of a schedule or assignment.
+          if (!checkPreviousAttempt || !(await this.hasAcceptedChecklist(item))) {
+            responseConflict = duplicate;
+            throw error;
+          }
+        }
 
         await DatabaseService.updateOfflineChecklistResponseStatus(
           item.local_id,
@@ -1113,17 +1132,28 @@ class SyncService {
         );
       } catch (error) {
         const message = this.getErrorMessage(error);
-        const isConflict = this.isUniqueConflict(error);
         await DatabaseService.updateOfflineChecklistResponseStatus(
           item.local_id,
-          isConflict ? 'conflict' : 'error',
-          isConflict
+          responseConflict ? 'conflict' : 'error',
+          responseConflict
             ? 'Conflicto: ya existe un checklist remoto para este equipo y periodo.'
             : message,
         );
         console.error(`[SYNC-CHECKLIST] Failed for ${item.local_id}:`, error);
       }
     }
+  }
+
+  private async hasAcceptedChecklist(item: OfflineChecklistResponse) {
+    const { data, error } = await supabase
+      .from('checklist_response')
+      .select('client_submission_id')
+      .eq('client_submission_id', item.client_submission_id)
+      .eq('user_created', item.user_created)
+      .eq('equipo_id', item.equipo_id)
+      .maybeSingle();
+    if (error) throw error;
+    return data?.client_submission_id === item.client_submission_id;
   }
 
   private isUniqueConflict(error: unknown) {
@@ -1942,8 +1972,7 @@ class SyncService {
     this.currentSyncPromise = this.runSerializedSyncOperation(async () => {
       try {
         const state = await NetInfo.fetch();
-        this.isConnected = state.isConnected ?? false;
-        if (!this.isConnected || state.isInternetReachable === false) {
+        if (!canReachNetwork(state)) {
           log('[SYNC] Pull skipped — offline');
           return false;
         }

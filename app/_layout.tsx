@@ -5,7 +5,8 @@ import {
   DefaultTheme,
   ThemeProvider,
 } from 'expo-router/react-navigation';
-import { Stack } from 'expo-router';
+import { Stack, usePathname, useGlobalSearchParams } from 'expo-router';
+import { endChecklistVisitOutside } from '@/services/checklist-qr-scan';
 import { StatusBar } from 'expo-status-bar';
 
 import { AuthProvider } from '@/contexts/AuthContext';
@@ -67,6 +68,11 @@ if (typeof globalThis !== 'undefined') {
 export default Sentry.wrap(function RootLayout() {
   const colorScheme = useColorScheme();
   useMemoryWarning();
+  const pathname = usePathname();
+  const { equipoId } = useGlobalSearchParams<{ equipoId?: string }>();
+  useEffect(() => {
+    endChecklistVisitOutside(pathname, equipoId);
+  }, [pathname, equipoId]);
 
   // Ordered initialization: DB first, then sync services
   useEffect(() => {
