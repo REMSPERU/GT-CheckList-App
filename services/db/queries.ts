@@ -173,6 +173,7 @@ export async function getEquipamentosByProperty(propertyId: string) {
 export async function getChecklistSystemsByProperty(
   propertyId: string,
   scheduledOnly = false,
+  tasksOnly = false,
 ) {
   await ensureInitialized();
   const db = await dbPromise;
@@ -194,6 +195,11 @@ export async function getChecklistSystemsByProperty(
         LEFT JOIN local_sistemas s ON s.id = e.id_sistema
         WHERE eq.id_property = ?
           AND (eq.estatus IS NULL OR eq.estatus != ?)
+          AND (? = 0 OR NOT EXISTS (
+            SELECT 1 FROM local_equipos component
+            WHERE component.checklist_parent_id = eq.id
+              AND upper(coalesce(component.estatus, '')) <> 'INACTIVO'
+          ))
           AND (? = 0 OR EXISTS (
             SELECT 1 FROM local_checklist_schedules cs
             WHERE cs.property_id = eq.id_property
@@ -213,7 +219,7 @@ export async function getChecklistSystemsByProperty(
           e.id_sistema
         ORDER BY sistema_nombre ASC, e.nombre ASC
       `,
-    [propertyId, 'INACTIVO', Number(scheduledOnly), today, today],
+    [propertyId, 'INACTIVO', Number(tasksOnly), Number(scheduledOnly), today, today],
   )) as any[];
 
   const groups = new Map<

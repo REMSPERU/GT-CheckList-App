@@ -24,6 +24,13 @@ interface PublishedTemplate {
   questions: { id: string; text: string; weight: number }[];
 }
 
+interface LibraryTemplate {
+  questions: PublishedTemplate['questions'];
+  source_key: string;
+  edition: string;
+  title: string;
+}
+
 interface TemplateDraft {
   version: number;
   canSave: boolean;
@@ -151,6 +158,29 @@ function TemplateForm({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [sources, setSources] = useState<LibraryTemplate[]>([]);
+  const [sourceKey, setSourceKey] = useState('');
+  const [sourceError, setSourceError] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const { data, error } = await getSupabaseClient()
+        .from('checklist_template_library')
+        .select('source_key, edition, title, questions')
+        .order('edition', { ascending: false })
+        .order('source_key');
+      if (active) {
+        setSources((data ?? []) as LibraryTemplate[]);
+        setSourceError(Boolean(error));
+      }
+    })().catch(() => {
+      if (active) setSourceError(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -189,12 +219,11 @@ function TemplateForm({
         if (active) {
           const questions = inherited
             .filter(question => question.activa)
-            .map(question =>
-              makeQuestionDraft(
-                question.pregunta,
-                String(question.ponderado ?? ''),
-              ),
-            );
+            .map(question => ({
+              id: question.id,
+              text: question.pregunta,
+              percent: String(question.ponderado ?? ''),
+            }));
           setDraft({
             version: 0,
             canSave: !schemaUnavailable,
@@ -307,6 +336,55 @@ function TemplateForm({
           ? `Versión publicada ${draft.version}`
           : 'El inmueble usa las preguntas generales hasta que publiques su primera versión.'}
       </p>
+      {sourceError && (
+        <p role="alert">No se pudieron cargar las plantillas disponibles.</p>
+      )}
+      {sources.length > 0 && (
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="grid gap-1 text-sm">
+            Plantilla de referencia
+            <select
+              className={inputClass}
+              disabled={saving}
+              value={sourceKey}
+              onChange={event => setSourceKey(event.target.value)}>
+              <option value="">Seleccionar plantilla</option>
+              {sources.map(source => (
+                <option
+                  key={source.source_key + source.edition}
+                  value={source.source_key + source.edition}>
+                  {source.title} ({source.edition})
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            disabled={saving || !sourceKey}
+            className="min-h-10 rounded-lg px-3 font-semibold text-emerald-800 disabled:opacity-50"
+            onClick={() => {
+              const source = sources.find(
+                item => item.source_key + item.edition === sourceKey,
+              );
+              if (!source) return;
+              const idsByText = new Map(
+                draft.questions.map(q => [q.text.trim(), q.id]),
+              );
+              setDraft({
+                ...draft,
+                questions: source.questions.map(q => ({
+                  id: idsByText.get(q.text) ?? q.id,
+                  text: q.text,
+                  percent: String(Number((q.weight * 100).toFixed(2))),
+                })),
+              });
+              setError('');
+              setSuccess('');
+            }}>
+            Cargar preguntas
+          </button>
+        </div>
+      )}
       <ol className="m-0 grid list-none gap-2 p-0">
         {draft.questions.map((question, index) => (
           <li key={question.id} className="flex flex-wrap items-end gap-2">
@@ -351,8 +429,7 @@ function TemplateForm({
       </p>
       {!draft.canSave ? (
         <p role="status" className="m-0 text-sm text-slate-700">
-          Puedes probar el editor. Para publicar se requiere instalar la
-          migración de checklists por inmueble en esta base de datos.
+          La publicación de plantillas no está disponible.
         </p>
       ) : null}
       {!canPublish ? (

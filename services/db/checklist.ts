@@ -305,6 +305,7 @@ export async function getChecklistCountsByEquipo(
   equipamentoId: string,
   frequency: string,
   periodStart: string,
+  tasksOnly = false,
 ): Promise<OfflineChecklistCount[]> {
   await ensureInitialized();
 
@@ -327,9 +328,14 @@ export async function getChecklistCountsByEquipo(
              AND e.id_property = checklist_progress.building_id
              AND e.id_equipamento = checklist_progress.equipamento_id
              AND (e.estatus IS NULL OR e.estatus != 'INACTIVO')
+             AND (? = 0 OR NOT EXISTS (
+               SELECT 1 FROM local_equipos component
+               WHERE component.checklist_parent_id = e.id
+                 AND upper(coalesce(component.estatus, '')) <> 'INACTIVO'
+             ))
          )
        GROUP BY equipo_id`,
-      [buildingId, equipamentoId, frequency, periodStart],
+      [buildingId, equipamentoId, frequency, periodStart, Number(tasksOnly)],
     )) as OfflineChecklistCount[];
   });
 }
