@@ -26,8 +26,6 @@ import { DatabaseService } from '@/services/database';
 import { queueQrReport } from '@/services/db/qr-reports';
 import { syncService } from '@/services/sync';
 import {
-  CHECKLIST_LOCATION_LABELS,
-  CHECKLIST_LOCATION_REASONS,
   type ChecklistVerification,
   type ChecklistLocationEvidence,
 } from '@/types/checklist-verification';
@@ -35,8 +33,6 @@ import { unconfirmedChecklistLocation } from '@/utils/checklist-visit';
 
 interface Visit {
   verified: boolean;
-  locationText: string;
-  outside: boolean;
   verify: () => Promise<ChecklistVerification | null>;
 }
 const VisitContext = createContext<Visit | null>(null);
@@ -59,11 +55,6 @@ export function ChecklistVisitStatus() {
           </Pressable>
         )}
       </View>
-      <Text
-        accessibilityLiveRegion="polite"
-        style={[styles.detail, visit.outside && styles.warning]}>
-        {visit.locationText}
-      </Text>
     </View>
   );
 }
@@ -107,7 +98,7 @@ function TechnicianVisit({
     gcTime: 0,
     queryFn: async () => {
       const property = await DatabaseService.getLocalPropertyById(propertyId);
-      if (!property) throw new Error('Inmueble pendiente de sincronizar.');
+      if (!property) throw new Error('No se pudo cargar el inmueble.');
       const equipment = await getLocalChecklistQrEquipment(
         propertyId,
         equipmentTypeId,
@@ -122,9 +113,6 @@ function TechnicianVisit({
   const pending = useRef<
     ((value: ChecklistVerification | null) => void) | null
   >(null);
-  const [location, setLocation] = useState<ChecklistLocationEvidence | null>(
-    null,
-  );
   const latest = useRef<ChecklistLocationEvidence | null>(null);
   const radius = property?.checklist_location_radius_m;
   const lat = property?.latitude;
@@ -135,14 +123,12 @@ function TechnicianVisit({
     const controller = new AbortController();
     const waiting = unconfirmedChecklistLocation('pending_at_save');
     latest.current = waiting;
-    setLocation(waiting);
     void captureChecklistLocation(
       { latitude: lat ?? null, longitude: lon ?? null, radiusM: radius },
       controller.signal,
     ).then(result => {
       if (!controller.signal.aborted) {
         latest.current = result;
-        setLocation(result);
       }
     });
     return () => controller.abort();
@@ -192,10 +178,7 @@ function TechnicianVisit({
       await queueQrReport(userId, equipmentId);
       finish(null);
       void syncService.triggerSync('qr-report', { pushOnly: true });
-      Alert.alert(
-        'Reporte guardado',
-        'Se enviará a Gestión Técnica al sincronizar.',
-      );
+      Alert.alert('Reporte guardado');
     } catch {
       Alert.alert('No se pudo guardar el reporte');
     }
@@ -205,8 +188,8 @@ function TechnicianVisit({
     if (previous) return previous;
     if (!userId || !scope.data) {
       Alert.alert(
-        'Inventario pendiente',
-        'Sincroniza el inmueble y vuelve a intentar.',
+        'No se pudo cargar el activo',
+        'Vuelve a intentarlo cuando tengas conexión.',
       );
       void scope.refetch();
       return null;
@@ -224,23 +207,11 @@ function TechnicianVisit({
       setOpen(true);
     });
   };
-  const locationText = !property
-    ? 'Ubicación: configuración pendiente'
-    : !radius
-      ? 'Ubicación desactivada para este inmueble'
-      : !location || location.reason === 'pending_at_save'
-        ? 'Obteniendo ubicación…'
-        : location.status === 'unconfirmed' && location.reason
-          ? 'Ubicación sin confirmar · ' +
-            CHECKLIST_LOCATION_REASONS[location.reason]
-          : CHECKLIST_LOCATION_LABELS[location.status];
   return (
     <VisitContext.Provider
       value={{
         verify,
         verified,
-        locationText,
-        outside: !!radius && location?.status === 'outside',
       }}>
       {children}
       <Modal
@@ -291,13 +262,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  warning: {
-    backgroundColor: '#ffedd5',
-    color: '#9a3412',
-    padding: 8,
-    fontWeight: '700',
-  },
-  detail: { fontSize: 13, color: '#475569' },
   actions: {
     flexDirection: 'row',
     justifyContent: 'space-between',

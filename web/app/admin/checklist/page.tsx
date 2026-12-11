@@ -103,7 +103,7 @@ function AdminChecklistContent({ routeTab }: AdminChecklistContentProps) {
   const { user } = useAdminSession();
   const canScheduleChecklists = getGemaPermissions(user?.role ?? null).canScheduleChecklists;
   const activeTab = routeTab;
-  const checklist = useAdminChecklist(activeTab);
+  const checklist = useAdminChecklist(activeTab, !!user?.is_active && user.role === 'SUPERADMIN');
   const [isScheduleEditorOpen, setIsScheduleEditorOpen] = useState(false);
   const scheduleTriggerRef = useRef<HTMLButtonElement>(null);
   const scheduleDialogRef = useRef<HTMLDivElement>(null);
