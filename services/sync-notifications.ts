@@ -12,11 +12,11 @@ const subscribe = (listener: () => void) => {
   };
 };
 const current = () => revision;
-export function confirmMirrorChecked(user: string) {
+export function confirmMirrorChecked(user: string, dataChanged = false) {
   const now = Date.now();
   checks.set(user, now);
   listeners.forEach(listener => listener());
-  if (now - (savedAt.get(user) ?? 0) < 30_000) return;
+  if (!dataChanged && now - (savedAt.get(user) ?? 0) < 30_000) return;
   savedAt.set(user, now);
   void AsyncStorage.setItem(storageKey(user), String(now)).catch(() => {
     if (savedAt.get(user) === now) savedAt.delete(user);

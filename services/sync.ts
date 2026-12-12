@@ -2370,7 +2370,7 @@ class SyncService {
         } else {
           this.mirrorVersions = null;
         }
-        if (!this.lastPullIncomplete) confirmMirrorChecked(currentUserId);
+        if (!this.lastPullIncomplete) confirmMirrorChecked(currentUserId, true);
         notifyMirrorUpdated();
         void queryClient.invalidateQueries();
         this.lastPullTimestamp = Date.now();
