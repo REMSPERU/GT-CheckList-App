@@ -17,6 +17,11 @@ const ChecklistPropertyTemplateEditor = dynamic(() =>
     module => module.ChecklistPropertyTemplateEditor,
   ),
 );
+const PropertyChecklistExceptions = dynamic(() =>
+  import('./property-checklist-exceptions').then(
+    module => module.PropertyChecklistExceptions,
+  ),
+);
 const AdminChecklistContent = dynamic(() =>
   import('@/components/admin/admin-checklist-workspace').then(
     module => module.AdminChecklistContent,
@@ -31,6 +36,7 @@ const ExtraordinaryChecklists = dynamic(() =>
 interface PropertyChecklistWorkspaceProps {
   property: AdminPropertyRow;
   equipmentTypes: AdminEquipmentTypeRow[];
+  inventoryTypeIds: ReadonlySet<string | null>;
   requestedSection: string | null;
   page: number;
   onPageChange: (page: number) => void;
@@ -39,6 +45,7 @@ interface PropertyChecklistWorkspaceProps {
 export function PropertyChecklistWorkspace({
   property,
   equipmentTypes,
+  inventoryTypeIds,
   requestedSection,
   page,
   onPageChange,
@@ -47,9 +54,13 @@ export function PropertyChecklistWorkspace({
   const canManage = getGemaPermissions(
     user?.role ?? null,
   ).canScheduleChecklists;
+  const sections = PROPERTY_CHECKLIST_SECTIONS.filter(
+    section =>
+      section.id !== 'excepciones' ||
+      (user?.is_active && user.role === 'SUPERADMIN'),
+  );
   const activeSection = canManage
-    ? (PROPERTY_CHECKLIST_SECTIONS.find(({ id }) => id === requestedSection)
-        ?.id ?? 'historial')
+    ? (sections.find(({ id }) => id === requestedSection)?.id ?? 'historial')
     : 'historial';
 
   return (
@@ -58,7 +69,7 @@ export function PropertyChecklistWorkspace({
         <nav
           aria-label="Gestión de checklists del inmueble"
           className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1.5 shadow-sm">
-          {PROPERTY_CHECKLIST_SECTIONS.map(({ id, label }) => {
+          {sections.map(({ id, label }) => {
             const active = id === activeSection;
             return (
               <Link
@@ -85,6 +96,12 @@ export function PropertyChecklistWorkspace({
             value: type.id,
             label: `${type.systemName} · ${type.nombre}`,
           }))}
+        />
+      ) : activeSection === 'excepciones' ? (
+        <PropertyChecklistExceptions
+          key={property.id}
+          propertyId={property.id}
+          equipmentTypes={equipmentTypes.filter(type => inventoryTypeIds.has(type.id))}
         />
       ) : activeSection === 'programaciones' ? (
         <AdminChecklistContent routeTab="schedule" property={property} />

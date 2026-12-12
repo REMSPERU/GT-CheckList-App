@@ -5,7 +5,7 @@ import { useAdminSession } from '@/hooks/auth/use-admin-session';
 import { getSupabaseClient } from '@/lib/supabase-browser';
 import type { AdminEquipmentDetailRow } from '@/types/admin';
 
-interface Question {
+export interface AssetQuestion {
   id: string;
   text: string;
 }
@@ -45,6 +45,26 @@ export function AssetChecklistQuestions({
   );
 }
 
+export async function loadAssetQuestions(propertyId: string, typeId: string) {
+  const db = getSupabaseClient();
+  const template = await db
+    .from('current_checklist_property_templates')
+    .select('questions')
+    .eq('property_id', propertyId)
+    .eq('equipamento_id', typeId)
+    .maybeSingle<{ questions: AssetQuestion[] }>();
+  if (template.error) throw template.error;
+  if (template.data) return template.data.questions;
+  const catalog = await db
+    .from('preguntas_equipamento')
+    .select('id, text:pregunta')
+    .eq('equipamento_id', typeId)
+    .eq('activa', true)
+    .order('orden');
+  if (catalog.error) throw catalog.error;
+  return catalog.data ?? [];
+}
+
 function QuestionSettings({
   assetId,
   propertyId,
@@ -54,41 +74,23 @@ function QuestionSettings({
   propertyId: string;
   typeId: string;
 }) {
-  const [questions, setQuestions] = useState<Question[] | null>(null);
+  const [questions, setQuestions] = useState<AssetQuestion[] | null>(null);
   const [excluded, setExcluded] = useState<string[]>([]);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     let active = true;
     const db = getSupabaseClient();
     async function load() {
-      const [asset, template] = await Promise.all([
+      const [asset, rows] = await Promise.all([
         db
           .from('equipos')
           .select('checklist_excluded_question_ids')
           .eq('id', assetId)
           .single(),
-        db
-          .from('current_checklist_property_templates')
-          .select('questions')
-          .eq('property_id', propertyId)
-          .eq('equipamento_id', typeId)
-          .maybeSingle<{ questions: Question[] }>(),
+        loadAssetQuestions(propertyId, typeId),
       ]);
       if (asset.error) throw asset.error;
-      if (template.error) throw template.error;
-      let rows = template.data?.questions;
-      if (!rows) {
-        const catalog = await db
-          .from('preguntas_equipamento')
-          .select('id, text:pregunta')
-          .eq('equipamento_id', typeId)
-          .eq('activa', true)
-          .order('orden');
-        if (catalog.error) throw catalog.error;
-        rows = catalog.data;
-      }
       if (active) {
         setQuestions(rows);
         setExcluded(asset.data.checklist_excluded_question_ids);
@@ -102,6 +104,42 @@ function QuestionSettings({
     };
   }, [assetId, propertyId, typeId]);
 
+  return (
+    <div className="mt-4 space-y-3">
+      {error && (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      )}
+      {questions === null && !error && <p>Cargando preguntas…</p>}
+      {questions?.length === 0 && (
+        <p>Este activo aún no tiene preguntas asignadas.</p>
+      )}
+      {!!questions?.length && (
+        <AssetQuestionOptions
+          assetId={assetId}
+          questions={questions}
+          excluded={excluded}
+          onSaved={setExcluded}
+        />
+      )}
+    </div>
+  );
+}
+
+export function AssetQuestionOptions({
+  assetId,
+  questions,
+  excluded,
+  onSaved,
+}: {
+  assetId: string;
+  questions: AssetQuestion[];
+  excluded: string[];
+  onSaved: (ids: string[]) => void;
+}) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
   async function setApplies(questionId: string, applies: boolean) {
     setSaving(true);
     setError('');
@@ -115,49 +153,41 @@ function QuestionSettings({
         },
       );
       if (result.error) throw result.error;
-      setExcluded(result.data);
+      onSaved(result.data);
     } catch {
-      setError(
-        'No se pudo guardar el cambio. Actualiza la ficha y vuelve a intentarlo.',
-      );
+      setError('No se pudo guardar el cambio. Vuelve a intentarlo.');
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <div className="mt-4 space-y-3">
+    <>
       {error && (
         <p role="alert" className="text-sm text-red-700">
           {error}
         </p>
       )}
-      {questions === null && !error && <p>Cargando preguntas…</p>}
-      {questions?.length === 0 && (
-        <p>Este activo aún no tiene preguntas asignadas.</p>
-      )}
-      {!!questions?.length && (
-        <fieldset disabled={saving} className="space-y-2">
-          <legend className="mb-3 text-sm text-slate-600">
-            Marca las preguntas que aplican a este activo.
-          </legend>
-          {questions.map(question => (
-            <label
-              key={question.id}
-              className="flex items-start gap-3 text-sm text-slate-800">
-              <input
-                type="checkbox"
-                className="mt-0.5 accent-emerald-700"
-                checked={!excluded.includes(question.id)}
-                onChange={event =>
-                  void setApplies(question.id, event.target.checked)
-                }
-              />
-              {question.text}
-            </label>
-          ))}
-        </fieldset>
-      )}
-    </div>
+      <fieldset disabled={saving} className="space-y-2">
+        <legend className="mb-3 text-sm text-slate-600">
+          Marca las preguntas que aplican a este activo.
+        </legend>
+        {questions.map(question => (
+          <label
+            key={question.id}
+            className="flex items-start gap-3 text-sm text-slate-800">
+            <input
+              type="checkbox"
+              className="mt-0.5 accent-emerald-700"
+              checked={!excluded.includes(question.id)}
+              onChange={event =>
+                void setApplies(question.id, event.target.checked)
+              }
+            />
+            {question.text}
+          </label>
+        ))}
+      </fieldset>
+    </>
   );
 }

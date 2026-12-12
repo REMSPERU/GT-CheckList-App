@@ -1021,6 +1021,7 @@ function PropertyDetailContent() {
           key={property.id}
           property={property}
           equipmentTypes={equipmentTypes}
+          inventoryTypeIds={new Set(equipos.map(asset => asset.id_equipamento))}
           requestedSection={searchParams.get('checklistSection')}
           page={checklistPage}
           onPageChange={page =>
