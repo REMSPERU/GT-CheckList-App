@@ -14,11 +14,9 @@ interface ChecklistTypeProgress {
 
 export function ChecklistTodayCard({
   propertyId,
-  lastSync,
   onOpen,
 }: {
   propertyId: string;
-  lastSync: number;
   onOpen: () => void;
 }) {
   const mirrorRevision = useMirrorRevision();
@@ -30,7 +28,6 @@ export function ChecklistTodayCard({
   useFocusEffect(
     useCallback(() => {
       let active = true;
-      setProgress(null);
       setFailed(false);
 
       async function load() {
@@ -88,7 +85,7 @@ export function ChecklistTodayCard({
       return () => {
         active = false;
       };
-    }, [propertyId, lastSync, mirrorRevision]),
+    }, [propertyId, mirrorRevision]),
   );
 
   const total = progress?.reduce((count, row) => count + row.total, 0) ?? 0;

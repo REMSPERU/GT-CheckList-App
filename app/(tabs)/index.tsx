@@ -72,7 +72,6 @@ function HomeScreen() {
     handleInventoryPress,
     handleAccountPress,
     handleLogoutConfirm,
-    lastSyncTimestamp,
     lastSyncTimeText,
     isManualSyncing,
     handleManualSync,
@@ -209,7 +208,6 @@ function HomeScreen() {
           <ChecklistTodayCard
             key={selectedBuilding.id}
             propertyId={String(selectedBuilding.id)}
-            lastSync={lastSyncTimestamp}
             onOpen={handleChecklistPress}
           />
         ) : null}
