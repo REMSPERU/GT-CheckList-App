@@ -6,6 +6,7 @@ import type { Href } from 'expo-router';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUserRole } from '@/hooks/use-user-role';
 import { useProperties } from '@/hooks/use-property-query';
+import { useLastMirrorCheck } from '@/services/sync-notifications';
 import { syncService } from '@/services/sync';
 import type { PropertyResponse as Property } from '@/types/api';
 
@@ -46,7 +47,9 @@ export function useHomeScreen() {
     useState(false);
   const [isLogoutModalVisible, setIsLogoutModalVisible] = useState(false);
 
-  const [lastSyncTimestamp, setLastSyncTimestamp] = useState<number>(0);
+  const lastMirrorCheck = useLastMirrorCheck();
+  const [savedSyncTime, setLastSyncTimestamp] = useState<number>(0);
+  const lastSyncTimestamp = Math.max(savedSyncTime, lastMirrorCheck);
   const [isManualSyncing, setIsManualSyncing] = useState<boolean>(false);
   const [tick, setTick] = useState(0);
 
@@ -416,7 +419,6 @@ export function useHomeScreen() {
     handleInventoryPress,
     handleAccountPress,
     handleLogoutConfirm,
-    lastSyncTimestamp,
     lastSyncTimeText,
     isManualSyncing,
     handleManualSync,

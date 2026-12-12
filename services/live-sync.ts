@@ -56,8 +56,9 @@ export function startLiveSync(
     }, 350);
   };
   const disconnect = () => {
-    if (channel) void supabase.removeChannel(channel);
+    const previous = channel;
     channel = null;
+    if (previous) void supabase.removeChannel(previous);
   };
   const connect = () => {
     if (!active()) {
@@ -65,15 +66,18 @@ export function startLiveSync(
       return;
     }
     if (!channel) {
-      channel = supabase
-        .channel('gema-sync-' + user)
+      const next = supabase.channel('gema-sync-' + user);
+      channel = next;
+      next
         .on(
           'postgres_changes',
           { event: 'UPDATE', schema: 'public', table: 'gema_sync_revisions' },
           schedule,
         )
         .subscribe(status => {
-          if (status === 'SUBSCRIBED') schedule();
+          if (channel !== next) return;
+          if (status === 'CLOSED') disconnect();
+          schedule();
         });
     }
     schedule();
@@ -88,7 +92,9 @@ export function startLiveSync(
     }
   });
   const state = AppState.addEventListener('change', connect);
-  const fallback = setInterval(schedule, 30_000);
+  // Only revision markers are requested when nothing changed. A closed channel
+  // is recreated here, even if the user stays on the same screen.
+  const fallback = setInterval(connect, 10_000);
   return () => {
     stopped = true;
     clearInterval(fallback);

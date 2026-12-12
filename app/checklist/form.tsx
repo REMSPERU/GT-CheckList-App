@@ -7,6 +7,7 @@ import React, {
   useState,
 } from 'react';
 import { Image } from 'expo-image';
+import { useMirrorRevision } from '@/services/sync-notifications';
 import { Stack, useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import type { QREquipmentRouteParams } from '@/types/qr-equipment';
@@ -551,6 +552,7 @@ function ChecklistFormScreenContent({
 }) {
   const router = useRouter();
   const { user } = useAuth();
+  const mirrorRevision = useMirrorRevision();
   const signedInUserId = user?.id;
   const { canScheduleChecklists, isTechnician } = useUserRole();
   const [questions, setQuestions] = useState<PreguntaEquipamento[]>([]);
@@ -940,6 +942,7 @@ function ChecklistFormScreenContent({
       isMounted = false;
     };
   }, [
+    mirrorRevision,
     isTechnician,
     params.buildingId,
     params.equipoId,

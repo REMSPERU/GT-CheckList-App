@@ -1,5 +1,5 @@
 import { readSyncRevisions, startLiveSync, type SyncRevisions } from './live-sync';
-import { notifyMirrorUpdated } from './sync-notifications';
+import { confirmMirrorChecked, notifyMirrorUpdated } from './sync-notifications';
 import { queryClient } from '@/lib/query-provider';
 import { beginSyncActivity } from './sync-activity';
 import { syncChecklistProgress } from './db/checklist-progress';
@@ -414,7 +414,6 @@ class SyncService {
   private currentSyncPromise: Promise<boolean> | null = null;
   private syncOperationLock: Promise<void> = Promise.resolve();
   private netInfoUnsubscribe: (() => void) | null = null;
-  private reconnectPullTimeoutId: ReturnType<typeof setTimeout> | null = null;
   private initialized = false;
   private lastPullTimestamp = 0;
   private lastPullIncomplete = false;
@@ -438,7 +437,6 @@ class SyncService {
   private isFullSyncing = false;
   /** Minimum ms between full sync attempts — prevents boot/navigation duplicates */
   private static readonly FULL_SYNC_DEDUP_MS = 60_000;
-  private static readonly RECONNECT_PULL_DELAY_MS = 60_000;
   /** Initial mirror readiness state after first successful full sync */
   private _isInitialSyncDone = false;
   /** One-time listeners fired when initial sync becomes ready */
@@ -638,10 +636,6 @@ class SyncService {
       this.netInfoUnsubscribe();
       this.netInfoUnsubscribe = null;
     }
-    if (this.reconnectPullTimeoutId) {
-      clearTimeout(this.reconnectPullTimeoutId);
-      this.reconnectPullTimeoutId = null;
-    }
 
     this.initialized = false;
     this.isConnected = false;
@@ -715,14 +709,9 @@ class SyncService {
 
     await this.triggerSync('reconnect', { pushOnly: true, force: true });
 
-    if (this.reconnectPullTimeoutId) {
-      clearTimeout(this.reconnectPullTimeoutId);
+    if (this.initialized && this.isConnected) {
+      await this.pullData(true, false, true);
     }
-
-    this.reconnectPullTimeoutId = setTimeout(() => {
-      this.reconnectPullTimeoutId = null;
-      void this.triggerSync('reconnect-background-pull');
-    }, SyncService.RECONNECT_PULL_DELAY_MS);
   }
 
   private isPassiveSyncReason(reason: string) {
@@ -894,10 +883,10 @@ class SyncService {
     if (!(await this.pullData(true, true))) {
       throw new Error('No se pudo actualizar la información del servidor.');
     }
+    if (this.lastPullIncomplete) throw new Error('Algunos datos siguen pendientes de actualizar.');
     this.lastFullSyncTimestamp = Date.now();
     await AsyncStorage.setItem('@sync:last-sync-timestamp', String(this.lastFullSyncTimestamp));
     this.markReady();
-    if (this.lastPullIncomplete) throw new Error('Algunos datos siguen pendientes de actualizar.');
   }
 
   /** Resume a download deferred while Supabase was restoring the session. */
@@ -936,7 +925,7 @@ class SyncService {
         : await this.pullData(options?.force);
 
       const totalDuration = Date.now() - startTime;
-      if (pulled && !options?.pushOnly) {
+      if (pulled && !options?.pushOnly && !this.lastPullIncomplete) {
         this.lastFullSyncTimestamp = Date.now();
         void AsyncStorage.setItem(
           '@sync:last-sync-timestamp',
@@ -2021,7 +2010,8 @@ class SyncService {
   // ----------------------------------------------------------------
   async pullData(force = false, fresh = false, automatic = false): Promise<boolean> {
     await DatabaseService.ensureInitialized();
-    if (fresh) {
+    // A change detected after the current download began needs its own revision check.
+    if (fresh || automatic) {
       while (this.currentSyncPromise) await this.currentSyncPromise;
     } else if (this.currentSyncPromise) return this.currentSyncPromise;
 
@@ -2063,6 +2053,7 @@ class SyncService {
         const checklistChanged = full || previous?.revisions.checklist !== revisions?.checklist;
         if (!full && !inventoryChanged && !maintenanceChanged && !checklistChanged) {
           this.lastPullTimestamp = now;
+          confirmMirrorChecked();
           return true;
         }
         // Older databases keep the existing pull cadence until the migration is installed.
@@ -2416,6 +2407,7 @@ class SyncService {
         } else {
           this.mirrorVersions = null;
         }
+        if (!this.lastPullIncomplete) confirmMirrorChecked();
         notifyMirrorUpdated();
         void queryClient.invalidateQueries();
         this.lastPullTimestamp = Date.now();
