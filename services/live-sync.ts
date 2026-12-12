@@ -69,6 +69,10 @@ export function startLiveSync(
       const next = supabase.channel('gema-sync-' + user);
       channel = next;
       next
+        // Postgres replication can become ready after the websocket joins.
+        .on('system', {}, notice => {
+          if (channel === next && notice?.status === 'ok') schedule();
+        })
         .on(
           'postgres_changes',
           { event: 'UPDATE', schema: 'public', table: 'gema_sync_revisions' },

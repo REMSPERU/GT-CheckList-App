@@ -535,7 +535,7 @@ function ChecklistAssetVisit() {
     <>
       <Stack.Screen options={{ gestureEnabled: !selected }} />
       <ChecklistFormScreenContent
-        key={selected?.equipoId ?? params.equipoId}
+        key={params.extraordinaryId ?? selected?.equipoId ?? params.equipoId}
         params={selected ?? params}
         onBack={back}
       />
@@ -581,7 +581,7 @@ function ChecklistFormScreenContent({
   const [isSaving, setIsSaving] = useState(false);
   const [schedulePreview, setSchedulePreview] =
     useState<ChecklistSchedulePreview>({
-      isLoading: false,
+      isLoading: Boolean(params.buildingId && params.equipamentoId),
       hasSchedule: false,
       allowed: true,
       message: 'No hay programacion activa para este checklist.',
@@ -781,8 +781,6 @@ function ChecklistFormScreenContent({
       if (!params.buildingId || !params.equipamentoId) {
         return;
       }
-
-      setSchedulePreview(prev => ({ ...prev, isLoading: true }));
 
       if (params.extraordinaryId) {
         const session = await DatabaseService.getSession().catch(() => null);

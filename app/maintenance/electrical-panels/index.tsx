@@ -145,9 +145,11 @@ export default function ElectricalPanelsScreen() {
     params.equipamentoNombre,
   ]);
 
+  const loadedScope = useRef<string | null>(null);
   const loadData = useCallback(async () => {
     if (!building?.id) return;
-    setIsLoading(true);
+    const scope = building.id + '/' + (equipamento?.id ?? '');
+    setIsLoading(loadedScope.current !== scope);
     setError(null);
     setIsError(false);
     try {
@@ -167,6 +169,7 @@ export default function ElectricalPanelsScreen() {
       setError(err as Error);
       setIsError(true);
     } finally {
+      loadedScope.current = scope;
       setIsLoading(false);
     }
   }, [

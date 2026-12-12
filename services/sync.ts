@@ -23,7 +23,6 @@ import {
   replaceExtraordinaryChecklists,
   type ExtraordinaryChecklist,
 } from './db/extraordinary-checklists';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
 function canReachNetwork(state: NetInfoState) {
   return state.isConnected === true && state.isInternetReachable !== false;
@@ -424,8 +423,6 @@ class SyncService {
   // --- Centralized sync orchestrator state ---
   /** Monotonic counter for correlating sync operations in logs */
   private syncCounter = 0;
-  /** Timestamp of last completed full sync (push + pull) */
-  private lastFullSyncTimestamp = 0;
   /** Timestamp of last full sync attempt, including failed pulls */
   private lastFullSyncAttemptTimestamp = 0;
   /** If a sync is requested while one is running, store ONE pending reason */
@@ -450,23 +447,6 @@ class SyncService {
     return (
       this.isFullSyncing || this.isSyncing || this.currentSyncPromise !== null
     );
-  }
-
-  async getLastSyncTimestamp(): Promise<number> {
-    if (this.lastFullSyncTimestamp > 0) {
-      return this.lastFullSyncTimestamp;
-    }
-    try {
-      const val = await AsyncStorage.getItem('@sync:last-sync-timestamp');
-      if (val) {
-        const ts = Number(val);
-        this.lastFullSyncTimestamp = ts;
-        return ts;
-      }
-    } catch (e) {
-      console.warn('[SyncService] Error reading last sync timestamp:', e);
-    }
-    return 0;
   }
 
   onReady(listener: () => void): () => void {
@@ -642,7 +622,6 @@ class SyncService {
     this.nextChecklistRetryAt = 0;
     this.isFullSyncing = false;
     this.pendingSyncRequest = null;
-    this.lastFullSyncTimestamp = 0;
     this.lastFullSyncAttemptTimestamp = 0;
     this.pullWaitingForSession = false;
     this.syncCounter = 0;
@@ -884,8 +863,6 @@ class SyncService {
       throw new Error('No se pudo actualizar la información del servidor.');
     }
     if (this.lastPullIncomplete) throw new Error('Algunos datos siguen pendientes de actualizar.');
-    this.lastFullSyncTimestamp = Date.now();
-    await AsyncStorage.setItem('@sync:last-sync-timestamp', String(this.lastFullSyncTimestamp));
     this.markReady();
   }
 
@@ -925,17 +902,6 @@ class SyncService {
         : await this.pullData(options?.force);
 
       const totalDuration = Date.now() - startTime;
-      if (pulled && !options?.pushOnly && !this.lastPullIncomplete) {
-        this.lastFullSyncTimestamp = Date.now();
-        void AsyncStorage.setItem(
-          '@sync:last-sync-timestamp',
-          String(this.lastFullSyncTimestamp),
-        ).catch(err => {
-          console.warn('[SYNC] Failed to persist sync timestamp:', err);
-        });
-      } else {
-        log(`[SYNC#${syncId}] Pull skipped — not updating dedup timestamp`);
-      }
       if (!options?.pushOnly && pulled) {
         this.markReady();
       }
@@ -2016,7 +1982,6 @@ class SyncService {
     } else if (this.currentSyncPromise) return this.currentSyncPromise;
 
     this.currentSyncPromise = this.runSerializedSyncOperation(async () => {
-      let release: (() => void) | undefined;
       try {
         const state = await NetInfo.fetch();
         if (!canReachNetwork(state)) {
@@ -2053,12 +2018,11 @@ class SyncService {
         const checklistChanged = full || previous?.revisions.checklist !== revisions?.checklist;
         if (!full && !inventoryChanged && !maintenanceChanged && !checklistChanged) {
           this.lastPullTimestamp = now;
-          confirmMirrorChecked();
+          confirmMirrorChecked(currentUserId);
           return true;
         }
         // Older databases keep the existing pull cadence until the migration is installed.
         if (automatic && !revisions && now - this.lastPullTimestamp < MIN_PULL_INTERVAL_MS) return true;
-        release = automatic ? undefined : beginSyncActivity();
         this.isSyncing = true;
         log('Starting Down-Sync...');
         const currentLocalUser =
@@ -2317,7 +2281,6 @@ class SyncService {
           return false;
         }
 
-        if (automatic) release = beginSyncActivity();
         // Pass null for failed tables — bulkInsertMirrorData will skip them
         await DatabaseService.bulkInsertMirrorData(
           equiposResult.data,
@@ -2407,7 +2370,7 @@ class SyncService {
         } else {
           this.mirrorVersions = null;
         }
-        if (!this.lastPullIncomplete) confirmMirrorChecked();
+        if (!this.lastPullIncomplete) confirmMirrorChecked(currentUserId, true);
         notifyMirrorUpdated();
         void queryClient.invalidateQueries();
         this.lastPullTimestamp = Date.now();
@@ -2418,7 +2381,6 @@ class SyncService {
         return false;
       } finally {
         this.isSyncing = false;
-        release?.();
       }
     });
 
