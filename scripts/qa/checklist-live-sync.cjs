@@ -84,7 +84,23 @@ async function main() {
     },
   };
   const appState = { currentState: 'active', addEventListener: () => ({ remove() {} }) };
-  const imports = { '@/lib/supabase': { supabase: reader }, 'react-native': { AppState: appState },
+  let socketEvents = 0;
+  const monitored = new Proxy(reader, {
+    get(target, prop) {
+      if (prop !== 'channel') return Reflect.get(target, prop);
+      return name => {
+        const channel = target.channel(name);
+        channel.on('system', {}, ({ status, message }) => console.log('Subscription:', status, message));
+        const on = channel.on.bind(channel);
+        channel.on = (type, filter, callback) => on(type, filter, (...args) => {
+          if (type === 'postgres_changes') socketEvents++;
+          return callback(...args);
+        });
+        return channel;
+      };
+    },
+  });
+  const imports = { '@/lib/supabase': { supabase: monitored }, 'react-native': { AppState: appState },
     './connection': { dbPromise: Promise.resolve(db), withLock: async fn => fn() } };
   const { startLiveSync, readSyncRevisions } = loadSource('services/live-sync.ts', imports);
   const { syncChecklistProgress } = loadSource('services/db/checklist-progress.ts', imports);
@@ -105,7 +121,8 @@ async function main() {
     await until(() => checks && reader.getChannels()[0]?.state === 'joined', 'initial sync and subscription');
     // Let the initial SUBSCRIBED check settle before measuring.
     await delay(500);
-    for (let i = 0; i < 4; i++) {
+    const samples = [];
+    for (let i = 0; i < 6; i++) {
       const insert = i % 2 === 0;
       const started = performance.now();
       const result = insert ? await writer.from('checklist_response').insert(row)
@@ -113,9 +130,13 @@ async function main() {
       assert.ifError(result.error);
       await until(() => count() === Number(insert), 'changed response in SQLite');
       const ms = Math.round(performance.now() - started);
-      assert(ms < 8000, 'Realtime update took as long as polling');
+      samples.push(ms);
       console.log('Realtime ' + (insert ? 'insert' : 'delete') + ': ' + ms + ' ms');
     }
+
+    console.log('Revision events received:', socketEvents);
+    assert(socketEvents > 0, 'No revision events received');
+    assert(samples.slice(1).every(ms => ms < 8000), 'Warm channel failed to deliver changes before polling');
 
     // Drop events on the reader without stopping its foreground HTTP checks.
     await reader.realtime.disconnect();
