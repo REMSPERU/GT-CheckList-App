@@ -47,9 +47,7 @@ export function useHomeScreen() {
     useState(false);
   const [isLogoutModalVisible, setIsLogoutModalVisible] = useState(false);
 
-  const lastMirrorCheck = useLastMirrorCheck();
-  const [savedSyncTime, setLastSyncTimestamp] = useState<number>(0);
-  const lastSyncTimestamp = Math.max(savedSyncTime, lastMirrorCheck);
+  const lastSyncTimestamp = useLastMirrorCheck(user?.id);
   const [isManualSyncing, setIsManualSyncing] = useState<boolean>(false);
   const [tick, setTick] = useState(0);
 
@@ -70,15 +68,6 @@ export function useHomeScreen() {
     return () => clearInterval(interval);
   }, []);
 
-  const fetchLastSyncTime = useCallback(async () => {
-    const ts = await syncService.getLastSyncTimestamp();
-    setLastSyncTimestamp(ts);
-  }, []);
-
-  useEffect(() => {
-    fetchLastSyncTime();
-  }, [fetchLastSyncTime]);
-
   useEffect(() => {
     if (hasSynced.current) return;
     hasSynced.current = true;
@@ -89,14 +78,13 @@ export function useHomeScreen() {
         await syncService.triggerSync('home-screen-mount');
         logHomeFlow('initial sync done, triggering properties refetch');
         refetch();
-        await fetchLastSyncTime();
       } catch (error) {
         console.error('Background sync failed:', error);
       }
     };
 
     void backgroundSync();
-  }, [refetch, fetchLastSyncTime]);
+  }, [refetch]);
 
   const handleManualSync = useCallback(async () => {
     setIsManualSyncing(true);
@@ -108,12 +96,11 @@ export function useHomeScreen() {
       Alert.alert('Sincronización incompleta', 'Vuelve a intentar con conexión.');
     } finally {
       setIsManualSyncing(false);
-      await fetchLastSyncTime();
     }
-  }, [refetch, fetchLastSyncTime]);
+  }, [refetch]);
 
   const lastSyncTimeText = useMemo(() => {
-    if (!lastSyncTimestamp) return 'Nunca';
+    if (!lastSyncTimestamp) return 'Sin confirmar';
     const diffMs = Date.now() - lastSyncTimestamp;
     if (diffMs < 0) return 'Hace unos segundos';
 

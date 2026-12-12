@@ -1,5 +1,5 @@
 import { useMirrorRevision } from '@/services/sync-notifications';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useRef, useCallback, useEffect, useMemo, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { getChecklistLocalDate } from '@/utils/checklist-local-date';
 import { groupEquipmentByEnvironment } from '@/utils/equipment-environment';
@@ -589,10 +589,12 @@ function EquipmentChecklistListScreenContent() {
     [building?.id, equipamento?.frecuencia, equipamento?.id],
   );
 
+  const loadedScope = useRef<string | null>(null);
   const loadData = useCallback(async () => {
     if (!building?.id || !equipamento?.id) return;
 
-    setIsLoading(true);
+    const scope = building.id + '/' + (equipamento?.id ?? '');
+    setIsLoading(loadedScope.current !== scope);
     try {
       const data = await DatabaseService.getEquipmentByProperty(building.id, {
         equipamentoId: equipamento.id,
@@ -608,6 +610,7 @@ function EquipmentChecklistListScreenContent() {
       setConflictCountByEquipo({});
       setProgressSummary({ completed: 0, total: 0 });
     } finally {
+      loadedScope.current = scope;
       setIsLoading(false);
     }
   }, [building?.id, equipamento?.id, loadChecklistStatus]);
