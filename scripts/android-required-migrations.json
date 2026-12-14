@@ -17,5 +17,9 @@
   "20261211191000_checklist_asset_exceptions.sql",
   "20261211193000_checklist_template_library.sql",
   "20261211193500_configure_checklist_components.sql",
-  "20261211200000_private_checklist_location.sql"
+  "20261211200000_private_checklist_location.sql",
+  "20261214160000_checklist_rooms.sql",
+  "20261214161000_checklist_weights.sql",
+  "20261214162000_leuro_checklist_rooms.sql",
+  "20261214163000_require_checklist_question.sql"
 ]
