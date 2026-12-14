@@ -1,5 +1,4 @@
 import type { TechnicalFieldConfig } from './common';
-import { ACCESS_DEVICE_FIELDS } from './common';
 
 export const CCTV: TechnicalFieldConfig[] = [
   { key: 'tipo', label: 'Tipo', type: 'text' },
@@ -78,12 +77,6 @@ export const SEGP: TechnicalFieldConfig[] = [
             value: 'cerraduras_electromagneticas',
           },
           { label: 'Sensores de Movimiento', value: 'sensores_movimiento' },
-          {
-            key: 'contactos_magneticos',
-            label: 'Contactos Magnéticos',
-            type: 'collection',
-            fields: ACCESS_DEVICE_FIELDS,
-          },
           { label: 'Contactos Magnéticos', value: 'contactos_magneticos' },
           { label: 'Sensores de Aniego', value: 'sensores_aniego' },
           { label: 'Controladores de Acceso', value: 'controladores_acceso' },
