@@ -3,7 +3,7 @@ import * as Location from 'expo-location';
 import { Alert, Linking } from 'react-native';
 
 export const VISIT_NOTICE =
-  'Al abrir el checklist, GEMA usa tu ubicación para verificar la visita y guarda la distancia, la precisión y la hora. Puedes continuar sin ubicación.';
+  'GEMA usa tu ubicación al abrir el checklist para verificar la visita. Al guardar, envía la distancia, la precisión y la hora. Es opcional.';
 type Choice = 'accepted' | 'deferred';
 const key = (id: string) => '@gema/checklist-location-consent/v1/' + id;
 const choices = new Map<string, Choice>();
