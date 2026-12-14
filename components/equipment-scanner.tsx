@@ -90,6 +90,7 @@ export function EquipmentScanner({
   const reactivateScannerSoon = useCallback((message: string) => {
     setIsResolving(false);
     setScanMessage(message);
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
 
     if (resetTimeoutRef.current) {
       clearTimeout(resetTimeoutRef.current);
@@ -101,7 +102,7 @@ export function EquipmentScanner({
       setScanMessage(null);
       setIsActive(true);
       resetTimeoutRef.current = null;
-    }, 1800);
+    }, 5000);
   }, []);
 
   const resolveChecklistLaunchData = useCallback(
@@ -148,7 +149,6 @@ export function EquipmentScanner({
       setIsResolving(true);
       setScannedData(equipoCodigo || rawValue || 'Código sin valor');
       setScanMessage(null);
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
 
       if (!equipoCodigo) {
         reactivateScannerSoon(
@@ -158,8 +158,12 @@ export function EquipmentScanner({
       }
 
       if (verify) {
-        if (!verify(equipoCodigo))
+        if (!verify(equipoCodigo)) {
           reactivateScannerSoon('Este QR corresponde a otro equipo.');
+        } else
+          void Haptics.notificationAsync(
+            Haptics.NotificationFeedbackType.Success,
+          );
         return;
       }
       try {
@@ -202,6 +206,9 @@ export function EquipmentScanner({
             code: launchData.equipoCodigo.trim(),
           });
         }
+        void Haptics.notificationAsync(
+          Haptics.NotificationFeedbackType.Success,
+        );
         router.push({
           pathname: '/qr-equipment/options',
           params: {
@@ -357,41 +364,54 @@ export function EquipmentScanner({
           <View style={styles.sideOverlay} />
         </View>
         <View style={styles.bottomOverlay}>
-          <View style={styles.statusPill}>
-            <View
-              style={[
-                styles.statusDot,
-                { backgroundColor: isActive ? '#22C55E' : '#F59E0B' },
-              ]}
-            />
-            <Text style={styles.statusText}>
-              {isResolving
-                ? 'Validando equipo'
-                : scanMessage
-                  ? 'Reactivando escáner'
-                  : 'Listo para escanear'}
-            </Text>
-          </View>
-          <Text style={styles.instructionText}>
-            Coloca el QR dentro del marco y mantén el teléfono estable.
-          </Text>
-          {isResolving && (
-            <View style={styles.resultContainer}>
-              <ActivityIndicator color="#FFFFFF" />
-              <Text style={styles.resultText}>
-                Buscando en datos locales...
+          {scanMessage ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLiveRegion="assertive"
+              style={styles.scanError}
+              onPress={resetScanner}>
+              <MaterialIcons name="error-outline" size={26} color="#fff" />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.errorHeading}>{scanMessage}</Text>
+                {expected ? (
+                  <Text style={styles.errorHint}>QR esperado · {expected}</Text>
+                ) : null}
+                <Text style={styles.retry}>Volver a escanear</Text>
+              </View>
+            </Pressable>
+          ) : (
+            <>
+              <View style={styles.statusPill}>
+                <View
+                  style={[
+                    styles.statusDot,
+                    { backgroundColor: isActive ? '#22C55E' : '#F59E0B' },
+                  ]}
+                />
+                <Text style={styles.statusText}>
+                  {isResolving ? 'Validando equipo' : 'Listo para escanear'}
+                </Text>
+              </View>
+              <Text style={styles.instructionText}>
+                Coloca el QR dentro del marco y mantén el teléfono estable.
               </Text>
-            </View>
-          )}
-          {scannedData && !isResolving && (
-            <View style={styles.resultContainer}>
-              <Text style={styles.resultText}>
-                {scanMessage ?? 'Último escaneo:'}
-              </Text>
-              <Text style={styles.resultValue} numberOfLines={2}>
-                {scannedData}
-              </Text>
-            </View>
+              {isResolving && (
+                <View style={styles.resultContainer}>
+                  <ActivityIndicator color="#FFFFFF" />
+                  <Text style={styles.resultText}>
+                    Buscando en datos locales...
+                  </Text>
+                </View>
+              )}
+              {scannedData && !isResolving && (
+                <View style={styles.resultContainer}>
+                  <Text style={styles.resultText}>Último escaneo:</Text>
+                  <Text style={styles.resultValue} numberOfLines={2}>
+                    {scannedData}
+                  </Text>
+                </View>
+              )}
+            </>
           )}
         </View>
       </View>
@@ -400,6 +420,24 @@ export function EquipmentScanner({
 }
 
 const styles = StyleSheet.create({
+  scanError: {
+    backgroundColor: '#991b1b',
+    borderRadius: 16,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    padding: 16,
+    gap: 12,
+    maxWidth: 400,
+  },
+  errorHeading: { fontSize: 16, fontWeight: '700', color: '#fff' },
+  errorHint: { fontSize: 14, color: '#fee2e2', marginTop: 4 },
+  retry: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#fff',
+    textDecorationLine: 'underline',
+    marginTop: 10,
+  },
   container: {
     flex: 1,
     justifyContent: 'center',

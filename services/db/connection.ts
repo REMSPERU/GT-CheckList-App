@@ -496,6 +496,15 @@ export async function initDatabase() {
           synced_at TEXT
         );
 
+        CREATE TABLE IF NOT EXISTS local_checklist_rooms (
+          viewer TEXT NOT NULL, id TEXT NOT NULL, property_id TEXT NOT NULL,
+          room TEXT NOT NULL, PRIMARY KEY(viewer,id)
+        );
+        CREATE INDEX IF NOT EXISTS local_room_lookup ON local_checklist_rooms(viewer,property_id);
+        CREATE TABLE IF NOT EXISTS checklist_camera_drafts (
+          scope TEXT PRIMARY KEY, snapshot TEXT NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS offline_checklist_responses (
           local_id INTEGER PRIMARY KEY AUTOINCREMENT,
           client_submission_id TEXT NOT NULL UNIQUE,
@@ -519,7 +528,8 @@ export async function initDatabase() {
         );
         CREATE INDEX IF NOT EXISTS checklist_remote_progress_period
           ON checklist_remote_progress(viewer, period_start, equipo_id);
-        CREATE VIEW IF NOT EXISTS checklist_progress AS
+        DROP VIEW IF EXISTS checklist_progress;
+        CREATE VIEW checklist_progress AS
           WITH session AS (SELECT user_id FROM app_session ORDER BY last_active DESC LIMIT 1)
           SELECT r.equipo_id, e.id_property AS building_id, e.id_equipamento AS equipamento_id,
             r.frequency, r.period_start, 'synced' AS status
@@ -528,7 +538,7 @@ export async function initDatabase() {
           UNION ALL
           SELECT l.equipo_id, l.building_id, l.equipamento_id, l.frequency, l.period_start, l.status
           FROM offline_checklist_responses l JOIN session ON session.user_id = l.user_created
-          WHERE l.status <> 'withdrawn' AND NOT EXISTS (
+          WHERE l.status <> 'withdrawn' AND l.frequency <> 'ENTORNO' AND NOT EXISTS (
             SELECT 1 FROM checklist_remote_progress r
             WHERE r.viewer = session.user_id AND r.client_submission_id = l.client_submission_id
           );

@@ -74,7 +74,8 @@ async function main() {
 
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(`create table checklist_remote_progress(viewer, client_submission_id, equipo_id, frequency, period_start);
-    create table offline_checklist_responses(user_created, status, client_submission_id);`);
+    create table offline_checklist_responses(user_created, status, client_submission_id, frequency);`);
+  sqlite.prepare("insert into offline_checklist_responses values (?, 'synced', 'room-1', 'ENTORNO')").run(created.data.user.id);
   const db = {
     runAsync: async (sql, ...args) => sqlite.prepare(sql).run(...args.flat()),
     withTransactionAsync: async fn => {
@@ -134,6 +135,7 @@ async function main() {
       console.log('Realtime ' + (insert ? 'insert' : 'delete') + ': ' + ms + ' ms');
     }
 
+    assert.equal(sqlite.prepare("select status from offline_checklist_responses where client_submission_id='room-1'").get().status, 'synced');
     console.log('Revision events received:', socketEvents);
     assert(socketEvents > 0, 'No revision events received');
     assert(samples.slice(1).every(ms => ms < 8000), 'Warm channel failed to deliver changes before polling');
