@@ -28,14 +28,14 @@ export function roomPeriod(
 export async function syncRooms(viewer: string) {
   await ensureInitialized();
   const rooms: ChecklistRoom[] = [];
-  for (let offset = 0; ; offset += 250) {
-    const { data, error } = await supabase
-      .rpc('list_checklist_rooms')
-      .order('id')
-      .range(offset, offset + 249);
+  // Keep reading until an empty page even if PostgREST caps the result below 250.
+  for (;;) {
+    let query = supabase.rpc('list_checklist_rooms').order('id').limit(250);
+    if (rooms.length) query = query.gt('id', rooms[rooms.length - 1].id);
+    const { data, error } = await query;
     if (error || !data) throw error ?? new Error('Faltan entornos');
+    if (!data.length) break;
     rooms.push(...data);
-    if (data.length < 250) break;
   }
   const {
     data: { session },
@@ -84,33 +84,43 @@ export async function pendingRoom(
   includeCompleted = false,
 ) {
   await ensureInitialized();
-  return withLock(async () => {
-    const db = await dbPromise;
-    const row = await db.getFirstAsync<{ room: string }>(
-      `SELECT r.room FROM local_checklist_rooms r
+  return withLock(async () =>
+    readRoom(await dbPromise, viewer, building, equipment, includeCompleted),
+  );
+}
+
+// Also used under the write lock so a just-downloaded assignment cannot be bypassed.
+export async function readRoom(
+  db: Awaited<typeof dbPromise>,
+  viewer: string,
+  building: string,
+  equipment: string,
+  includeCompleted = false,
+) {
+  const row = await db.getFirstAsync<{ room: string }>(
+    `SELECT r.room FROM local_checklist_rooms r
     JOIN local_equipos e ON e.id=? AND e.id_property=r.property_id
     WHERE r.viewer=? AND r.property_id=? AND EXISTS(
       SELECT 1 FROM json_each(r.room,'$.asset_ids') m WHERE m.value=coalesce(e.checklist_parent_id,e.id)
     )`,
-      equipment,
-      viewer,
-      building,
-    );
-    if (!row) return null;
-    const room: ChecklistRoom = JSON.parse(row.room);
-    if (includeCompleted) return room;
-    const start = roomPeriod(room.frequency);
-    if (room.completed === start) return null;
-    const saved = await db.getFirstAsync(
-      `SELECT 1 FROM offline_checklist_responses
+    equipment,
+    viewer,
+    building,
+  );
+  if (!row) return null;
+  const room: ChecklistRoom = JSON.parse(row.room);
+  if (includeCompleted) return room;
+  const start = roomPeriod(room.frequency);
+  if (room.completed === start) return null;
+  const saved = await db.getFirstAsync(
+    `SELECT 1 FROM offline_checklist_responses
     WHERE user_created=? AND building_id=? AND frequency='ENTORNO' AND period_start=? AND status IN ('pending','syncing','synced','error')
       AND json_extract(payload_json,'$.room_id')=? AND json_extract(payload_json,'$.room_version')=? LIMIT 1`,
-      viewer,
-      building,
-      start,
-      room.id,
-      room.version,
-    );
-    return saved ? null : room;
-  });
+    viewer,
+    building,
+    start,
+    room.id,
+    room.version,
+  );
+  return saved ? null : room;
 }

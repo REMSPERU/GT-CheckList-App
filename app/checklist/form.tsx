@@ -1256,6 +1256,59 @@ function ChecklistFormScreenContent({
 
   const visit = useChecklistVisit();
   const [pending, setPending] = useState<ChecklistRoom | null>(null);
+  const [covered, setCovered] = useState(false);
+  const finishRoom = useCallback(() => setPending(null), []);
+
+  // A colleague can finish while this form is open. Never discard work in progress.
+  useEffect(() => {
+    if (!room || !signedInUserId || isSaving || isAttachingPhoto || isLoading)
+      return;
+    let active = true;
+    void pendingRoom(signedInUserId, params.buildingId, params.equipoId, true)
+      .then(latest => {
+        if (!active || latest?.id !== room.id) return;
+        const done = latest.completed === roomPeriod(room.frequency);
+        setCovered(done);
+      })
+      .catch(() => {
+        /* Revalidated during save. */
+      });
+    return () => {
+      active = false;
+    };
+  }, [
+    room,
+    signedInUserId,
+    params.buildingId,
+    params.equipoId,
+    mirrorRevision,
+    isSaving,
+    isAttachingPhoto,
+    isLoading,
+  ]);
+  useEffect(() => {
+    if (
+      covered &&
+      !isSaving &&
+      !isAttachingPhoto &&
+      !isCameraSheetVisible &&
+      !interactionCountRef.current &&
+      !generalPhotoUris.length &&
+      !Object.values(answers).some(
+        a => a.status === false || a.photoUris.length,
+      )
+    ) {
+      onRoomSaved?.();
+    }
+  }, [
+    covered,
+    isSaving,
+    isAttachingPhoto,
+    isCameraSheetVisible,
+    onRoomSaved,
+    answers,
+    generalPhotoUris.length,
+  ]);
 
   // Keep the asset form mounted while completing the shared checklist.
   useEffect(() => {
@@ -1400,6 +1453,14 @@ function ChecklistFormScreenContent({
       const submittedAt = submittedDate.toISOString();
 
       if (room) {
+        if (getLimaDateString(submittedDate) !== visitDate) {
+          showAppAlert(
+            'Cambió la fecha',
+            'Vuelve a abrir el checklist.',
+            onBack,
+          );
+          return;
+        }
         effectiveFrequency = 'ENTORNO';
         effectivePeriodStart = effectivePeriodEnd = roomPeriod(
           room.frequency,
@@ -1699,6 +1760,7 @@ function ChecklistFormScreenContent({
     cameraDraftKey,
     checkAlreadySubmitted,
     startedAtMs,
+    visitDate,
     frecuencia,
     generalPhotoUris,
     operationalStatus,
@@ -1981,7 +2043,7 @@ function ChecklistFormScreenContent({
         params={params}
         room={pending}
         onBack={onBack}
-        onRoomSaved={() => setPending(null)}
+        onRoomSaved={finishRoom}
       />
     );
   }
@@ -2031,7 +2093,9 @@ function ChecklistFormScreenContent({
         <ChecklistVisitStatus />
         <Text style={styles.scheduleTitle}>
           {room
-            ? 'Entorno compartido'
+            ? covered
+              ? 'Entorno ya registrado'
+              : 'Entorno compartido'
             : params.extraordinaryId
               ? 'Checklist extraordinario'
               : schedulePreview.hasSchedule
@@ -2044,9 +2108,22 @@ function ChecklistFormScreenContent({
           {schedulePreview.isLoading
             ? 'Validando programación...'
             : room && schedulePreview.allowed
-              ? 'Luego continúa con el activo.'
+              ? covered
+                ? 'Si guardas, se conservará como evidencia adicional.'
+                : 'Luego continúa con el activo.'
               : schedulePreview.message}
         </Text>
+        {covered && room && (
+          <Pressable
+            disabled={isSaving || isAttachingPhoto}
+            accessibilityRole="button"
+            onPress={onRoomSaved}
+            style={styles.scheduleActionBtn}>
+            <Text style={styles.scheduleActionText}>
+              Continuar con el activo
+            </Text>
+          </Pressable>
+        )}
         {!params.extraordinaryId &&
         (!schedulePreview.allowed || !schedulePreview.hasSchedule) ? (
           <Pressable

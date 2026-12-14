@@ -2362,6 +2362,10 @@ class SyncService {
               assignments.data,
             );
           }
+        }
+
+        // The first pull can precede the cached user profile. The RPC checks the session role.
+        if (checklistChanged && (!currentRole || ['TECNICO', 'TECNICO_REMS'].includes(currentRole))) {
           try {
             await syncRooms(currentUserId);
           } catch {

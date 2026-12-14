@@ -31,6 +31,14 @@ export async function storeCameraDraft(
       'DELETE FROM checklist_camera_drafts WHERE updated_at < ?',
       Date.now() - 86400000,
     );
+    // Android exposes only the most recent pending photo, across accounts and forms.
+    if (draft.target) {
+      await db.runAsync(
+        `UPDATE checklist_camera_drafts SET snapshot=json_remove(snapshot,'$.draft.target')
+         WHERE scope<>? AND json_extract(snapshot,'$.draft.target') IS NOT NULL`,
+        scope,
+      );
+    }
     await db.runAsync(
       'INSERT OR REPLACE INTO checklist_camera_drafts(scope,snapshot,updated_at) VALUES (?,?,?)',
       scope,

@@ -5,6 +5,7 @@ import {
   getChecklistScan,
 } from '@/services/checklist-qr-scan';
 import type { ChecklistVerification } from '@/types/checklist-verification';
+import { readRoom } from './checklist-rooms';
 import { getLocalChecklistQrEquipment } from './queries';
 import type { ChecklistPropertyTemplate } from '@/types/checklist';
 
@@ -26,7 +27,11 @@ export interface OfflineChecklistResponseInput {
   periodStart: string;
   periodEnd: string;
   userCreated: string;
-  payload: { respuestas_json: { verification?: ChecklistVerification } };
+  payload: {
+    room_id?: string;
+    room_version?: number;
+    respuestas_json: { verification?: ChecklistVerification };
+  };
   photos: OfflineChecklistPhotoInput[];
 }
 
@@ -160,6 +165,25 @@ export async function saveOfflineChecklistResponse(
           }) !== proof.qrScannedAt
         ) {
           throw new ChecklistScanExpiredError();
+        }
+        if (input.frequency !== 'EXTRAORDINARIA') {
+          const isRoom = input.frequency === 'ENTORNO';
+          const current = await readRoom(
+            db,
+            input.userCreated,
+            input.buildingId,
+            input.equipoId,
+            isRoom,
+          );
+          if (
+            isRoom
+              ? !current ||
+                current.id !== input.payload.room_id ||
+                current.version !== input.payload.room_version
+              : current
+          ) {
+            throw new Error('El entorno cambió durante el guardado.');
+          }
         }
       }
       const result = await db.runAsync(
