@@ -5,7 +5,6 @@ import { useParams, useSearchParams } from 'next/navigation';
 import { getSupabaseClient } from '@/lib/supabase-browser';
 import { getAdminEquipmentById } from '@/services/admin/equipments.service';
 import type { AdminEquipmentDetailRow } from '@/types/admin';
-import { ChecklistComponents } from '@/components/admin/checklist-components';
 import { EquipmentDetailView } from '@/components/admin/equipment-detail-view';
 
 export default function AdminEquipmentDetailPage() {
@@ -63,16 +62,11 @@ export default function AdminEquipmentDetailPage() {
   }, []);
 
   return (
-    <>
-      <EquipmentDetailView
-        equipment={equipment}
-        isLoading={isLoading}
-        errorMessage={errorMessage}
-        backHref={backHref}
-      />
-      {equipment && !isLoading && !errorMessage && (
-        <ChecklistComponents equipment={equipment} />
-      )}
-    </>
+    <EquipmentDetailView
+      equipment={equipment}
+      isLoading={isLoading}
+      errorMessage={errorMessage}
+      backHref={backHref}
+    />
   );
 }
