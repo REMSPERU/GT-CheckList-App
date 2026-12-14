@@ -12,6 +12,7 @@ interface Visit {
   room_name: string;
   asset_code: string;
   duplicate: boolean;
+  outdated: boolean;
   author: { first_name: string | null; last_name: string | null } | null;
   answers: {
     pregunta_id: string;
@@ -53,7 +54,7 @@ export function RoomHistory({ roomId }: { roomId: string }) {
       const { data, error } = await getSupabaseClient()
         .from('checklist_room_visits')
         .select(
-          'client_submission_id,submitted_at,room_name,asset_code,duplicate,answers,photos,author:users(first_name,last_name)',
+          'client_submission_id,submitted_at,room_name,asset_code,duplicate,outdated,answers,photos,author:users(first_name,last_name)',
         )
         .eq('room_id', roomId)
         .order('submitted_at', { ascending: false })
@@ -90,10 +91,16 @@ export function RoomHistory({ roomId }: { roomId: string }) {
             {[v.author?.first_name, v.author?.last_name]
               .filter(Boolean)
               .join(' ') || 'Técnico'}
-            {v.duplicate && (
+            {v.outdated ? (
               <span className="ml-2 text-amber-800">
-                Duplicado · Sin contabilizar
+                Configuración anterior · Sin contabilizar
               </span>
+            ) : (
+              v.duplicate && (
+                <span className="ml-2 text-amber-800">
+                  Duplicado · Sin contabilizar
+                </span>
+              )
             )}
           </summary>
           <div className="mt-2 grid gap-2 rounded-lg bg-white p-3">
