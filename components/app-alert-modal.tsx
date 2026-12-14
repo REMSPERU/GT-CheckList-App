@@ -7,6 +7,11 @@ interface AppAlertModalProps {
   message: string;
   buttonText?: string;
   onClose: () => void;
+  confirmAction?: {
+    label: string;
+    onPress: () => void;
+    disabled?: boolean;
+  };
 }
 
 export function AppAlertModal({
@@ -15,6 +20,7 @@ export function AppAlertModal({
   message,
   buttonText = 'Aceptar',
   onClose,
+  confirmAction,
 }: AppAlertModalProps) {
   return (
     <Modal
@@ -27,12 +33,38 @@ export function AppAlertModal({
           <Text style={styles.title}>{title}</Text>
           <Text style={styles.message}>{message}</Text>
 
-          <Pressable
-            style={({ pressed }) => [styles.button, pressed && styles.pressed]}
-            onPress={onClose}
-            accessibilityRole="button">
-            <Text style={styles.buttonText}>{buttonText}</Text>
-          </Pressable>
+          <View style={confirmAction && styles.actions}>
+            <Pressable
+              style={({ pressed }) => [
+                styles.button,
+                confirmAction && styles.secondaryButton,
+                pressed && styles.pressed,
+              ]}
+              disabled={confirmAction?.disabled}
+              onPress={onClose}
+              accessibilityRole="button">
+              <Text
+                style={[
+                  styles.buttonText,
+                  confirmAction && styles.secondaryButtonText,
+                ]}>
+                {buttonText}
+              </Text>
+            </Pressable>
+            {confirmAction && (
+              <Pressable
+                style={({ pressed }) => [
+                  styles.button,
+                  styles.confirmButton,
+                  (pressed || confirmAction.disabled) && styles.pressed,
+                ]}
+                disabled={confirmAction.disabled}
+                onPress={confirmAction.onPress}
+                accessibilityRole="button">
+                <Text style={styles.buttonText}>{confirmAction.label}</Text>
+              </Pressable>
+            )}
+          </View>
         </View>
       </View>
     </Modal>
@@ -78,6 +110,20 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '700',
+  },
+  actions: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  secondaryButton: {
+    flex: 1,
+    backgroundColor: '#F1F5F9',
+  },
+  secondaryButtonText: {
+    color: '#334155',
+  },
+  confirmButton: {
+    flex: 1.4,
   },
   pressed: {
     opacity: 0.86,
