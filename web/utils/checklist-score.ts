@@ -12,9 +12,7 @@ export interface ChecklistWeightedScore {
 
 export function getAnswerWeight(answer: AdminChecklistAnswerItem): number {
   const weight = parseWeight(answer.ponderado);
-  return answer.weight_unit === 'fraction'
-    ? Math.round(weight * 10_000) / 100
-    : weight;
+  return answer.weight_unit === 'fraction' ? weight * 100 : weight;
 }
 
 export function getChecklistWeightedScore(

@@ -5,7 +5,10 @@ import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 
 import { useAdminSession } from '@/hooks/auth/use-admin-session';
-import { CHECKLIST_LOCATION_LABELS, CHECKLIST_LOCATION_REASONS } from '@/types/checklist-verification';
+import {
+  CHECKLIST_LOCATION_LABELS,
+  CHECKLIST_LOCATION_REASONS,
+} from '@/types/checklist-verification';
 import { Alert } from '@/components/ui/alert';
 import { propertyChecklistHref } from '@/lib/property-checklist-routes';
 import { getSupabaseClient } from '@/lib/supabase-browser';
@@ -26,7 +29,10 @@ import { formatDateTime } from '@/utils/date';
 type AnswerFilter = 'all' | 'observed' | 'unanswered' | 'photos';
 
 function AdminChecklistResponseDetailContent() {
-  const { propertyId, responseId } = useParams<{ propertyId?: string; responseId: string }>();
+  const { propertyId, responseId } = useParams<{
+    propertyId?: string;
+    responseId: string;
+  }>();
   const { user } = useAdminSession();
   const includeLocation = !!user?.is_active && user.role === 'SUPERADMIN';
   const searchParams = useSearchParams();
@@ -38,7 +44,9 @@ function AdminChecklistResponseDetailContent() {
     ? propertyReturn?.[1] === propertyId && returnToParam
       ? returnToParam
       : propertyChecklistHref(propertyId)
-    : returnToParam && (propertyReturn || /^\/admin\/checklist(?:\/respuestas)?(?:\?|$)/.test(returnToParam))
+    : returnToParam &&
+        (propertyReturn ||
+          /^\/admin\/checklist(?:\/respuestas)?(?:\?|$)/.test(returnToParam))
       ? returnToParam
       : '/admin/checklist/respuestas';
   const [response, setResponse] = useState<AdminChecklistResponseRow | null>(
@@ -61,7 +69,11 @@ function AdminChecklistResponseDetailContent() {
           propertyId ? getAdminProperty(supabase, propertyId) : null,
         ]);
         if (isMounted) {
-          setResponse(propertyId && (!property || property.name !== result?.building_name) ? null : result);
+          setResponse(
+            propertyId && (!property || property.name !== result?.building_name)
+              ? null
+              : result,
+          );
         }
       } catch (error) {
         if (isMounted) {
@@ -150,7 +162,7 @@ function AdminChecklistResponseDetailContent() {
             </span>
             <span className="text-xs font-semibold text-slate-500">
               ({formatWeight(weightedScore.earned)} de{' '}
-              {formatWeight(weightedScore.total)} ítems)
+              {formatWeight(weightedScore.total)} puntos)
             </span>
           </div>
           <div className="grid grid-cols-4 gap-2 pt-1 text-center">
@@ -251,10 +263,18 @@ function AdminChecklistResponseDetailContent() {
       </section>
 
       {response.verification?.qrScannedAt ? (
-        <section aria-label="Verificación del checklist" className="rounded-2xl border border-slate-200 bg-white px-5 py-4">
-          <h2 className="m-0 text-sm font-bold text-slate-900">Verificación del checklist</h2>
+        <section
+          aria-label="Verificación del checklist"
+          className="rounded-2xl border border-slate-200 bg-white px-5 py-4">
+          <h2 className="m-0 text-sm font-bold text-slate-900">
+            Verificación del checklist
+          </h2>
           <p className="mb-0 mt-2 text-sm text-slate-700">
-            QR verificado{response.verification.qrCode ? ` · ${response.verification.qrCode}` : ''} · {formatDateTime(response.verification.qrScannedAt)}
+            QR verificado
+            {response.verification.qrCode
+              ? ` · ${response.verification.qrCode}`
+              : ''}{' '}
+            · {formatDateTime(response.verification.qrScannedAt)}
           </p>
           {includeLocation && response.verification.location ? (
             <p className="mb-0 mt-1 text-sm font-semibold text-slate-800">
@@ -274,7 +294,11 @@ function AdminChecklistResponseDetailContent() {
           ) : null}
           {includeLocation && response.verification.location?.reason ? (
             <p className="mb-0 mt-1 text-xs text-slate-600">
-              {CHECKLIST_LOCATION_REASONS[response.verification.location.reason]}
+              {
+                CHECKLIST_LOCATION_REASONS[
+                  response.verification.location.reason
+                ]
+              }
             </p>
           ) : null}
         </section>

@@ -12,6 +12,8 @@ import {
 import type { AdminEquipmentTypeRow, AdminPropertyRow } from '@/types/admin';
 import { getGemaPermissions } from '../../../types/gema-role';
 
+const ChecklistRooms = dynamic(() => import('./checklist-rooms'));
+const ChecklistWeights = dynamic(() => import('./checklist-weights'));
 const ChecklistPropertyTemplateEditor = dynamic(() =>
   import('@/components/admin/checklist-property-template-editor').then(
     module => module.ChecklistPropertyTemplateEditor,
@@ -56,7 +58,7 @@ export function PropertyChecklistWorkspace({
   ).canScheduleChecklists;
   const sections = PROPERTY_CHECKLIST_SECTIONS.filter(
     section =>
-      section.id !== 'excepciones' ||
+      !['excepciones', 'entornos', 'ponderaciones'].includes(section.id) ||
       (user?.is_active && user.role === 'SUPERADMIN'),
   );
   const activeSection = canManage
@@ -97,11 +99,21 @@ export function PropertyChecklistWorkspace({
             label: `${type.systemName} · ${type.nombre}`,
           }))}
         />
+      ) : activeSection === 'entornos' ? (
+        <ChecklistRooms
+          key={property.id}
+          propertyId={property.id}
+          equipmentTypes={equipmentTypes}
+        />
+      ) : activeSection === 'ponderaciones' ? (
+        <ChecklistWeights key={property.id} propertyId={property.id} />
       ) : activeSection === 'excepciones' ? (
         <PropertyChecklistExceptions
           key={property.id}
           propertyId={property.id}
-          equipmentTypes={equipmentTypes.filter(type => inventoryTypeIds.has(type.id))}
+          equipmentTypes={equipmentTypes.filter(type =>
+            inventoryTypeIds.has(type.id),
+          )}
         />
       ) : activeSection === 'programaciones' ? (
         <AdminChecklistContent routeTab="schedule" property={property} />
