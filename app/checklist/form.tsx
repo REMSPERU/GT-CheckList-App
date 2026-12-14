@@ -13,6 +13,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { QREquipmentRouteParams } from '@/types/qr-equipment';
 import { ChecklistScanExpiredError } from '@/services/checklist-qr-scan';
 import { getChecklistComponents } from '@/services/db/queries';
+import { ChecklistComponentPicker } from '@/components/maintenance/checklist/checklist-component-picker';
 import { ChecklistReview } from '@/components/maintenance/checklist/checklist-review';
 import { GemaPropertyAccess } from '@/components/gema-property-access';
 import {
@@ -490,46 +491,25 @@ function ChecklistAssetVisit() {
     }, [selected]),
   );
 
-  if (!params.extraordinaryId && components.isPending)
-    return <ActivityIndicator />;
-  if (!params.extraordinaryId && components.isError) {
-    return (
-      <SafeAreaView style={styles.container}>
-        <Text>No se pudo cargar el inventario.</Text>
-        <Pressable onPress={() => void components.refetch()}>
-          <Text>Reintentar</Text>
-        </Pressable>
-        <Pressable onPress={back}>
-          <Text>Volver</Text>
-        </Pressable>
-      </SafeAreaView>
-    );
-  }
-  if (!params.extraordinaryId && !selected && components.data?.length) {
-    return (
-      <SafeAreaView style={styles.container}>
-        <ScrollView contentContainerStyle={{ padding: 20, gap: 14 }}>
-          <Pressable accessibilityRole="button" onPress={back}>
-            <Text>Volver</Text>
-          </Pressable>
-          <Text style={styles.title}>
-            {params.equipoCodigo}
-          </Text>
-          <ChecklistVisitStatus />
-          <Text style={styles.scheduleTitle}>Selecciona un subcomponente</Text>
-          {components.data.map(item => (
-            <Pressable
-              key={item.equipoId}
-              accessibilityRole="button"
-              style={styles.scheduleCard}
-              onPress={() => setSelected(item)}>
-              <Text style={styles.scheduleTitle}>{item.equipamentoNombre}</Text>
-              <Text>{item.equipoCodigo}</Text>
-            </Pressable>
-          ))}
-        </ScrollView>
-      </SafeAreaView>
-    );
+  if (!params.extraordinaryId && !selected) {
+    if (components.isPending) {
+      return (
+        <View style={styles.loaderWrap}>
+          <ActivityIndicator size="large" color="#0891B2" />
+        </View>
+      );
+    }
+    if (components.isError || components.data.length > 0) {
+      return (
+        <ChecklistComponentPicker
+          parent={params}
+          items={components.data ?? []}
+          onBack={back}
+          onSelect={setSelected}
+          onRetry={components.isError ? () => void components.refetch() : undefined}
+        />
+      );
+    }
   }
   return (
     <>
