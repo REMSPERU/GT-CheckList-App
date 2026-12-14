@@ -8,8 +8,10 @@ import {
 import { Stack, usePathname, useGlobalSearchParams } from 'expo-router';
 import { endChecklistVisitOutside } from '@/services/checklist-qr-scan';
 import { StatusBar } from 'expo-status-bar';
+import * as Updates from 'expo-updates';
 
 import { AuthProvider } from '@/contexts/AuthContext';
+import { AppUpdatePrompt } from '@/components/app-update-prompt';
 import { UserRoleProvider } from '@/contexts/UserRoleContext';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { QueryProvider } from '@/lib/query-provider';
@@ -117,6 +119,7 @@ export default Sentry.wrap(function RootLayout() {
                 <Stack.Screen name="(tabs)" />
                 <Stack.Screen name="inventory" />
               </Stack>
+              {Updates.isEnabled && <AppUpdatePrompt />}
             </ErrorBoundary>
             <SyncActivityModal />
             <StatusBar style="dark" />

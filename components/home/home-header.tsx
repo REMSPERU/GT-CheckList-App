@@ -2,6 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { openPrivacyPolicy } from '@/utils/privacy-policy';
+
 interface HomeHeaderProps {
   username: string;
   onAccountPress: () => void;
@@ -86,6 +88,26 @@ export function HomeHeader({
               styles.menuItem,
               pressed && styles.menuItemPressed,
             ]}
+            onPress={() => {
+              setIsMenuOpen(false);
+              void openPrivacyPolicy();
+            }}
+            accessibilityRole="link">
+            <Ionicons
+              name="shield-checkmark-outline"
+              size={18}
+              color="#1F2937"
+            />
+            <Text style={styles.menuItemText}>Política de privacidad</Text>
+          </Pressable>
+
+          <View style={styles.menuDivider} />
+
+          <Pressable
+            style={({ pressed }) => [
+              styles.menuItem,
+              pressed && styles.menuItemPressed,
+            ]}
             onPress={handleLogoutPress}
             accessibilityRole="button"
             accessibilityLabel="Cerrar sesion">
@@ -154,6 +176,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F9FAFB',
   },
   menuItemText: {
+    flexShrink: 1,
     fontSize: 15,
     color: '#1F2937',
     fontWeight: '600',

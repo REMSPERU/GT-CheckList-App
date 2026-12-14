@@ -17,6 +17,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { openPrivacyPolicy } from '@/utils/privacy-policy';
 import { Colors } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
 
@@ -237,6 +238,13 @@ export default function LoginScreen() {
                 </Text>
               </Pressable>
             </View>
+            <Pressable
+              accessibilityRole="link"
+              hitSlop={10}
+              onPress={openPrivacyPolicy}
+              style={({ pressed }) => pressed && styles.pressed}>
+              <Text style={styles.privacyLink}>Política de privacidad</Text>
+            </Pressable>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -420,6 +428,11 @@ const styles = StyleSheet.create({
   secondaryButtonText: {
     color: Colors.light.tint,
     fontWeight: '600',
+  },
+  privacyLink: {
+    color: '#475569',
+    fontSize: 14,
+    textDecorationLine: 'underline',
   },
   pressed: {
     opacity: 0.84,
