@@ -43,7 +43,7 @@ export default ({ config }) => {
 
     slug: 'gema',
 
-    version: '1.0.129',
+    version: '1.0.130',
     orientation: 'portrait',
 
     icon: './assets/images/icon.png',
