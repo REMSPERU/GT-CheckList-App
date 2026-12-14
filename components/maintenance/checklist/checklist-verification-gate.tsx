@@ -148,7 +148,10 @@ function TechnicianVisit({
     void capture.then(result => {
       if (!controller.signal.aborted) latest.current = result;
     });
-    return () => controller.abort();
+    return () => {
+      reading.current = null;
+      controller.abort();
+    };
   }, [canCheckLocation, access.granted, radius, lat, lon]);
   useEffect(
     () => () => {
@@ -235,7 +238,22 @@ function TechnicianVisit({
           // Reuse the single reading initiated on entry, including after a late grant.
           const current = reading.current;
           if (current) await current;
-          if (!scope.data || !(await access.recheck())) return null;
+          if (current !== reading.current) return null;
+          const config = await DatabaseService.getLocalPropertyById(propertyId);
+          if (
+            !config ||
+            config.checklist_location_radius_m !== radius ||
+            config.latitude !== lat ||
+            config.longitude !== lon
+          ) {
+            void scope.refetch();
+            Alert.alert(
+              'La configuración de la visita cambió.',
+              'Vuelve a intentar el guardado.',
+            );
+            return null;
+          }
+          if (!(await access.recheck())) return null;
           if (
             canCheckLocation &&
             (!current ||

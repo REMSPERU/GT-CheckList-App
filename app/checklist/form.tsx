@@ -1072,7 +1072,24 @@ function ChecklistFormScreenContent({
     signedInUserId,
   ]);
 
-  // Keep a recovered draft current when the technician edits or removes a photo.
+  const persistDraft = useCallback(
+    () =>
+      storeCameraDraft(cameraDraftKey, questions, {
+        answers,
+        generalPhotoUris,
+        operationalStatus,
+        operationalComment,
+      }),
+    [
+      cameraDraftKey,
+      questions,
+      answers,
+      generalPhotoUris,
+      operationalStatus,
+      operationalComment,
+    ],
+  );
+
   useEffect(() => {
     if (
       !signedInUserId ||
@@ -1084,25 +1101,16 @@ function ChecklistFormScreenContent({
       return;
     const timer = setTimeout(() => {
       if (photoInFlight.current || saveInFlight.current) return;
-      void storeCameraDraft(cameraDraftKey, questions, {
-        answers,
-        generalPhotoUris,
-        operationalStatus,
-        operationalComment,
-      }).catch(() => {});
+      void persistDraft().catch(() => {});
     }, 500);
     return () => clearTimeout(timer);
   }, [
     signedInUserId,
-    questions,
+    questions.length,
     isLoading,
     isSaving,
     isAttachingPhoto,
-    cameraDraftKey,
-    answers,
-    generalPhotoUris,
-    operationalStatus,
-    operationalComment,
+    persistDraft,
   ]);
 
   const handleCloseCameraSheet = useCallback(() => {
@@ -1255,6 +1263,30 @@ function ChecklistFormScreenContent({
   ]);
 
   const visit = useChecklistVisit();
+  // Android can restart the activity after a permission change in Settings.
+  async function enableLocation() {
+    if (
+      !visit?.requestLocation ||
+      saveInFlight.current ||
+      photoInFlight.current
+    )
+      return;
+    saveInFlight.current = true;
+    setIsSaving(true);
+    try {
+      await persistDraft();
+      visit.requestLocation();
+    } catch {
+      showAppAlert(
+        'No se pudo guardar el borrador',
+        'Vuelve a intentarlo antes de abrir Ajustes.',
+      );
+    } finally {
+      saveInFlight.current = false;
+      setIsSaving(false);
+    }
+  }
+
   const [pending, setPending] = useState<ChecklistRoom | null>(null);
   const [covered, setCovered] = useState(false);
   const finishRoom = useCallback(() => setPending(null), []);
@@ -2181,7 +2213,7 @@ function ChecklistFormScreenContent({
             (isSaving || saveBlockedReason !== null) && styles.saveBtnDisabled,
           ]}
           disabled={isSaving || saveBlockedReason !== null}
-          onPress={visit?.requestLocation ?? handleSave}
+          onPress={visit?.requestLocation ? enableLocation : handleSave}
           accessibilityRole="button">
           <Text style={styles.saveBtnText}>
             {isSaving

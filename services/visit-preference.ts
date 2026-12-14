@@ -36,14 +36,13 @@ export function requiresVisitPermission(
 
 export async function readVisitAccess(id: string) {
   const choice = await readVisitPreference(id);
-  if (!choice) return 'ask';
   const permission = await Location.getForegroundPermissionsAsync().catch(
     () => null,
   );
   if (choice === 'accepted' && permission?.granted) return 'granted';
   if (permission && !permission.granted && !permission.canAskAgain)
-    return 'settings';
-  return 'denied';
+    return choice ? 'settings' : 'ask-settings';
+  return choice ? 'denied' : 'ask';
 }
 
 export async function saveVisitPreference(
@@ -82,7 +81,10 @@ export async function editVisitPreference(id: string) {
           onPress: () => void saveVisitPreference(id, false),
         }
       : {
-          text: access === 'settings' ? 'Abrir ajustes' : 'Permitir',
+          text:
+            access === 'settings' || access === 'ask-settings'
+              ? 'Abrir ajustes'
+              : 'Permitir',
           onPress: () => void saveVisitPreference(id, true),
         },
   ]);

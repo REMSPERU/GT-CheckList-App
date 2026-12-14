@@ -36,6 +36,9 @@ export function useVisitPermission(userId: string, required: boolean) {
     return () => subscription.remove();
   }, [enabled, refetch]);
 
+  const firstVisit = data === 'ask' || data === 'ask-settings';
+  const needsSettings = data === 'settings' || data === 'ask-settings';
+
   async function choose(allow: boolean) {
     if (busy) return;
     setManual(false);
@@ -50,7 +53,7 @@ export function useVisitPermission(userId: string, required: boolean) {
 
   return {
     granted: enabled && data === 'granted',
-    checking: required && (busy || !data || data === 'ask'),
+    checking: required && (busy || !data || firstVisit),
     needsPermission:
       required && !busy && (data === 'denied' || data === 'settings'),
     request: () => setManual(true),
@@ -61,13 +64,13 @@ export function useVisitPermission(userId: string, required: boolean) {
     },
     prompt: (
       <AppAlertModal
-        visible={enabled && !busy && (manual || data === 'ask')}
+        visible={enabled && !busy && (manual || firstVisit)}
         title="Verificación de la visita"
         message={VISIT_NOTICE}
         buttonText={manual ? 'Cancelar' : 'No permitir'}
         onClose={() => (manual ? setManual(false) : void choose(false))}
         confirmAction={{
-          label: data === 'settings' ? 'Abrir ajustes' : 'Permitir',
+          label: needsSettings ? 'Abrir ajustes' : 'Permitir',
           onPress: () => void choose(true),
         }}
       />
