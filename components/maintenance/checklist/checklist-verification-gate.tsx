@@ -9,7 +9,11 @@ import {
 } from 'react';
 import { Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  readVisitPreference,
+  saveVisitPreference,
+  VISIT_NOTICE,
+} from '@/services/visit-preference';
 import { useQuery } from '@tanstack/react-query';
 import { AppAlertModal } from '@/components/app-alert-modal';
 import { useAuth } from '@/contexts/AuthContext';
@@ -32,10 +36,6 @@ import {
   type ChecklistLocationEvidence,
 } from '@/types/checklist-verification';
 import { unconfirmedChecklistLocation } from '@/utils/checklist-visit';
-
-// A dismissal lasts until the next app launch. Acceptance belongs to this
-// account on this device, even if another technician granted Android access.
-const deferredLocationUsers = new Set<string>();
 
 interface Visit {
   verified: boolean;
@@ -124,9 +124,8 @@ function TechnicianVisit({
   const lat = property?.latitude;
   const lon = property?.longitude;
   const [consent, setConsent] = useState<
-    'loading' | 'ask' | 'accepted' | 'deferred'
+    'requesting' | 'loading' | 'ask' | 'accepted' | 'deferred'
   >('loading');
-  const consentKey = '@gema/checklist-location-consent/v1/' + userId;
   const canCheckLocation = Boolean(
     userId && radius && lat != null && lon != null && (lat !== 0 || lon !== 0),
   );
@@ -134,17 +133,13 @@ function TechnicianVisit({
   useEffect(() => {
     if (!canCheckLocation || consent !== 'loading') return;
     let active = true;
-    void AsyncStorage.getItem(consentKey)
-      .catch(() => null)
-      .then(value => {
-        if (!active) return;
-        if (deferredLocationUsers.has(userId)) setConsent('deferred');
-        else setConsent(value === 'accepted' ? 'accepted' : 'ask');
-      });
+    void readVisitPreference(userId).then(value => {
+      if (active) setConsent(value ?? 'ask');
+    });
     return () => {
       active = false;
     };
-  }, [canCheckLocation, consent, consentKey, userId]);
+  }, [canCheckLocation, consent, userId]);
 
   useEffect(() => {
     latest.current = null;
@@ -249,17 +244,17 @@ function TechnicianVisit({
       <AppAlertModal
         visible={canCheckLocation && consent === 'ask' && !open}
         title="Verificación de la visita"
-        message="Al abrir un checklist con verificación, GEMA usa tu ubicación precisa o aproximada para comprobar tu cercanía al inmueble. Al guardar, envía el resultado, la distancia, la precisión y la hora a GEMA para revisión de los superadministradores. Puedes continuar sin compartir tu ubicación."
-        buttonText="Ahora no"
+        message={VISIT_NOTICE}
+        buttonText="No permitir"
         onClose={() => {
-          deferredLocationUsers.add(userId);
           setConsent('deferred');
+          void saveVisitPreference(userId, false);
         }}
         confirmAction={{
           label: 'Permitir',
           onPress: () => {
-            setConsent('accepted');
-            void AsyncStorage.setItem(consentKey, 'accepted').catch(() => {});
+            setConsent('requesting');
+            void saveVisitPreference(userId, true).then(setConsent);
           },
         }}
       />
