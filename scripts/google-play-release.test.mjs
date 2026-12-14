@@ -12,7 +12,7 @@ const app = '/androidpublisher/v3/applications/pe.rems.gema';
 const edit = app + '/edits/mock-edit';
 const candidate = 'GEMA ' + fingerprint('HEAD');
 
-test('Producción requiere el AAB exacto y disponible en Pruebas internas', async () => {
+test('Producción requiere el AAB exacto y disponible en Pruebas internas', async t => {
   const originalFetch = globalThis.fetch;
   const originalToken = process.env.PLAY_ACCESS_TOKEN;
   process.env.PLAY_ACCESS_TOKEN = 'mock-token';
@@ -21,6 +21,8 @@ test('Producción requiere el AAB exacto y disponible en Pruebas internas', asyn
   let name = candidate;
   let lifecycle = 'RELEASE_LIFECYCLE_STATE_IN_REVIEW';
   let accepted = false;
+  let commitError = null;
+  const manualFlags = [];
   globalThis.fetch = async (url, options) => {
     const { pathname } = new URL(url);
     calls.push([options.method, pathname]);
@@ -63,6 +65,14 @@ test('Producción requiere el AAB exacto y disponible en Pruebas internas', asyn
       return Response.json({});
     }
     if (pathname === edit + ':commit') {
+      const manual = new URL(url).searchParams.get('changesNotSentForReview');
+      manualFlags.push(manual);
+      if (commitError && manual === 'false') {
+        return Response.json(
+          { error: { message: commitError } },
+          { status: 400 },
+        );
+      }
       accepted = true;
       return Response.json({});
     }
@@ -125,6 +135,30 @@ test('Producción requiere el AAB exacto y disponible en Pruebas internas', asyn
       calls.some(([, path]) => path.startsWith('/upload')),
       false,
     );
+    assert.deepEqual(manualFlags, ['false']);
+
+    accepted = false;
+    lifecycle = 'RELEASE_LIFECYCLE_STATE_PUBLISHED';
+    commitError = 'Invalid version code';
+    await assert.rejects(release('production'), /Invalid version code/);
+    assert.deepEqual(manualFlags, ['false', 'false']);
+    assert.deepEqual(calls.at(-1), ['DELETE', edit]);
+
+    const warnings = t.mock.method(console, 'warn', () => {});
+    commitError =
+      'Changes cannot be sent for review automatically. Please set the query parameter changesNotSentForReview to true.';
+    await release('production');
+    assert.equal(warnings.mock.callCount(), 1);
+    assert.match(
+      warnings.mock.calls[0].arguments[0],
+      /falta enviar a revisión/,
+    );
+    assert.deepEqual(manualFlags, ['false', 'false', 'false', 'true']);
+    assert.deepEqual(calls.slice(-3), [
+      ['PUT', edit + '/tracks/production'],
+      ['POST', edit + ':commit'],
+      ['POST', edit + ':commit'],
+    ]);
   } finally {
     globalThis.fetch = originalFetch;
     if (originalToken === undefined) delete process.env.PLAY_ACCESS_TOKEN;
