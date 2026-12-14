@@ -1,3 +1,8 @@
+import { readSyncRevisions, startLiveSync, type SyncRevisions } from './live-sync';
+import { confirmMirrorChecked, notifyMirrorUpdated } from './sync-notifications';
+import { queryClient } from '@/lib/query-provider';
+import { beginSyncActivity } from './sync-activity';
+import { syncChecklistProgress } from './db/checklist-progress';
 import { getGemaPermissions, normalizeGemaRole } from '@/types/gema-role';
 import { supabase } from '@/lib/supabase';
 import { DatabaseService } from './db';
@@ -6,7 +11,9 @@ import { supabaseElectricalPanelService } from './supabase-electrical-panel.serv
 import { supabaseGroundingWellService } from './supabase-grounding-well.service';
 import { supabaseAuditStorageService } from './supabase-audit-storage.service';
 import { checklistStorageService } from './checklist-storage.service';
-import NetInfo from '@react-native-community/netinfo';
+import NetInfo, { type NetInfoState } from '@react-native-community/netinfo';
+import { syncQrReports } from './db/qr-reports';
+import { hasPendingChecklistUpload } from './db/checklist';
 import type { ChecklistPropertyTemplate } from '@/types/checklist';
 import { syncQueue } from './sync-queue';
 import { replaceProviderFindings } from './db/provider-findings';
@@ -16,10 +23,9 @@ import {
   replaceExtraordinaryChecklists,
   type ExtraordinaryChecklist,
 } from './db/extraordinary-checklists';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
-interface NetworkState {
-  isConnected: boolean | null;
+function canReachNetwork(state: NetInfoState) {
+  return state.isConnected === true && state.isInternetReachable !== false;
 }
 
 // --- Constants ---
@@ -31,6 +37,7 @@ const MIN_PULL_INTERVAL_MS = 5 * 60 * 1000;
 
 /** Polling interval for background sync checks */
 const POLL_INTERVAL_MS = 30000;
+const CHECKLIST_RETRY_INTERVAL_MS = 120_000;
 
 const AUDIT_PHOTO_UPLOAD_TIMEOUT_MS = 60000;
 const AUDIT_SESSION_UPSERT_TIMEOUT_MS = 45000;
@@ -242,10 +249,25 @@ async function safeFetch<T = any>(
       console.error('[SYNC] Supabase query error:', error.message || error);
       return { data: null, failed: true };
     }
-    return { data: data ?? [], failed: false };
+    return { data, failed: data === null };
   } catch (err) {
     console.error('[SYNC] Supabase query exception:', err);
     return { data: null, failed: true };
+  }
+}
+
+async function fetchMirrorPages<T = any>(
+  enabled: boolean,
+  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: any }>,
+): Promise<{data: T[] | null; failed: boolean}> {
+  if (!enabled) return { data: null, failed: false };
+  const rows: T[] = [];
+  const size = 500;
+  for (let offset = 0; ; offset += size) {
+    const next = await safeFetch<T>(() => page(offset, offset + size - 1));
+    if (next.failed || !next.data) return {data: null, failed: true};
+    rows.push(...next.data);
+    if (next.data.length < size) return {data: rows, failed: false};
   }
 }
 
@@ -383,6 +405,7 @@ export interface TriggerSyncOptions {
 
 class SyncService {
   private isConnected = false;
+  private nextChecklistRetryAt = 0;
   private pollIntervalId: ReturnType<typeof setInterval> | null = null;
   private isSyncing = false;
   private isPushing = false;
@@ -390,15 +413,16 @@ class SyncService {
   private currentSyncPromise: Promise<boolean> | null = null;
   private syncOperationLock: Promise<void> = Promise.resolve();
   private netInfoUnsubscribe: (() => void) | null = null;
-  private reconnectPullTimeoutId: ReturnType<typeof setTimeout> | null = null;
   private initialized = false;
   private lastPullTimestamp = 0;
+  private lastPullIncomplete = false;
+  private stopLiveSync: (() => void) | null = null;
+  private mirrorVersions: { user: string; revisions: SyncRevisions; refreshBy: number } | null = null;
+  private pullWaitingForSession = false;
 
   // --- Centralized sync orchestrator state ---
   /** Monotonic counter for correlating sync operations in logs */
   private syncCounter = 0;
-  /** Timestamp of last completed full sync (push + pull) */
-  private lastFullSyncTimestamp = 0;
   /** Timestamp of last full sync attempt, including failed pulls */
   private lastFullSyncAttemptTimestamp = 0;
   /** If a sync is requested while one is running, store ONE pending reason */
@@ -410,7 +434,6 @@ class SyncService {
   private isFullSyncing = false;
   /** Minimum ms between full sync attempts — prevents boot/navigation duplicates */
   private static readonly FULL_SYNC_DEDUP_MS = 60_000;
-  private static readonly RECONNECT_PULL_DELAY_MS = 60_000;
   /** Initial mirror readiness state after first successful full sync */
   private _isInitialSyncDone = false;
   /** One-time listeners fired when initial sync becomes ready */
@@ -424,23 +447,6 @@ class SyncService {
     return (
       this.isFullSyncing || this.isSyncing || this.currentSyncPromise !== null
     );
-  }
-
-  async getLastSyncTimestamp(): Promise<number> {
-    if (this.lastFullSyncTimestamp > 0) {
-      return this.lastFullSyncTimestamp;
-    }
-    try {
-      const val = await AsyncStorage.getItem('@sync:last-sync-timestamp');
-      if (val) {
-        const ts = Number(val);
-        this.lastFullSyncTimestamp = ts;
-        return ts;
-      }
-    } catch (e) {
-      console.warn('[SyncService] Error reading last sync timestamp:', e);
-    }
-    return 0;
   }
 
   onReady(listener: () => void): () => void {
@@ -513,7 +519,7 @@ class SyncService {
 
   async pullInventoryForProperty(propertyId: string) {
     const network = await NetInfo.fetch();
-    if (!network.isConnected || network.isInternetReachable === false) {
+    if (!canReachNetwork(network)) {
       throw new Error('Conéctate a internet para descargar el inventario.');
     }
 
@@ -576,6 +582,9 @@ class SyncService {
     await DatabaseService.ensureInitialized();
     this.registerSyncHandlers();
     this.initListeners();
+    this.stopLiveSync = startLiveSync(async () => {
+      await this.pullData(true, false, true);
+    }, () => { this.mirrorVersions = null; });
   }
 
   private initListeners() {
@@ -588,18 +597,17 @@ class SyncService {
     }, POLL_INTERVAL_MS);
 
     // Network event listener
-    this.netInfoUnsubscribe = NetInfo.addEventListener(
-      (state: NetworkState) => {
-        const wasConnected = this.isConnected;
-        this.isConnected = state.isConnected ?? false;
-        if (this.isConnected && !wasConnected) {
-          this.syncOnReconnect();
-        }
-      },
-    );
+    this.netInfoUnsubscribe = NetInfo.addEventListener(state => {
+      void this.handleNetworkState(state).catch(error =>
+        console.error('[SYNC] Network change failed:', error),
+      );
+    });
   }
 
   cleanup() {
+    this.stopLiveSync?.();
+    this.stopLiveSync = null;
+    this.mirrorVersions = null;
     if (this.pollIntervalId) {
       clearInterval(this.pollIntervalId);
       this.pollIntervalId = null;
@@ -608,17 +616,14 @@ class SyncService {
       this.netInfoUnsubscribe();
       this.netInfoUnsubscribe = null;
     }
-    if (this.reconnectPullTimeoutId) {
-      clearTimeout(this.reconnectPullTimeoutId);
-      this.reconnectPullTimeoutId = null;
-    }
 
     this.initialized = false;
     this.isConnected = false;
+    this.nextChecklistRetryAt = 0;
     this.isFullSyncing = false;
     this.pendingSyncRequest = null;
-    this.lastFullSyncTimestamp = 0;
     this.lastFullSyncAttemptTimestamp = 0;
+    this.pullWaitingForSession = false;
     this.syncCounter = 0;
     this._isInitialSyncDone = false;
     this.readyListeners.clear();
@@ -639,15 +644,37 @@ class SyncService {
 
   private async checkNetworkAndMaybeSync() {
     try {
-      const state = await NetInfo.fetch();
-      const wasConnected = this.isConnected;
-      this.isConnected = state.isConnected ?? false;
-
-      if (this.isConnected && !wasConnected) {
-        this.syncOnReconnect();
-      }
+      await this.handleNetworkState(await NetInfo.fetch(), true);
     } catch (err) {
       console.error('[SYNC] Network check failed:', err);
+    }
+  }
+
+  private async handleNetworkState(state: NetInfoState, poll = false) {
+    if (!this.initialized) return;
+    const wasConnected = this.isConnected;
+    this.isConnected = canReachNetwork(state);
+    if (!this.isConnected) return;
+
+    const now = Date.now();
+    if (!wasConnected) {
+      this.nextChecklistRetryAt = now + CHECKLIST_RETRY_INTERVAL_MS;
+      await this.syncOnReconnect();
+      return;
+    }
+
+    // A failed upload can outlive a reconnect event while the network stays up.
+    if (
+      !poll ||
+      this.isSyncActive ||
+      this.isPushing ||
+      now < this.nextChecklistRetryAt
+    ) {
+      return;
+    }
+    this.nextChecklistRetryAt = now + CHECKLIST_RETRY_INTERVAL_MS;
+    if (await hasPendingChecklistUpload()) {
+      await this.pushData();
     }
   }
 
@@ -661,14 +688,9 @@ class SyncService {
 
     await this.triggerSync('reconnect', { pushOnly: true, force: true });
 
-    if (this.reconnectPullTimeoutId) {
-      clearTimeout(this.reconnectPullTimeoutId);
+    if (this.initialized && this.isConnected) {
+      await this.pullData(true, false, true);
     }
-
-    this.reconnectPullTimeoutId = setTimeout(() => {
-      this.reconnectPullTimeoutId = null;
-      void this.triggerSync('reconnect-background-pull');
-    }, SyncService.RECONNECT_PULL_DELAY_MS);
   }
 
   private isPassiveSyncReason(reason: string) {
@@ -824,6 +846,34 @@ class SyncService {
     await this._executeFullSync(reason, normalizedOptions);
   }
 
+  /** Manual refresh waits for the data to be committed before the UI rereads SQLite. */
+  async syncNow() {
+    const release = beginSyncActivity();
+    try {
+      await this.refreshNow();
+    } finally {
+      release();
+    }
+  }
+
+  private async refreshNow() {
+    await this.pushData();
+    // A passive pull may have started before this upload, or been throttled.
+    if (!(await this.pullData(true, true))) {
+      throw new Error('No se pudo actualizar la información del servidor.');
+    }
+    if (this.lastPullIncomplete) throw new Error('Algunos datos siguen pendientes de actualizar.');
+    this.markReady();
+  }
+
+  /** Resume a download deferred while Supabase was restoring the session. */
+  async resumePendingPull() {
+    if (!this.pullWaitingForSession) return;
+
+    this.pullWaitingForSession = false;
+    await this.triggerSync('auth-session-restored', { force: true });
+  }
+
   /**
    * Internal: execute push + pull cycle with structured logging.
    * After completion, drains ONE pending request if queued.
@@ -852,17 +902,6 @@ class SyncService {
         : await this.pullData(options?.force);
 
       const totalDuration = Date.now() - startTime;
-      if (pulled) {
-        this.lastFullSyncTimestamp = Date.now();
-        void AsyncStorage.setItem(
-          '@sync:last-sync-timestamp',
-          String(this.lastFullSyncTimestamp),
-        ).catch(err => {
-          console.warn('[SYNC] Failed to persist sync timestamp:', err);
-        });
-      } else {
-        log(`[SYNC#${syncId}] Pull skipped — not updating dedup timestamp`);
-      }
       if (!options?.pushOnly && pulled) {
         this.markReady();
       }
@@ -903,8 +942,7 @@ class SyncService {
 
       try {
         const state = await NetInfo.fetch();
-        this.isConnected = state.isConnected ?? false;
-        if (!this.isConnected || state.isInternetReachable === false) return;
+        if (!canReachNetwork(state)) return;
 
         log('[SYNC] Starting Batch Upload...');
 
@@ -925,6 +963,8 @@ class SyncService {
 
         // 5. Sync Audit Sessions
         await this.syncPendingAuditSessions();
+
+        await syncQrReports();
 
         // 6. Sync generic checklist responses
         await this.syncPendingChecklistResponses();
@@ -978,6 +1018,7 @@ class SyncService {
       return;
 
     for (const item of ownItems) {
+      let responseConflict = false;
       try {
         await DatabaseService.updateOfflineChecklistResponseStatus(
           item.local_id,
@@ -999,6 +1040,7 @@ class SyncService {
           if (
             photo.status === 'synced' &&
             photo.remote_bucket &&
+            photo.remote_bucket !== 'missing_evidence' &&
             photo.remote_path &&
             photo.remote_public_url
           ) {
@@ -1019,30 +1061,16 @@ class SyncService {
               'syncing',
             );
 
-            let uploaded;
-            try {
-              uploaded = await checklistStorageService.uploadPhoto({
-                uri: photo.local_uri,
-                userId: item.user_created,
-                equipoId: item.equipo_id,
-                questionId: photo.question_id || undefined,
-                kind: photo.kind,
-              });
-            } catch (err) {
-              if (this.isFileNotFoundError(err)) {
-                console.warn(
-                  '[SYNC-CHECKLIST] Skipping missing photo:',
-                  photo.local_uri,
-                );
-                uploaded = {
-                  bucket: 'missing_evidence',
-                  path: 'file_not_found',
-                  public_url: 'file_not_found',
-                };
-              } else {
-                throw err;
-              }
-            }
+            const uploaded = await checklistStorageService.uploadPhoto({
+              uri: photo.local_uri,
+              userId: item.user_created,
+              equipoId: item.equipo_id,
+              clientSubmissionId: item.client_submission_id,
+              photoId: photo.id,
+              periodStart: item.period_start,
+              questionId: photo.question_id || undefined,
+              kind: photo.kind,
+            });
 
             const uploadedRef = {
               bucket: uploaded.bucket,
@@ -1095,7 +1123,17 @@ class SyncService {
             ignoreDuplicates: true,
           });
 
-        if (error) throw error;
+        if (error) {
+          const duplicate = this.isUniqueConflict(error);
+          const checkPreviousAttempt =
+            item.status !== 'pending' &&
+            (duplicate || error.code === '42501' || error.code?.startsWith('23'));
+          // A lost acknowledgement can precede removal of a schedule or assignment.
+          if (!checkPreviousAttempt || !(await this.hasAcceptedChecklist(item))) {
+            responseConflict = duplicate;
+            throw error;
+          }
+        }
 
         await DatabaseService.updateOfflineChecklistResponseStatus(
           item.local_id,
@@ -1103,17 +1141,28 @@ class SyncService {
         );
       } catch (error) {
         const message = this.getErrorMessage(error);
-        const isConflict = this.isUniqueConflict(error);
         await DatabaseService.updateOfflineChecklistResponseStatus(
           item.local_id,
-          isConflict ? 'conflict' : 'error',
-          isConflict
+          responseConflict ? 'conflict' : 'error',
+          responseConflict
             ? 'Conflicto: ya existe un checklist remoto para este equipo y periodo.'
             : message,
         );
         console.error(`[SYNC-CHECKLIST] Failed for ${item.local_id}:`, error);
       }
     }
+  }
+
+  private async hasAcceptedChecklist(item: OfflineChecklistResponse) {
+    const { data, error } = await supabase
+      .from('checklist_response')
+      .select('client_submission_id')
+      .eq('client_submission_id', item.client_submission_id)
+      .eq('user_created', item.user_created)
+      .eq('equipo_id', item.equipo_id)
+      .maybeSingle();
+    if (error) throw error;
+    return data?.client_submission_id === item.client_submission_id;
   }
 
   private isUniqueConflict(error: unknown) {
@@ -1925,18 +1974,31 @@ class SyncService {
   // ----------------------------------------------------------------
   // PULL DATA — with limits and error checking
   // ----------------------------------------------------------------
-  async pullData(force = false): Promise<boolean> {
+  async pullData(force = false, fresh = false, automatic = false): Promise<boolean> {
     await DatabaseService.ensureInitialized();
-    if (this.currentSyncPromise) return this.currentSyncPromise;
+    // A change detected after the current download began needs its own revision check.
+    if (fresh || automatic) {
+      while (this.currentSyncPromise) await this.currentSyncPromise;
+    } else if (this.currentSyncPromise) return this.currentSyncPromise;
 
     this.currentSyncPromise = this.runSerializedSyncOperation(async () => {
       try {
         const state = await NetInfo.fetch();
-        this.isConnected = state.isConnected ?? false;
-        if (!this.isConnected || state.isInternetReachable === false) {
+        if (!canReachNetwork(state)) {
           log('[SYNC] Pull skipped — offline');
           return false;
         }
+
+        const {
+          data: { session },
+          error: sessionError,
+        } = await supabase.auth.getSession();
+        if (sessionError || !session) {
+          this.pullWaitingForSession = true;
+          log('[SYNC] Pull deferred — Supabase session unavailable');
+          return false;
+        }
+        this.pullWaitingForSession = false;
 
         // Throttle: skip if last pull was less than MIN_PULL_INTERVAL_MS ago
         const now = Date.now();
@@ -1945,14 +2007,26 @@ class SyncService {
           return true;
         }
 
+        const currentUserId = session.user.id;
+        const revisions = await readSyncRevisions();
+        const previous = this.mirrorVersions;
+        // Recheck assignments and time-based expiry even when no database row changes.
+        const full = fresh || !revisions || !previous || previous.user !== currentUserId
+          || now >= previous.refreshBy || previous.revisions.catalog !== revisions.catalog;
+        const inventoryChanged = full || previous?.revisions.inventory !== revisions?.inventory;
+        const maintenanceChanged = full || previous?.revisions.maintenance !== revisions?.maintenance;
+        const checklistChanged = full || previous?.revisions.checklist !== revisions?.checklist;
+        if (!full && !inventoryChanged && !maintenanceChanged && !checklistChanged) {
+          this.lastPullTimestamp = now;
+          confirmMirrorChecked(currentUserId);
+          return true;
+        }
+        // Older databases keep the existing pull cadence until the migration is installed.
+        if (automatic && !revisions && now - this.lastPullTimestamp < MIN_PULL_INTERVAL_MS) return true;
         this.isSyncing = true;
         log('Starting Down-Sync...');
-
-        const localSession = await DatabaseService.getSession();
-        const currentUserId = localSession?.user_id || null;
-        const currentLocalUser = currentUserId
-          ? await DatabaseService.getLocalUserById(currentUserId)
-          : null;
+        const currentLocalUser =
+          await DatabaseService.getLocalUserById(currentUserId);
         const currentRole =
           currentLocalUser &&
           typeof currentLocalUser === 'object' &&
@@ -1966,7 +2040,7 @@ class SyncService {
 
         // 1. Fetch user properties FIRST to filter equipments by assigned properties
         log('[SYNC] Fetching user properties...');
-        const userPropertiesResult = await safeFetch(async () => {
+        const userPropertiesResult = inventoryChanged ? await safeFetch(async () => {
           if (currentRole === 'PROVEEDOR' && currentUserId) {
             const { data, error } = await supabase.rpc(
               'list_gema_provider_properties',
@@ -1994,7 +2068,7 @@ class SyncService {
           }
 
           return query;
-        });
+        }) : {data: null, failed: false};
 
         let assignedPropertyIds: string[] | null = null;
         const isRestricted =
@@ -2019,6 +2093,7 @@ class SyncService {
           log('[SYNC] Syncing equipos for an unrestricted role');
         }
 
+        const skipped = { data: null, failed: false } as const;
         // Fetch all other tables in parallel WITH limits and error checking
         const [
           equiposResult,
@@ -2041,29 +2116,29 @@ class SyncService {
           checklistSchedulesResult,
           checklistPropertyTemplatesResult,
         ] = await Promise.all([
-          isRestricted && userPropertiesResult.failed
+          !inventoryChanged ? skipped : isRestricted && userPropertiesResult.failed
             ? Promise.resolve({ data: null, failed: true })
             : fetchEquiposPaginated(assignedPropertyIds || undefined),
-          safeFetch(() =>
-            supabase.from('properties').select('*').limit(SYNC_ROW_LIMIT),
+          fetchMirrorPages(full, (from, to) =>
+            supabase.from('properties').select('*').order('id').range(from, to),
           ),
-          safeFetch(() =>
-            supabase.from('instrumentos').select('*').limit(SYNC_ROW_LIMIT),
+          fetchMirrorPages(full, (from, to) =>
+            supabase.from('instrumentos').select('*').order('id').range(from, to),
           ),
-          safeFetch(() =>
-            supabase.from('sistemas').select('*').limit(SYNC_ROW_LIMIT),
+          fetchMirrorPages(full, (from, to) =>
+            supabase.from('sistemas').select('*').order('id').range(from, to),
           ),
-          safeFetch(() =>
-            supabase.from('equipamentos').select('*').limit(SYNC_ROW_LIMIT),
+          fetchMirrorPages(full, (from, to) =>
+            supabase.from('equipamentos').select('*').order('id').range(from, to),
           ),
-          safeFetch(() =>
+          fetchMirrorPages(full, (from, to) =>
             supabase
               .from('preguntas_equipamento')
               .select('*')
               .eq('activa', true)
-              .limit(SYNC_ROW_LIMIT),
+              .order('id').range(from, to),
           ),
-          safeFetch(() =>
+          fetchMirrorPages(full, (from, to) =>
             supabase
               .from('audit_questions')
               .select(
@@ -2071,49 +2146,49 @@ class SyncService {
               )
               .eq('is_active', true)
               .order('question_text', { ascending: true })
-              .limit(SYNC_ROW_LIMIT),
+              .order('id').range(from, to),
           ),
-          safeFetch(() =>
+          fetchMirrorPages(full, (from, to) =>
             supabase
               .from('equipamentos_property')
               .select('*')
-              .limit(SYNC_ROW_LIMIT),
+              .order('id_property').order('id_equipamentos').range(from, to),
           ),
-          safeFetch(() =>
+          fetchMirrorPages(maintenanceChanged, (from, to) =>
             supabase
               .from('mantenimientos')
               .select(
                 `id, dia_programado, tipo_mantenimiento, observations, estatus, codigo, id_equipo, id_sesion`,
               )
               .order('dia_programado', { ascending: true })
-              .limit(SYNC_ROW_LIMIT),
+              .order('id').range(from, to),
           ),
-          safeFetch(() =>
+          fetchMirrorPages(maintenanceChanged, (from, to) =>
             supabase
               .from('sesion_mantenimiento')
               .select('*')
-              .limit(SYNC_ROW_LIMIT),
+              .order('id').range(from, to),
           ),
-          safeFetch(() =>
+          fetchMirrorPages(maintenanceChanged, (from, to) =>
             supabase
               .from('user_sesion_mantenimiento')
               .select('id_user, id_sesion')
-              .limit(SYNC_ROW_LIMIT),
+              .order('id_user').order('id_sesion').range(from, to),
           ),
-          safeFetch(() =>
+          fetchMirrorPages(maintenanceChanged, (from, to) =>
             supabase
               .from('sesion_mantenimiento_fotos')
               .select('*')
-              .limit(SYNC_ROW_LIMIT),
+              .order('id').range(from, to),
           ),
-          safeFetch(() => {
+          fetchMirrorPages(maintenanceChanged, (from, to) => {
             let query = supabase
               .from('audit_sessions')
               .select(
                 'client_submission_id, property_id, auditor_id, created_by, scheduled_for, status, started_at, submitted_at, audit_payload, summary, created_at',
               )
               .order('created_at', { ascending: false })
-              .limit(SYNC_ROW_LIMIT);
+              .order('id').range(from, to);
 
             if (currentUserId && !canSeeAllAuditSessions) {
               query = query.eq('auditor_id', currentUserId);
@@ -2121,34 +2196,34 @@ class SyncService {
 
             return query;
           }),
-          safeFetch(() =>
-            supabase.from('marca').select('*').limit(SYNC_ROW_LIMIT),
+          fetchMirrorPages(full, (from, to) =>
+            supabase.from('marca').select('*').order('id').range(from, to),
           ),
-          safeFetch(() =>
+          fetchMirrorPages(full, (from, to) =>
             supabase
               .from('equipamento_marca')
               .select('*')
-              .limit(SYNC_ROW_LIMIT),
+              .order('id_equipamento').order('id_marca').range(from, to),
           ),
-          safeFetch(() =>
+          fetchMirrorPages(full, (from, to) =>
             supabase
               .from('checklist_workday_config')
               .select('*')
-              .limit(SYNC_ROW_LIMIT),
+              .order('id').range(from, to),
           ),
-          safeFetch(() =>
+          fetchMirrorPages(full, (from, to) =>
             supabase
               .from('checklist_workday_exceptions')
               .select('*')
-              .limit(SYNC_ROW_LIMIT),
+              .order('id').range(from, to),
           ),
-          safeFetch(() =>
+          fetchMirrorPages(full, (from, to) =>
             supabase
               .from('checklist_schedules')
               .select('*')
-              .limit(SYNC_ROW_LIMIT),
+              .order('id').range(from, to),
           ),
-          fetchChecklistPropertyTemplates(),
+          full ? fetchChecklistPropertyTemplates() : skipped,
         ]);
 
         log('[SYNC] Pull table counts', {
@@ -2198,6 +2273,14 @@ class SyncService {
           );
         }
 
+        const {
+          data: { session: currentSession },
+        } = await supabase.auth.getSession();
+        if (currentSession?.user.id !== currentUserId) {
+          log('[SYNC] Pull discarded — Supabase session changed');
+          return false;
+        }
+
         // Pass null for failed tables — bulkInsertMirrorData will skip them
         await DatabaseService.bulkInsertMirrorData(
           equiposResult.data,
@@ -2230,7 +2313,7 @@ class SyncService {
 
         if (
           currentUserId &&
-          ['TECNICO', 'TECNICO_REMS'].includes(currentRole)
+          checklistChanged && ['TECNICO', 'TECNICO_REMS'].includes(currentRole)
         ) {
           const result = await safeFetch(async () => {
             const findings: ProviderFinding[] = [];
@@ -2248,6 +2331,7 @@ class SyncService {
                 return { data: findings, error: null };
             }
           });
+          if (result.failed) failedTables.push('provider_equipment_findings');
           if (result.data !== null) {
             await replaceProviderFindings(currentUserId, result.data);
           }
@@ -2265,6 +2349,7 @@ class SyncService {
               if (data.length < pageSize) return { data: rows, error: null };
             }
           });
+          if (assignments.failed) failedTables.push('extraordinary_checklist_assignments');
           if (assignments.data !== null) {
             await replaceExtraordinaryChecklists(
               currentUserId,
@@ -2273,6 +2358,21 @@ class SyncService {
           }
         }
 
+        if (checklistChanged) await syncChecklistProgress(currentUserId);
+        this.lastPullIncomplete = failedTables.length > 0;
+        if (revisions && !this.lastPullIncomplete) {
+          let refreshBy = full ? now + 60 * 60_000 : previous!.refreshBy;
+          for (const assignment of userPropertiesResult.data ?? []) {
+            const expiry = Date.parse(assignment.expires_at ?? '');
+            if (expiry > now) refreshBy = Math.min(refreshBy, expiry);
+          }
+          this.mirrorVersions = { user: currentUserId, revisions, refreshBy };
+        } else {
+          this.mirrorVersions = null;
+        }
+        if (!this.lastPullIncomplete) confirmMirrorChecked(currentUserId, true);
+        notifyMirrorUpdated();
+        void queryClient.invalidateQueries();
         this.lastPullTimestamp = Date.now();
         log('Down-Sync Completed.');
         return true;

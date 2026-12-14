@@ -8,5 +8,14 @@
   "20261127130000_extraordinary_checklist_assignments.sql",
   "20261127225000_optimize_equipment_read_policy.sql",
   "20261130160000_read_only_auditor_checklists.sql",
-  "20261130161000_read_only_auditor_checklist_content.sql"
+  "20261130161000_read_only_auditor_checklist_content.sql",
+  "20261207120000_property_checklist_location_radius.sql",
+  "20261207143000_checklist_component_assets.sql",
+  "20261207150000_checklist_property_coordinates.sql",
+  "20261211170000_checklist_qr_reports.sql",
+  "20261211180000_gema_sync_revisions.sql",
+  "20261211191000_checklist_asset_exceptions.sql",
+  "20261211193000_checklist_template_library.sql",
+  "20261211193500_configure_checklist_components.sql",
+  "20261211200000_private_checklist_location.sql"
 ]

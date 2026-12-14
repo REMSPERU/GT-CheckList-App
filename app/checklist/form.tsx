@@ -7,10 +7,16 @@ import React, {
   useState,
 } from 'react';
 import { Image } from 'expo-image';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useMirrorRevision } from '@/services/sync-notifications';
+import { Stack, useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
+import { useQuery } from '@tanstack/react-query';
+import type { QREquipmentRouteParams } from '@/types/qr-equipment';
+import { ChecklistScanExpiredError } from '@/services/checklist-qr-scan';
+import { getChecklistComponents } from '@/services/db/queries';
 import { ChecklistReview } from '@/components/maintenance/checklist/checklist-review';
 import { GemaPropertyAccess } from '@/components/gema-property-access';
 import {
+  BackHandler,
   FlatList,
   ScrollView,
   StyleSheet,
@@ -25,9 +31,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { persistLocalPhoto, saveToGallery } from '@/lib/photo-storage';
 import { Ionicons } from '@expo/vector-icons';
+import NetInfo from '@react-native-community/netinfo';
 
 import { AppAlertModal } from '@/components/app-alert-modal';
 import { CameraSourceSheet } from '@/components/maintenance/camera-source-sheet';
+import { ChecklistVerificationGate, useChecklistVisit, ChecklistVisitStatus } from '@/components/maintenance/checklist/checklist-verification-gate';
 import { QuestionChecklistItem } from '@/components/maintenance/checklist/question-checklist-item';
 import type {
   ChecklistQuestionAnswer,
@@ -38,12 +46,17 @@ import { supabase } from '@/lib/supabase';
 import type { StoredPhotoRef } from '@/services/checklist-storage.service';
 import { supabaseChecklistScheduleService } from '@/services/supabase-checklist-schedule.service';
 import { DatabaseService } from '@/services/database';
+import { getAssetChecklistExclusions } from '@/services/checklist-asset-exclusions';
 import { getChecklistPropertyTemplate } from '@/services/checklist-property-template';
 import { useUserRole } from '@/hooks/use-user-role';
 import { syncService } from '@/services/sync';
 import { getLocalProviderFindings } from '@/services/db/provider-findings';
 import type { ProviderFinding } from '@/types/provider-finding';
 import { getLocalExtraordinaryChecklists } from '@/services/db/extraordinary-checklists';
+import { useAuth } from '@/contexts/AuthContext';
+import {
+  type ChecklistVerification,
+} from '@/types/checklist-verification';
 
 type AnswerErrors = Record<string, { observation?: string; photos?: string }>;
 type EquipmentOperationalStatus = 'operativo' | 'stand_by' | 'inoperativo';
@@ -64,6 +77,7 @@ interface ChecklistAnswersJson {
   respuestas: ChecklistAnswerJsonItem[];
   checklist_template_id?: string;
   provider_finding_ids?: string[];
+  verification?: ChecklistVerification;
   resumen: {
     total_preguntas: number;
     total_ok: number;
@@ -422,36 +436,125 @@ const ChecklistQuestionRow = memo(function ChecklistQuestionRow({
 export default function ChecklistFormScreen() {
   const params = useLocalSearchParams<{
     buildingId?: string;
+    equipamentoId?: string;
     equipoId?: string;
   }>();
-  const { canUseChecklists, canSubmitChecklists } = useUserRole();
+  const { canUseChecklists, canSubmitChecklists, isTechnician } = useUserRole();
+  const isFocused = useIsFocused();
+  if (isTechnician && !isFocused) return null;
 
   return (
     <GemaPropertyAccess
       enabled={canUseChecklists}
       propertyId={params.buildingId}
       equipmentId={params.equipoId}>
-      {canSubmitChecklists ? <ChecklistFormScreenContent /> : <ChecklistReview />}
+      {canSubmitChecklists ? (
+        <ChecklistVerificationGate
+          propertyId={params.buildingId ?? ''}
+          equipmentTypeId={params.equipamentoId ?? ''}
+          equipmentId={params.equipoId ?? ''}>
+          <ChecklistAssetVisit />
+        </ChecklistVerificationGate>
+      ) : (
+        <ChecklistReview />
+      )}
     </GemaPropertyAccess>
   );
 }
 
-function ChecklistFormScreenContent() {
-  const router = useRouter();
-  const { canScheduleChecklists, isTechnician } = useUserRole();
-  const params = useLocalSearchParams<{
-    buildingId: string;
-    buildingName: string;
-    equipamentoId: string;
-    equipamentoNombre: string;
-    frecuencia: string;
-    equipoId: string;
-    equipoCodigo: string;
-    equipoUbicacion: string;
-    equipoDetalleUbicacion?: string;
-    extraordinaryId?: string;
-  }>();
+type ChecklistParams = QREquipmentRouteParams & { extraordinaryId?: string };
 
+function ChecklistAssetVisit() {
+  const params = useLocalSearchParams<ChecklistParams>();
+  const router = useRouter();
+  const [selected, setSelected] = useState<QREquipmentRouteParams | null>(null);
+  const parentId = params.equipoId;
+  const components = useQuery({
+    queryKey: ['checklist-components', params.buildingId, parentId],
+    networkMode: 'always',
+    enabled: !params.extraordinaryId,
+    queryFn: () => getChecklistComponents(params.buildingId, parentId),
+  });
+  const back = useCallback(() => {
+    if (selected) setSelected(null);
+    else router.back();
+  }, [router, selected]);
+  useFocusEffect(
+    useCallback(() => {
+      if (!selected) return;
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        setSelected(null);
+        return true;
+      });
+      return () => sub.remove();
+    }, [selected]),
+  );
+
+  if (!params.extraordinaryId && components.isPending)
+    return <ActivityIndicator />;
+  if (!params.extraordinaryId && components.isError) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <Text>No se pudo cargar el inventario.</Text>
+        <Pressable onPress={() => void components.refetch()}>
+          <Text>Reintentar</Text>
+        </Pressable>
+        <Pressable onPress={back}>
+          <Text>Volver</Text>
+        </Pressable>
+      </SafeAreaView>
+    );
+  }
+  if (!params.extraordinaryId && !selected && components.data?.length) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <ScrollView contentContainerStyle={{ padding: 20, gap: 14 }}>
+          <Pressable accessibilityRole="button" onPress={back}>
+            <Text>Volver</Text>
+          </Pressable>
+          <Text style={styles.title}>
+            {params.equipoCodigo}
+          </Text>
+          <ChecklistVisitStatus />
+          <Text style={styles.scheduleTitle}>Selecciona un subcomponente</Text>
+          {components.data.map(item => (
+            <Pressable
+              key={item.equipoId}
+              accessibilityRole="button"
+              style={styles.scheduleCard}
+              onPress={() => setSelected(item)}>
+              <Text style={styles.scheduleTitle}>{item.equipamentoNombre}</Text>
+              <Text>{item.equipoCodigo}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+  return (
+    <>
+      <Stack.Screen options={{ gestureEnabled: !selected }} />
+      <ChecklistFormScreenContent
+        key={params.extraordinaryId ?? selected?.equipoId ?? params.equipoId}
+        params={selected ?? params}
+        onBack={back}
+      />
+    </>
+  );
+}
+
+function ChecklistFormScreenContent({
+  params,
+  onBack,
+}: {
+  params: ChecklistParams;
+  onBack: () => void;
+}) {
+  const router = useRouter();
+  const { user } = useAuth();
+  const mirrorRevision = useMirrorRevision();
+  const signedInUserId = user?.id;
+  const { canScheduleChecklists, isTechnician } = useUserRole();
   const [questions, setQuestions] = useState<PreguntaEquipamento[]>([]);
   const [providerFindings, setProviderFindings] = useState<ProviderFinding[]>(
     [],
@@ -472,10 +575,13 @@ function ChecklistFormScreenContent() {
   });
   const [isCameraSheetVisible, setIsCameraSheetVisible] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const photoInFlight = useRef(false);
+  const [isAttachingPhoto, setIsAttachingPhoto] = useState(false);
+  const saveInFlight = useRef(false);
   const [isSaving, setIsSaving] = useState(false);
   const [schedulePreview, setSchedulePreview] =
     useState<ChecklistSchedulePreview>({
-      isLoading: false,
+      isLoading: Boolean(params.buildingId && params.equipamentoId),
       hasSchedule: false,
       allowed: true,
       message: 'No hay programacion activa para este checklist.',
@@ -599,6 +705,24 @@ function ChecklistFormScreenContent() {
             );
 
         if (rows.length === 0) {
+          const network = await NetInfo.fetch();
+          const isOnline =
+            network.isConnected && network.isInternetReachable !== false;
+          const session = isOnline
+            ? (await supabase.auth.getSession()).data.session
+            : null;
+          if (!session) {
+            if (isMounted) {
+              setQuestions([]);
+              setAnswers({});
+              showAppAlert(
+                'Preguntas no disponibles',
+                'Conéctate e inicia sesión para descargar las preguntas del checklist.',
+              );
+            }
+            return;
+          }
+
           const { data, error } = await supabase
             .from('preguntas_equipamento')
             .select('*')
@@ -613,6 +737,10 @@ function ChecklistFormScreenContent() {
           rows = (data || []) as PreguntaEquipamento[];
         }
 
+        if (params.equipoId) {
+          const excluded = await getAssetChecklistExclusions(params.equipoId);
+          rows = rows.filter(row => !excluded.has(row.id));
+        }
         if (!isMounted) return;
         setQuestions(rows);
 
@@ -644,7 +772,7 @@ function ChecklistFormScreenContent() {
     return () => {
       isMounted = false;
     };
-  }, [params.buildingId, params.equipamentoId, showAppAlert]);
+  }, [params.buildingId, params.equipamentoId, params.equipoId, showAppAlert]);
 
   useEffect(() => {
     let isMounted = true;
@@ -653,8 +781,6 @@ function ChecklistFormScreenContent() {
       if (!params.buildingId || !params.equipamentoId) {
         return;
       }
-
-      setSchedulePreview(prev => ({ ...prev, isLoading: true }));
 
       if (params.extraordinaryId) {
         const session = await DatabaseService.getSession().catch(() => null);
@@ -795,8 +921,8 @@ function ChecklistFormScreenContent() {
           hasSchedule: false,
           allowed: true,
           message:
-            'No se pudo validar la programacion remota. Se usara la validacion local disponible.',
-          hint: 'El calendario global local permite llenar hoy; la sincronizacion confirmara el registro cuando vuelva la conexion.',
+            'Se usará el calendario descargado para esta inspección.',
+          hint: 'Puedes completar la inspección sin conexión.',
           frequency: '',
           currentCount: 0,
           occurrencesPerDay: null,
@@ -814,6 +940,7 @@ function ChecklistFormScreenContent() {
       isMounted = false;
     };
   }, [
+    mirrorRevision,
     isTechnician,
     params.buildingId,
     params.equipoId,
@@ -843,6 +970,7 @@ function ChecklistFormScreenContent() {
 
   const openCameraSheet = useCallback(
     (onUriSelected: (uri: string) => void) => {
+      if (photoInFlight.current || saveInFlight.current) return;
       onPhotoSelectedRef.current = onUriSelected;
       setIsCameraSheetVisible(true);
     },
@@ -852,29 +980,37 @@ function ChecklistFormScreenContent() {
   const handleTakePhoto = useCallback(async () => {
     setIsCameraSheetVisible(false);
 
-    const hasCameraPermission = await ensureImagePermission('camera', {
-      deniedMessage: 'Debe habilitar acceso a la camara para tomar fotos.',
-    });
-    if (!hasCameraPermission) {
-      onPhotoSelectedRef.current = null;
-      return;
-    }
-
-    const result = await ImagePicker.launchCameraAsync({
-      mediaTypes: ['images'],
-      allowsEditing: false,
-      quality: 0.5,
-    });
-
-    if (!result.canceled && result.assets.length > 0) {
-      const rawUri = result.assets[0].uri;
-      const photoUri = await persistLocalPhoto(rawUri);
-      await saveToGallery(photoUri);
-      onPhotoSelectedRef.current?.(photoUri);
-    }
-
+    const onSelected = onPhotoSelectedRef.current;
     onPhotoSelectedRef.current = null;
-  }, []);
+    if (!onSelected || photoInFlight.current || saveInFlight.current) return;
+    photoInFlight.current = true;
+    setIsAttachingPhoto(true);
+    try {
+      const granted = await ensureImagePermission('camera', {
+        deniedMessage: 'Debe habilitar el acceso a la cámara para tomar fotos.',
+      });
+      if (!granted) return;
+
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ['images'],
+        allowsEditing: false,
+        quality: 0.5,
+      });
+      if (result.canceled || !result.assets.length) return;
+
+      const photoUri = await persistLocalPhoto(result.assets[0].uri);
+      onSelected(photoUri);
+      void saveToGallery(photoUri);
+    } catch {
+      showAppAlert(
+        'Foto no guardada',
+        'Vuelve a tomar la foto para adjuntarla al checklist.',
+      );
+    } finally {
+      photoInFlight.current = false;
+      setIsAttachingPhoto(false);
+    }
+  }, [showAppAlert]);
 
   const handleCloseCameraSheet = useCallback(() => {
     setIsCameraSheetVisible(false);
@@ -1023,7 +1159,9 @@ function ChecklistFormScreenContent() {
     periodStart,
   ]);
 
+  const visit = useChecklistVisit();
   const handleSave = useCallback(async () => {
+    if (photoInFlight.current || saveInFlight.current) return;
     if (schedulePreview.isLoading) {
       showAppAlert(
         'Validando programacion',
@@ -1063,15 +1201,16 @@ function ChecklistFormScreenContent() {
       return;
     }
 
+    saveInFlight.current = true;
+    let saved = false;
     setIsSaving(true);
     try {
-      const { data } = await supabase.auth.getUser().catch(() => ({
-        data: { user: null },
-      }));
-      const localSession = data.user
-        ? null
-        : await DatabaseService.getSession();
-      const userId = data.user?.id || localSession?.user_id;
+      const verification = isTechnician ? await visit?.verify() : null;
+      if (isTechnician && !verification) return;
+      const localUserId =
+        signedInUserId ?? (await DatabaseService.getSession())?.user_id;
+      const userId =
+        localUserId ?? (await supabase.auth.getUser()).data.user?.id;
 
       if (!userId) {
         showAppAlert('Error', 'No se pudo obtener el usuario actual.');
@@ -1289,6 +1428,7 @@ function ChecklistFormScreenContent() {
       if (isTechnician && findingIds.length > 0) {
         respuestasJson.provider_finding_ids = findingIds;
       }
+      if (verification) respuestasJson.verification = verification;
       const hasObservation = respuestasJson.resumen.total_observadas > 0;
       const formStartedAt = new Date(startedAtMsRef.current).toISOString();
       const firstInteractionAt = firstInteractionAtMsRef.current
@@ -1346,20 +1486,29 @@ function ChecklistFormScreenContent() {
         photos: offlinePhotos,
       });
 
+      saved = true;
       void syncService.triggerSync('checklist-save-local', { pushOnly: true });
 
       showAppAlert(
-        'Checklist guardado localmente',
+        'Checklist guardado',
         hasObservation
-          ? 'Se guardo con observaciones y se sincronizara automaticamente.'
-          : 'Se guardo correctamente y se sincronizara automaticamente.',
-        () => router.back(),
+          ? 'Se registraron las observaciones.'
+          : '',
+        onBack,
       );
     } catch (error) {
       console.error('Error saving checklist response:', error);
-      showAppAlert('Error', 'No se pudo guardar el checklist.');
+      showAppAlert(
+        'No se pudo guardar el checklist',
+        error instanceof ChecklistScanExpiredError
+          ? error.message
+          : 'Vuelve a intentarlo.',
+      );
     } finally {
-      setIsSaving(false);
+      if (!saved) {
+        saveInFlight.current = false;
+        setIsSaving(false);
+      }
     }
   }, [
     answers,
@@ -1383,7 +1532,7 @@ function ChecklistFormScreenContent() {
     periodStartLabel,
     questions,
     providerFindings,
-    router,
+    onBack,
     schedulePreview.allowed,
     schedulePreview.hasSchedule,
     isTechnician,
@@ -1391,7 +1540,9 @@ function ChecklistFormScreenContent() {
     schedulePreview.isLoading,
     schedulePreview.message,
     showAppAlert,
+    signedInUserId,
     validate,
+    visit,
   ]);
 
   const renderGeneralPhoto = useCallback(
@@ -1469,6 +1620,8 @@ function ChecklistFormScreenContent() {
   ]);
 
   const saveBlockedReason = useMemo(() => {
+    if (isAttachingPhoto) return 'Adjuntando la foto al checklist…';
+
     if (schedulePreview.isLoading) {
       return 'Se esta validando la programacion. Intente en unos segundos.';
     }
@@ -1490,6 +1643,7 @@ function ChecklistFormScreenContent() {
 
     return null;
   }, [
+    isAttachingPhoto,
     questions.length,
     schedulePreview.allowed,
     schedulePreview.hasSchedule,
@@ -1640,7 +1794,7 @@ function ChecklistFormScreenContent() {
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <Pressable
-          onPress={() => router.back()}
+          onPress={onBack}
           style={({ pressed }) => [styles.backBtn, pressed && styles.pressed]}
           accessibilityRole="button">
           <Text style={styles.backBtnText}>Volver</Text>
@@ -1664,6 +1818,7 @@ function ChecklistFormScreenContent() {
               : styles.scheduleCardBlocked
             : styles.scheduleCardNoSchedule,
         ]}>
+        <ChecklistVisitStatus />
         <Text style={styles.scheduleTitle}>
           {params.extraordinaryId
             ? 'Checklist extraordinario'

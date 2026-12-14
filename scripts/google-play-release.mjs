@@ -167,7 +167,9 @@ async function releaseStatus(track, name, versionCode) {
 }
 
 export async function release(mode, bundle, expectedVersionCode) {
-  const name = `GEMA ${fingerprint('HEAD')}`;
+  const isInternal = mode === 'internal' || mode === 'internal-ota';
+  const prefix = mode === 'internal-ota' ? 'GEMA OTA' : 'GEMA';
+  const name = `${prefix} ${fingerprint('HEAD')}`;
   const { id } = await play(EDITS, 'POST', {});
   const edit = `${EDITS}/${encodeURIComponent(id)}`;
   let committed = false;
@@ -181,7 +183,7 @@ export async function release(mode, bundle, expectedVersionCode) {
     if (!internal)
       throw new Error('No se encontró el canal de Pruebas internas de GEMA.');
 
-    const target = mode === 'internal' ? internal : production;
+    const target = isInternal ? internal : production;
     if (!target)
       throw new Error('No se encontró el canal de Producción de GEMA.');
     const existing = releaseFor(target, name);
@@ -210,7 +212,7 @@ export async function release(mode, bundle, expectedVersionCode) {
     }
 
     let versionCode;
-    if (mode === 'internal') {
+    if (isInternal) {
       const result = await play(
         `/upload${edit}/bundles?uploadType=media`,
         'POST',
@@ -329,12 +331,12 @@ if (
     await checkMigrations();
   } else if (command === 'production') {
     await releaseProduction();
-  } else if (command === 'internal') {
+  } else if (command === 'internal' || command === 'internal-ota') {
     if (!previous) throw new Error('Falta la ruta del AAB.');
     await release(command, previous);
   } else {
     throw new Error(
-      'Comando desconocido. Usa changed, migrations, internal o production.',
+      'Comando desconocido. Usa changed, migrations, internal, internal-ota o production.',
     );
   }
 }

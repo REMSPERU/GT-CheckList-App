@@ -1,10 +1,11 @@
+import { useMirrorRevision } from '@/services/sync-notifications';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { View, StyleSheet, Text, Pressable } from 'react-native';
 import {
   SafeAreaView,
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import DefaultHeader from '@/components/default-header';
 import { EquipmentList } from '@/components/maintenance/EquipmentList';
@@ -47,6 +48,7 @@ const log = (...args: unknown[]) => {
 };
 
 export default function GroundingWellsScreen() {
+  const mirrorRevision = useMirrorRevision();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams();
@@ -124,9 +126,11 @@ export default function GroundingWellsScreen() {
     params.equipamentoNombre,
   ]);
 
+  const loadedScope = useRef<string | null>(null);
   const loadData = useCallback(async () => {
     if (!building?.id) return;
-    setIsLoading(true);
+    const scope = building.id + '/' + (equipamento?.id ?? '');
+    setIsLoading(loadedScope.current !== scope);
     setError(null);
     setIsError(false);
     try {
@@ -142,6 +146,7 @@ export default function GroundingWellsScreen() {
       setError(err as Error);
       setIsError(true);
     } finally {
+      loadedScope.current = scope;
       setIsLoading(false);
     }
   }, [
@@ -154,12 +159,12 @@ export default function GroundingWellsScreen() {
 
   useEffect(() => {
     loadData();
-  }, [loadData]);
+  }, [loadData, mirrorRevision]);
 
   const onRefresh = useCallback(async () => {
     setIsRefreshing(true);
     try {
-      await syncService.triggerSync('grounding-wells-refresh', { force: true });
+      await syncService.syncNow();
       await loadData();
     } catch (err) {
       console.error('Refresh failed:', err);

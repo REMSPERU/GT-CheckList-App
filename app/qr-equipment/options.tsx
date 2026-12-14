@@ -4,11 +4,14 @@ import { GemaPropertyAccess } from '@/components/gema-property-access';
 import { useUserRole } from '@/hooks/use-user-role';
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { openChecklistComponent } from '@/services/checklist-qr-scan';
+import { getChecklistComponents } from '@/services/db/queries';
 import { DatabaseService } from '@/services/database';
 import { getChecklistLocalDate } from '@/utils/checklist-local-date';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ExtraordinaryChecklistCards } from '@/components/home/extraordinary-checklist-cards';
 import { EquipmentSummaryCard } from '@/components/qr-equipment/equipment-summary-card';
 import { QREquipmentActions } from '@/components/qr-equipment/qr-equipment-actions';
 import type {
@@ -83,7 +86,20 @@ function QREquipmentOptionsScreenContent() {
     !!schedule.data &&
     schedule.data.start_date <= today &&
     (!schedule.data.end_date || schedule.data.end_date >= today);
-  const showChecklist = canUseChecklists && (!isTechnician || scheduled);
+  const components = useQuery({
+    queryKey: [
+      'checklist-components',
+      routeParams.buildingId,
+      routeParams.equipoId,
+    ],
+    networkMode: 'always',
+    enabled: isTechnician,
+    queryFn: () =>
+      getChecklistComponents(routeParams.buildingId, routeParams.equipoId),
+  });
+  const showChecklist =
+    canUseChecklists &&
+    (!isTechnician || scheduled || !!components.data?.length);
 
   const actions = useMemo<QREquipmentAction[]>(
     () =>
@@ -97,7 +113,10 @@ function QREquipmentOptionsScreenContent() {
               : 'Consultar los checklists realizados de este equipo.',
             iconName: 'fact-check',
             onPress: () => {
-              router.push({ pathname: '/checklist/form', params: routeParams });
+              router.push({
+                pathname: '/checklist/form',
+                params: routeParams,
+              });
             },
           },
           {
@@ -145,10 +164,29 @@ function QREquipmentOptionsScreenContent() {
           <Text style={styles.sectionTitle}>Opciones</Text>
         </View>
 
-        {isTechnician && schedule.fetchStatus === 'idle' && !scheduled ? (
-          <Text>No hay un checklist vigente para este equipo.</Text>
+        {isTechnician &&
+        schedule.isSuccess &&
+        components.isSuccess &&
+        !showChecklist ? (
+          <Text>Este equipo no tiene programación regular vigente.</Text>
         ) : null}
         <QREquipmentActions actions={actions} />
+        {isTechnician && (
+          <ExtraordinaryChecklistCards
+            propertyId={routeParams.buildingId}
+            equipmentIds={[
+              routeParams.equipoId,
+              ...(components.data ?? []).map(item => item.equipoId),
+            ]}
+            onOpen={assetId =>
+              openChecklistComponent(
+                routeParams.buildingId,
+                routeParams.equipoId,
+                assetId,
+              )
+            }
+          />
+        )}
       </ScrollView>
     </SafeAreaView>
   );

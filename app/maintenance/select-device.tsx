@@ -1,3 +1,4 @@
+import { useMirrorRevision } from '@/services/sync-notifications';
 import { useUserRole } from '@/hooks/use-user-role';
 import { GemaPropertyAccess } from '@/components/gema-property-access';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -236,6 +237,7 @@ export default function SelectDeviceScreen() {
 }
 
 function SelectDeviceContent() {
+  const mirrorRevision = useMirrorRevision();
   const { canScheduleChecklists, isTechnician } = useUserRole();
   const router = useRouter();
   const params = useLocalSearchParams();
@@ -392,17 +394,17 @@ function SelectDeviceContent() {
     setExpandedSystemId(null);
     setError('No se pudo identificar el inmueble seleccionado.');
     setIsLoading(false);
-  }, [building?.id, loadData, paramsResolved]);
+  }, [building?.id, loadData, paramsResolved, mirrorRevision]);
 
   const onRefresh = useCallback(async () => {
     setIsRefreshing(true);
     try {
       // 1. Trigger Sync
-      await syncService.triggerSync('select-device-refresh', { force: true });
+      await syncService.syncNow();
       // 2. Reload local data
       await loadData();
     } catch (e) {
-      Alert.alert('Error', 'No se pudo sincronizar con el servidor.');
+      Alert.alert('Error', 'No se pudo actualizar la lista. Vuelve a intentarlo.');
       console.error(e);
     }
 

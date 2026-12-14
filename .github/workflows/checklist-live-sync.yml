@@ -1,0 +1,33 @@
+name: Comprobar el avance entre dispositivos
+on:
+  pull_request:
+    paths:
+      - 'services/live-sync.ts'
+      - 'services/sync.ts'
+      - 'services/sync-notifications.ts'
+      - 'services/db/checklist-progress.ts'
+      - 'supabase/migrations/20261211180000_gema_sync_revisions.sql'
+      - 'scripts/qa/checklist-live-sync*'
+      - '.github/workflows/checklist-live-sync.yml'
+permissions:
+  contents: read
+jobs:
+  realtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Iniciar Supabase aislado
+        run: |
+          mkdir "$RUNNER_TEMP/gema-qa"
+          cd "$RUNNER_TEMP/gema-qa"
+          npx --yes supabase@3.6.0 init
+          npx --yes supabase@3.6.0 start -x studio,postgres-meta,logflare,vector,storage-api,imgproxy,edge-runtime,mailpit,supavisor > "$RUNNER_TEMP/gema-start.log" 2>&1 || { tail -n 20 "$RUNNER_TEMP/gema-start.log" | sed -E '/key|token|secret|password/Id'; exit 1; }
+          npx --yes supabase@3.6.0 status -o env > "$RUNNER_TEMP/gema-qa.env"
+      - name: Medir la entrega hasta SQLite
+        run: node scripts/qa/checklist-live-sync.cjs "$RUNNER_TEMP/gema-qa.env"

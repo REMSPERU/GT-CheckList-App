@@ -165,7 +165,7 @@ export default function AuditoriaHistoryScreen() {
       await loadLocalHistory();
     } catch (error) {
       console.error('Failed to refresh audit history:', error);
-      showAlert('Error', 'No se pudo actualizar el estado de sincronizacion.');
+      showAlert('Error', 'No se pudo actualizar el historial.');
     } finally {
       setIsRefreshing(false);
     }
@@ -196,25 +196,23 @@ export default function AuditoriaHistoryScreen() {
         );
 
         if (updatedSession?.sync_status === 'synced') {
-          showAlert('Subida completada', 'La auditoria ya fue subida.');
+          showAlert('Auditoría enviada', 'Ya puedes generar el informe.');
         } else if (updatedSession?.sync_status === 'error') {
           showAlert(
-            'Subida pendiente',
-            updatedSession.error_message ||
-              'No se pudo subir la auditoria. Revise la conexion y reintente.',
+            'Informe aún no disponible',
+            'Revisa tu conexión y vuelve a intentar el envío.',
           );
         } else {
           showAlert(
-            'Subida pendiente',
-            updatedSession?.upload_progress_message ||
-              'La auditoria sigue guardada localmente y se reintentara automaticamente.',
+            'Informe aún no disponible',
+            'La auditoría está guardada. El informe estará disponible cuando termine el envío.',
           );
         }
       } catch (error) {
         console.error('Failed to retry audit upload:', error);
         showAlert(
           'Error',
-          'No se pudo reintentar la subida. La auditoria sigue guardada localmente.',
+          'La auditoría está guardada. Revisa tu conexión y vuelve a intentar el envío.',
         );
       } finally {
         setRetryingUploadLocalId(null);
@@ -251,8 +249,8 @@ export default function AuditoriaHistoryScreen() {
     async (session: OfflineAuditSession) => {
       if (session.sync_status !== 'synced') {
         showAlert(
-          'Sincronizacion pendiente',
-          'Solo puede generar informe cuando la auditoria este subida.',
+          'Informe aún no disponible',
+          'Conéctate para enviar la auditoría y generar el informe.',
         );
         return;
       }
@@ -670,7 +668,7 @@ export default function AuditoriaHistoryScreen() {
 
         {isBackgroundSyncing && !isLoading ? (
           <Text style={styles.syncStatusText}>
-            Sincronizando en segundo plano...
+            Actualizando historial…
           </Text>
         ) : null}
 

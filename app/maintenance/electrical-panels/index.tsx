@@ -1,3 +1,4 @@
+import { useMirrorRevision } from '@/services/sync-notifications';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { View, StyleSheet, Text, Pressable, TextInput } from 'react-native';
 import {
@@ -55,6 +56,7 @@ const log = (...args: unknown[]) => {
 };
 
 export default function ElectricalPanelsScreen() {
+  const mirrorRevision = useMirrorRevision();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams();
@@ -143,9 +145,11 @@ export default function ElectricalPanelsScreen() {
     params.equipamentoNombre,
   ]);
 
+  const loadedScope = useRef<string | null>(null);
   const loadData = useCallback(async () => {
     if (!building?.id) return;
-    setIsLoading(true);
+    const scope = building.id + '/' + (equipamento?.id ?? '');
+    setIsLoading(loadedScope.current !== scope);
     setError(null);
     setIsError(false);
     try {
@@ -165,6 +169,7 @@ export default function ElectricalPanelsScreen() {
       setError(err as Error);
       setIsError(true);
     } finally {
+      loadedScope.current = scope;
       setIsLoading(false);
     }
   }, [
@@ -193,7 +198,7 @@ export default function ElectricalPanelsScreen() {
   useFocusEffect(
     useCallback(() => {
       loadData();
-    }, [loadData]),
+    }, [loadData, mirrorRevision]),
   );
 
   /**
@@ -212,7 +217,7 @@ export default function ElectricalPanelsScreen() {
         }, REFRESH_TIMEOUT_MS);
 
         try {
-          await syncService.triggerSync('electrical-panels-refresh', { force: true });
+          await syncService.syncNow();
           clearTimeout(timeoutId);
           resolve();
         } catch (err) {
