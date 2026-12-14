@@ -24,6 +24,7 @@ import { Alert } from '@/components/ui/alert';
 import type { AdminEquipmentDetailRow } from '@/types/admin';
 import { formatDateTime } from '@/utils/date';
 import { formatUbicacion } from '@/lib/ubicacion';
+import { ChecklistComponents } from '@/components/admin/checklist-components';
 import { AssetChecklistQuestions } from '@/components/admin/asset-checklist-questions';
 import { ElectricalPanelDetail } from '@/components/admin/electrical-panel-detail';
 
@@ -152,7 +153,8 @@ export function EquipmentDetailView({
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:grid-rows-[auto_1fr]">
         <EquipmentQr code={qrItem?.codigo} />
         {/* Sección Principal (Detalles) */}
-        <div className="lg:col-start-1 lg:row-span-2 lg:row-start-1">
+        <div className="grid min-w-0 gap-6 lg:col-start-1 lg:row-span-2 lg:row-start-1">
+          <ChecklistComponents equipment={equipment} />
           <AssetChecklistQuestions key={equipment.id} equipment={equipment} />
           {isElectricalPanel ? (
             <div className="rounded-[22px] border border-slate-200/80 bg-white shadow-sm overflow-hidden">
