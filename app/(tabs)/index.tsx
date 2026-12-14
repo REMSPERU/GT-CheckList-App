@@ -19,6 +19,8 @@ import { BuildingHeroCard } from '@/components/home/building-hero-card';
 import { BuildingSelectorModal } from '@/components/home/building-selector-modal';
 import { ChecklistTodayCard } from '@/components/home/checklist-today-card';
 import { ExtraordinaryChecklistCards } from '@/components/home/extraordinary-checklist-cards';
+import { HomeVisitPermission } from '@/components/visit-permission';
+import { requiresVisitPermission } from '@/services/visit-preference';
 import { HomeHeader } from '@/components/home/home-header';
 import { LogoutConfirmModal } from '@/components/home/logout-confirm-modal';
 import { useHomeScreen } from '@/hooks/use-home-screen';
@@ -183,6 +185,12 @@ function HomeScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
+      {isTechnician &&
+        canUseChecklists &&
+        requiresVisitPermission(selectedBuilding) &&
+        !isBuildingModalVisible &&
+        !isMissingBuildingAlertVisible &&
+        !isLogoutModalVisible && <HomeVisitPermission />}
       <HomeHeader
         username={userDisplayName}
         onAccountPress={handleAccountPress}
@@ -241,7 +249,8 @@ function HomeScreen() {
           <View style={styles.syncLeft}>
             <Feather name="refresh-cw" size={12} color="#6B7280" />
             <Text style={styles.syncText}>
-              Última comprobación{'\n'}{lastCheckText}
+              Última comprobación{'\n'}
+              {lastCheckText}
             </Text>
           </View>
           <TouchableOpacity

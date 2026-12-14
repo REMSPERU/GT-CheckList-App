@@ -3,7 +3,7 @@ import * as Location from 'expo-location';
 import { Alert, Linking } from 'react-native';
 
 export const VISIT_NOTICE =
-  'GEMA usa tu ubicación al abrir el checklist para verificar la visita. Al guardar, envía la distancia, la precisión y la hora. Es opcional.';
+  'GEMA necesita tu ubicación al abrir el checklist para verificar la visita. Al enviarlo, comparte el resultado, la distancia, la precisión y la hora. Sin permiso queda en borrador.';
 type Choice = 'accepted' | 'deferred';
 const key = (id: string) => '@gema/checklist-location-consent/v1/' + id;
 const choices = new Map<string, Choice>();
@@ -12,6 +12,38 @@ export async function readVisitPreference(id: string): Promise<Choice | null> {
   const saved =
     choices.get(id) ?? (await AsyncStorage.getItem(key(id)).catch(() => null));
   return saved === 'accepted' || saved === 'deferred' ? saved : null;
+}
+
+export function requiresVisitPermission(
+  property?: {
+    latitude?: number | null;
+    longitude?: number | null;
+    checklist_location_radius_m?: number | null;
+  } | null,
+) {
+  if (!property) return false;
+  const { latitude, longitude, checklist_location_radius_m: radius } = property;
+  return (
+    radius != null &&
+    radius > 0 &&
+    latitude != null &&
+    longitude != null &&
+    Math.abs(latitude) <= 90 &&
+    Math.abs(longitude) <= 180 &&
+    (latitude !== 0 || longitude !== 0)
+  );
+}
+
+export async function readVisitAccess(id: string) {
+  const choice = await readVisitPreference(id);
+  if (!choice) return 'ask';
+  const permission = await Location.getForegroundPermissionsAsync().catch(
+    () => null,
+  );
+  if (choice === 'accepted' && permission?.granted) return 'granted';
+  if (permission && !permission.granted && !permission.canAskAgain)
+    return 'settings';
+  return 'denied';
 }
 
 export async function saveVisitPreference(
@@ -27,35 +59,31 @@ export async function saveVisitPreference(
     const permission = await Location.getForegroundPermissionsAsync().catch(
       () => null,
     );
-    if (permission && !permission.granted && permission.canAskAgain)
-      await Location.requestForegroundPermissionsAsync().catch(() => null);
+    if (permission && !permission.granted) {
+      if (permission.canAskAgain) {
+        await Location.requestForegroundPermissionsAsync().catch(() => null);
+      } else {
+        await Linking.openSettings().catch(() =>
+          Alert.alert('Abre los ajustes de GEMA para permitir la ubicación.'),
+        );
+      }
+    }
   }
   return value;
 }
 
 export async function editVisitPreference(id: string) {
-  const current = await readVisitPreference(id);
-  const enabled =
-    current === 'accepted' &&
-    (await Location.getForegroundPermissionsAsync().catch(() => null))?.granted;
+  const access = await readVisitAccess(id);
   Alert.alert('Verificación de la visita', VISIT_NOTICE, [
     { text: 'Cancelar', style: 'cancel' },
-    { text: 'No permitir', onPress: () => void saveVisitPreference(id, false) },
-    ...(enabled
-      ? []
-      : [
-          {
-            text: 'Permitir',
-            onPress: async () => {
-              await saveVisitPreference(id, true);
-              const permission =
-                await Location.getForegroundPermissionsAsync().catch(
-                  () => null,
-                );
-              if (permission && !permission.granted && !permission.canAskAgain)
-                await Linking.openSettings().catch(() => null);
-            },
-          },
-        ]),
+    access === 'granted'
+      ? {
+          text: 'No permitir',
+          onPress: () => void saveVisitPreference(id, false),
+        }
+      : {
+          text: access === 'settings' ? 'Abrir ajustes' : 'Permitir',
+          onPress: () => void saveVisitPreference(id, true),
+        },
   ]);
 }

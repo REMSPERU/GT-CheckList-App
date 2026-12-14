@@ -1670,10 +1670,15 @@ function ChecklistFormScreenContent({
       if (isTechnician && findingIds.length > 0) {
         respuestasJson.provider_finding_ids = findingIds;
       }
-      if (verification)
+      if (isTechnician) {
+        // Permission may have changed while the camera or QR scanner was open.
+        const proof =
+          verification && (await visit?.confirmSubmission(verification));
+        if (!proof) return;
         respuestasJson.verification = room
-          ? { ...verification, location: null }
-          : verification;
+          ? { ...proof, location: null }
+          : proof;
+      }
       const hasObservation = respuestasJson.resumen.total_observadas > 0;
       const formStartedAt = new Date(startedAtMs).toISOString();
       const firstInteractionAt = firstInteractionAtMsRef.current
@@ -1869,6 +1874,7 @@ function ChecklistFormScreenContent({
   ]);
 
   const saveBlockedReason = useMemo(() => {
+    if (visit?.checkingLocation) return 'Verificando permiso…';
     if (isAttachingPhoto) return 'Adjuntando la foto al checklist…';
 
     if (schedulePreview.isLoading) {
@@ -1893,6 +1899,7 @@ function ChecklistFormScreenContent({
     return null;
   }, [
     isAttachingPhoto,
+    visit?.checkingLocation,
     questions.length,
     schedulePreview.allowed,
     schedulePreview.hasSchedule,
@@ -2174,12 +2181,21 @@ function ChecklistFormScreenContent({
             (isSaving || saveBlockedReason !== null) && styles.saveBtnDisabled,
           ]}
           disabled={isSaving || saveBlockedReason !== null}
-          onPress={handleSave}
+          onPress={visit?.requestLocation ?? handleSave}
           accessibilityRole="button">
           <Text style={styles.saveBtnText}>
-            {isSaving ? 'Guardando...' : 'Guardar checklist'}
+            {isSaving
+              ? 'Guardando...'
+              : visit?.requestLocation
+                ? 'Habilitar ubicación'
+                : 'Guardar checklist'}
           </Text>
         </Pressable>
+        {visit?.requestLocation && !saveBlockedReason && (
+          <Text style={styles.saveBlockedText}>
+            Se requiere el permiso de ubicación para enviar este checklist.
+          </Text>
+        )}
         {saveBlockedReason ? (
           <Text style={styles.saveBlockedText}>{saveBlockedReason}</Text>
         ) : null}
