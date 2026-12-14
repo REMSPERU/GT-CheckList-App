@@ -180,6 +180,38 @@ export async function getChecklistSystemsByProperty(
   const today = getChecklistLocalDate();
   const rows = (await db.getAllAsync(
     `
+        -- The next screen opens the entire type. Only inherit a system when
+        -- every active asset of that type belongs to the same system.
+        WITH grouped AS (
+          SELECT e.id, e.nombre, e.abreviatura, e.frecuencia,
+            COALESCE(NULLIF(e.id_sistema, ''),
+              CASE WHEN COUNT(parent_type.id_sistema) = COUNT(*)
+                    AND MIN(parent_type.id_sistema) = MAX(parent_type.id_sistema)
+                   THEN MIN(parent_type.id_sistema) END
+            ) AS system_id,
+            COUNT(*) AS equipos_count
+          FROM local_equipos eq
+          JOIN local_equipamentos e ON e.id = eq.id_equipamento
+          LEFT JOIN local_equipos parent ON parent.id = eq.checklist_parent_id
+            AND parent.id_property = eq.id_property
+          LEFT JOIN local_equipamentos parent_type ON parent_type.id = parent.id_equipamento
+          WHERE eq.id_property = ?
+            AND (eq.estatus IS NULL OR eq.estatus != ?)
+            AND (? = 0 OR NOT EXISTS (
+              SELECT 1 FROM local_equipos component
+              WHERE component.checklist_parent_id = eq.id
+                AND upper(coalesce(component.estatus, '')) <> 'INACTIVO'
+            ))
+            AND (? = 0 OR EXISTS (
+              SELECT 1 FROM local_checklist_schedules cs
+              WHERE cs.property_id = eq.id_property
+                AND cs.equipamento_id = eq.id_equipamento
+                AND cs.is_active = 1
+                AND cs.start_date <= ?
+                AND (cs.end_date IS NULL OR cs.end_date >= ?)
+            ))
+          GROUP BY e.id
+        )
         SELECT
           COALESCE(s.id, 'sin-sistema') as sistema_id,
           COALESCE(s.nombre, 'SIN SISTEMA') as sistema_nombre,
@@ -188,35 +220,10 @@ export async function getChecklistSystemsByProperty(
           e.nombre as equipamento_nombre,
           e.abreviatura as equipamento_abreviatura,
           e.frecuencia as equipamento_frecuencia,
-          e.id_sistema,
-          COUNT(eq.id) as equipos_count
-        FROM local_equipos eq
-        JOIN local_equipamentos e ON e.id = eq.id_equipamento
-        LEFT JOIN local_sistemas s ON s.id = e.id_sistema
-        WHERE eq.id_property = ?
-          AND (eq.estatus IS NULL OR eq.estatus != ?)
-          AND (? = 0 OR NOT EXISTS (
-            SELECT 1 FROM local_equipos component
-            WHERE component.checklist_parent_id = eq.id
-              AND upper(coalesce(component.estatus, '')) <> 'INACTIVO'
-          ))
-          AND (? = 0 OR EXISTS (
-            SELECT 1 FROM local_checklist_schedules cs
-            WHERE cs.property_id = eq.id_property
-              AND cs.equipamento_id = eq.id_equipamento
-              AND cs.is_active = 1
-              AND cs.start_date <= ?
-              AND (cs.end_date IS NULL OR cs.end_date >= ?)
-          ))
-        GROUP BY
-          sistema_id,
-          sistema_nombre,
-          sistema_activo,
-          e.id,
-          e.nombre,
-          e.abreviatura,
-          e.frecuencia,
-          e.id_sistema
+          e.system_id AS id_sistema,
+          e.equipos_count
+        FROM grouped e
+        LEFT JOIN local_sistemas s ON s.id = e.system_id
         ORDER BY sistema_nombre ASC, e.nombre ASC
       `,
     [propertyId, 'INACTIVO', Number(tasksOnly), Number(scheduledOnly), today, today],

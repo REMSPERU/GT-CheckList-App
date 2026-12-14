@@ -17,6 +17,8 @@ export interface QREquipmentAction {
   key: string;
   title: string;
   description: string;
+  status?: string;
+  completed?: boolean;
   iconName: ComponentProps<typeof MaterialIcons>['name'];
   onPress: () => void;
 }
