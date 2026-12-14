@@ -17,3 +17,20 @@ begin
 end $$;
 create trigger require_checklist_question before insert or update of checklist_excluded_question_ids on public.equipos
  for each row when (cardinality(new.checklist_excluded_question_ids)>0) execute function public.require_checklist_question();
+
+-- Removing questions from the shared template must respect existing asset exclusions.
+create function public.check_template_asset_coverage() returns trigger
+language plpgsql set search_path='' as $$
+declare missing text;
+begin
+ select coalesce(e.codigo,e.id::text) into missing from public.equipos e
+ where e.id_property=new.property_id and e.id_equipamento=new.equipamento_id
+   and e.estatus is distinct from 'INACTIVO' and cardinality(e.checklist_excluded_question_ids)>0
+   and not exists(select from jsonb_array_elements(new.questions) q
+     where not ((q->>'id')::uuid=any(e.checklist_excluded_question_ids)))
+ order by e.id limit 1 for update;
+ if found then raise exception 'El activo % quedaría sin preguntas. Revisa sus excepciones.',missing using errcode='P0015'; end if;
+ return new;
+end $$;
+create trigger check_template_asset_coverage before insert on public.checklist_property_templates
+ for each row execute function public.check_template_asset_coverage();

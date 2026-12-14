@@ -72,20 +72,23 @@ end $$;
 revoke all on function public.set_checklist_weights(uuid,jsonb,integer) from public,anon;
 grant execute on function public.set_checklist_weights(uuid,jsonb,integer) to authenticated;
 
--- Keep the original RPC contract and HVAC default until the first explicit publication.
-create or replace function public.get_gema_property_hvac_operability()
+-- Preserve the exact calculation and asset counts of every property awaiting weights.
+alter function public.get_gema_property_hvac_operability() rename to get_gema_default_hvac_operability;
+create function public.get_gema_property_hvac_operability()
 returns table(property_id uuid,percent numeric,assessed_assets integer,hvac_assets integer)
 language sql stable security invoker set search_path='' as $$
- with effective as (
-  select c.*, coalesce(w.weights,'{}')='{}' as default_weights,
-    case when coalesce(w.weights,'{}')='{}' then
-    case when upper(translate(btrim(c.system_name),'áéíóúÁÉÍÓÚ','aeiouAEIOU')) in ('CLIMATIZACION','CLIMATIZACION Y HVAC','HVAC')
-     then c.assessed end
-   else (w.weights->>c.type_id::text)::numeric end weight
-  from public.checklist_category_scores c left join public.checklist_weights w using(property_id)
+ with configured as materialized (
+  select w.property_id,w.weights from public.checklist_weights w where w.weights<>'{}'::jsonb
+ ), effective as (
+  select c.*, (w.weights->>c.type_id::text)::numeric weight
+  from configured w join public.checklist_category_scores c on c.property_id=w.property_id
  )
+ select d.* from public.get_gema_default_hvac_operability() d
+ where not exists(select from configured w where w.property_id=d.property_id)
+ union all
  select e.property_id, round(sum(score*weight)/nullif(sum(weight) filter(where score is not null),0),1),
-   sum(assessed)::int,sum(assets)::int from effective e
- where weight>0 or (default_weights and weight=0)
- group by e.property_id
+   sum(assessed)::int,sum(assets)::int
+ from effective e where e.weight>0 group by e.property_id
 $$;
+revoke all on function public.get_gema_property_hvac_operability() from public,anon;
+grant execute on function public.get_gema_property_hvac_operability() to authenticated;

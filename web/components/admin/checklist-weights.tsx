@@ -27,6 +27,8 @@ function indicator(rows: Category[], values: Inputs) {
     total += weight;
     points += weight * row.score;
   }
+  if (!rows.some(row => Number(values[row.type_id]) > 0))
+    return 'Sin peso asignado';
   return total > 0 ? (points / total).toFixed(1) + '%' : 'Sin evaluación';
 }
 
@@ -94,6 +96,10 @@ export default function ChecklistWeights({
     (a, v) => a + Math.round(v * 100),
     0,
   );
+  const evaluatedWeight = rows.reduce(
+    (sum, row) => sum + (row.score === null ? 0 : weights[row.type_id]),
+    0,
+  );
   const valid =
     total === 10000 &&
     Object.values(weights).every(
@@ -159,6 +165,18 @@ export default function ChecklistWeights({
                 <strong>{row.category}</strong>
                 <span className="block text-xs text-slate-500">
                   {row.assessed} de {row.assets} evaluados
+                  {valid &&
+                    row.assessed > 0 &&
+                    weights[row.type_id] > 0 &&
+                    ' · ' +
+                      Number(
+                        (
+                          (100 * weights[row.type_id]) /
+                          evaluatedWeight /
+                          row.assessed
+                        ).toFixed(3),
+                      ) +
+                      '% por activo'}
                 </span>
               </span>
               <span className="tabular-nums">
@@ -191,6 +209,12 @@ export default function ChecklistWeights({
             Asignado {total / 100}% de 100%
           </strong>
           {valid && <p>Operatividad prevista · {indicator(rows, values)}</p>}
+          {valid && evaluatedWeight > 0 && evaluatedWeight < 99.9999 && (
+            <p className="text-slate-600">
+              Se calcula sobre el {Number(evaluatedWeight.toFixed(2))}% que
+              tiene evaluación.
+            </p>
+          )}
         </div>
         {configured && (
           <button
