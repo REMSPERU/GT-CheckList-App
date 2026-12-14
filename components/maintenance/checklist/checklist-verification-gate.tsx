@@ -9,13 +9,9 @@ import {
 } from 'react';
 import { Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import {
-  readVisitPreference,
-  saveVisitPreference,
-  VISIT_NOTICE,
-} from '@/services/visit-preference';
+import { requiresVisitPermission } from '@/services/visit-preference';
+import { useVisitPermission } from '@/components/visit-permission';
 import { useQuery } from '@tanstack/react-query';
-import { AppAlertModal } from '@/components/app-alert-modal';
 import { useAuth } from '@/contexts/AuthContext';
 import { EquipmentScanner } from '@/components/equipment-scanner';
 import { useUserRole } from '@/hooks/use-user-role';
@@ -39,6 +35,11 @@ import { unconfirmedChecklistLocation } from '@/utils/checklist-visit';
 
 interface Visit {
   verified: boolean;
+  requestLocation?: () => void;
+  checkingLocation: boolean;
+  confirmSubmission: (
+    proof: ChecklistVerification,
+  ) => Promise<ChecklistVerification | null>;
   verify: () => Promise<ChecklistVerification | null>;
 }
 const VisitContext = createContext<Visit | null>(null);
@@ -120,31 +121,18 @@ function TechnicianVisit({
     ((value: ChecklistVerification | null) => void) | null
   >(null);
   const latest = useRef<ChecklistLocationEvidence | null>(null);
+  const reading = useRef<Promise<ChecklistLocationEvidence> | null>(null);
   const radius = property?.checklist_location_radius_m;
   const lat = property?.latitude;
   const lon = property?.longitude;
-  const [consent, setConsent] = useState<
-    'requesting' | 'loading' | 'ask' | 'accepted' | 'deferred'
-  >('loading');
-  const canCheckLocation = Boolean(
-    userId && radius && lat != null && lon != null && (lat !== 0 || lon !== 0),
-  );
-
-  useEffect(() => {
-    if (!canCheckLocation || consent !== 'loading') return;
-    let active = true;
-    void readVisitPreference(userId).then(value => {
-      if (active) setConsent(value ?? 'ask');
-    });
-    return () => {
-      active = false;
-    };
-  }, [canCheckLocation, consent, userId]);
+  const canCheckLocation = requiresVisitPermission(property);
+  const access = useVisitPermission(userId, canCheckLocation);
 
   useEffect(() => {
     latest.current = null;
+    reading.current = null;
     if (!radius) return;
-    if (!canCheckLocation || consent !== 'accepted') {
+    if (!canCheckLocation || !access.granted) {
       latest.current = unconfirmedChecklistLocation(
         canCheckLocation ? 'permission' : 'missing_coordinates',
       );
@@ -152,14 +140,19 @@ function TechnicianVisit({
     }
     const controller = new AbortController();
     latest.current = unconfirmedChecklistLocation('pending_at_save');
-    void captureChecklistLocation(
+    const capture = captureChecklistLocation(
       { latitude: lat ?? null, longitude: lon ?? null, radiusM: radius },
       controller.signal,
-    ).then(result => {
+    );
+    reading.current = capture;
+    void capture.then(result => {
       if (!controller.signal.aborted) latest.current = result;
     });
-    return () => controller.abort();
-  }, [canCheckLocation, consent, radius, lat, lon]);
+    return () => {
+      reading.current = null;
+      controller.abort();
+    };
+  }, [canCheckLocation, access.granted, radius, lat, lon]);
   useEffect(
     () => () => {
       pending.current?.(null);
@@ -239,25 +232,44 @@ function TechnicianVisit({
       value={{
         verify,
         verified,
+        requestLocation: access.needsPermission ? access.request : undefined,
+        checkingLocation: access.checking,
+        confirmSubmission: async proof => {
+          // Reuse the single reading initiated on entry, including after a late grant.
+          const current = reading.current;
+          if (current) await current;
+          if (current !== reading.current) return null;
+          const config = await DatabaseService.getLocalPropertyById(propertyId);
+          if (
+            !config ||
+            config.checklist_location_radius_m !== radius ||
+            config.latitude !== lat ||
+            config.longitude !== lon
+          ) {
+            void scope.refetch();
+            Alert.alert(
+              'La configuración de la visita cambió.',
+              'Vuelve a intentar el guardado.',
+            );
+            return null;
+          }
+          if (!(await access.recheck())) return null;
+          if (
+            canCheckLocation &&
+            (!current ||
+              current !== reading.current ||
+              latest.current?.reason === 'permission')
+          ) {
+            Alert.alert(
+              'Vuelve a abrir el checklist para verificar la visita.',
+            );
+            return null;
+          }
+          return { ...proof, location: latest.current };
+        },
       }}>
       {children}
-      <AppAlertModal
-        visible={canCheckLocation && consent === 'ask' && !open}
-        title="Verificación de la visita"
-        message={VISIT_NOTICE}
-        buttonText="No permitir"
-        onClose={() => {
-          setConsent('deferred');
-          void saveVisitPreference(userId, false);
-        }}
-        confirmAction={{
-          label: 'Permitir',
-          onPress: () => {
-            setConsent('requesting');
-            void saveVisitPreference(userId, true).then(setConsent);
-          },
-        }}
-      />
+      {!open && access.prompt}
       <Modal
         visible={open}
         onRequestClose={() => finish(null)}

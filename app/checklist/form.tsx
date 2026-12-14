@@ -1072,7 +1072,24 @@ function ChecklistFormScreenContent({
     signedInUserId,
   ]);
 
-  // Keep a recovered draft current when the technician edits or removes a photo.
+  const persistDraft = useCallback(
+    () =>
+      storeCameraDraft(cameraDraftKey, questions, {
+        answers,
+        generalPhotoUris,
+        operationalStatus,
+        operationalComment,
+      }),
+    [
+      cameraDraftKey,
+      questions,
+      answers,
+      generalPhotoUris,
+      operationalStatus,
+      operationalComment,
+    ],
+  );
+
   useEffect(() => {
     if (
       !signedInUserId ||
@@ -1084,25 +1101,16 @@ function ChecklistFormScreenContent({
       return;
     const timer = setTimeout(() => {
       if (photoInFlight.current || saveInFlight.current) return;
-      void storeCameraDraft(cameraDraftKey, questions, {
-        answers,
-        generalPhotoUris,
-        operationalStatus,
-        operationalComment,
-      }).catch(() => {});
+      void persistDraft().catch(() => {});
     }, 500);
     return () => clearTimeout(timer);
   }, [
     signedInUserId,
-    questions,
+    questions.length,
     isLoading,
     isSaving,
     isAttachingPhoto,
-    cameraDraftKey,
-    answers,
-    generalPhotoUris,
-    operationalStatus,
-    operationalComment,
+    persistDraft,
   ]);
 
   const handleCloseCameraSheet = useCallback(() => {
@@ -1255,6 +1263,30 @@ function ChecklistFormScreenContent({
   ]);
 
   const visit = useChecklistVisit();
+  // Android can restart the activity after a permission change in Settings.
+  async function enableLocation() {
+    if (
+      !visit?.requestLocation ||
+      saveInFlight.current ||
+      photoInFlight.current
+    )
+      return;
+    saveInFlight.current = true;
+    setIsSaving(true);
+    try {
+      await persistDraft();
+      visit.requestLocation();
+    } catch {
+      showAppAlert(
+        'No se pudo guardar el borrador',
+        'Vuelve a intentarlo antes de abrir Ajustes.',
+      );
+    } finally {
+      saveInFlight.current = false;
+      setIsSaving(false);
+    }
+  }
+
   const [pending, setPending] = useState<ChecklistRoom | null>(null);
   const [covered, setCovered] = useState(false);
   const finishRoom = useCallback(() => setPending(null), []);
@@ -1670,10 +1702,15 @@ function ChecklistFormScreenContent({
       if (isTechnician && findingIds.length > 0) {
         respuestasJson.provider_finding_ids = findingIds;
       }
-      if (verification)
+      if (isTechnician) {
+        // Permission may have changed while the camera or QR scanner was open.
+        const proof =
+          verification && (await visit?.confirmSubmission(verification));
+        if (!proof) return;
         respuestasJson.verification = room
-          ? { ...verification, location: null }
-          : verification;
+          ? { ...proof, location: null }
+          : proof;
+      }
       const hasObservation = respuestasJson.resumen.total_observadas > 0;
       const formStartedAt = new Date(startedAtMs).toISOString();
       const firstInteractionAt = firstInteractionAtMsRef.current
@@ -1869,6 +1906,7 @@ function ChecklistFormScreenContent({
   ]);
 
   const saveBlockedReason = useMemo(() => {
+    if (visit?.checkingLocation) return 'Verificando permiso…';
     if (isAttachingPhoto) return 'Adjuntando la foto al checklist…';
 
     if (schedulePreview.isLoading) {
@@ -1893,6 +1931,7 @@ function ChecklistFormScreenContent({
     return null;
   }, [
     isAttachingPhoto,
+    visit?.checkingLocation,
     questions.length,
     schedulePreview.allowed,
     schedulePreview.hasSchedule,
@@ -2174,12 +2213,21 @@ function ChecklistFormScreenContent({
             (isSaving || saveBlockedReason !== null) && styles.saveBtnDisabled,
           ]}
           disabled={isSaving || saveBlockedReason !== null}
-          onPress={handleSave}
+          onPress={visit?.requestLocation ? enableLocation : handleSave}
           accessibilityRole="button">
           <Text style={styles.saveBtnText}>
-            {isSaving ? 'Guardando...' : 'Guardar checklist'}
+            {isSaving
+              ? 'Guardando...'
+              : visit?.requestLocation
+                ? 'Habilitar ubicación'
+                : 'Guardar checklist'}
           </Text>
         </Pressable>
+        {visit?.requestLocation && !saveBlockedReason && (
+          <Text style={styles.saveBlockedText}>
+            Se requiere el permiso de ubicación para enviar este checklist.
+          </Text>
+        )}
         {saveBlockedReason ? (
           <Text style={styles.saveBlockedText}>{saveBlockedReason}</Text>
         ) : null}
