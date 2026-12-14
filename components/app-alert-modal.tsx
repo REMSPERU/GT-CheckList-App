@@ -1,5 +1,12 @@
 import React from 'react';
-import { Modal, StyleSheet, Text, Pressable, View } from 'react-native';
+import {
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Text,
+  Pressable,
+  View,
+} from 'react-native';
 
 interface AppAlertModalProps {
   visible: boolean;
@@ -31,7 +38,9 @@ export function AppAlertModal({
       <View style={styles.overlay}>
         <View style={styles.card}>
           <Text style={styles.title}>{title}</Text>
-          <Text style={styles.message}>{message}</Text>
+          <ScrollView style={styles.messageScroll}>
+            <Text style={styles.message}>{message}</Text>
+          </ScrollView>
 
           <View style={confirmAction && styles.actions}>
             <Pressable
@@ -82,6 +91,7 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 420,
+    maxHeight: '90%',
     backgroundColor: '#FFFFFF',
     borderRadius: 14,
     paddingHorizontal: 16,
@@ -92,6 +102,9 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#0F172A',
   },
+  messageScroll: {
+    flexGrow: 0,
+  },
   message: {
     marginTop: 8,
     fontSize: 14,
@@ -100,7 +113,8 @@ const styles = StyleSheet.create({
   },
   button: {
     marginTop: 16,
-    height: 42,
+    minHeight: 42,
+    paddingVertical: 8,
     borderRadius: 10,
     backgroundColor: '#0891B2',
     alignItems: 'center',
