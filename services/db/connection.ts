@@ -496,6 +496,10 @@ export async function initDatabase() {
           synced_at TEXT
         );
 
+        CREATE TABLE IF NOT EXISTS checklist_camera_drafts (
+          scope TEXT PRIMARY KEY, snapshot TEXT NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS offline_checklist_responses (
           local_id INTEGER PRIMARY KEY AUTOINCREMENT,
           client_submission_id TEXT NOT NULL UNIQUE,

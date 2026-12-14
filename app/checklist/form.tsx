@@ -6,9 +6,19 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import {
+  readCameraDraft,
+  storeCameraDraft,
+} from '@/services/db/checklist-camera-drafts';
 import { Image } from 'expo-image';
 import { useMirrorRevision } from '@/services/sync-notifications';
-import { Stack, useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
+import {
+  Stack,
+  useFocusEffect,
+  useIsFocused,
+  useLocalSearchParams,
+  useRouter,
+} from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import type { QREquipmentRouteParams } from '@/types/qr-equipment';
 import { ChecklistScanExpiredError } from '@/services/checklist-qr-scan';
@@ -36,7 +46,11 @@ import NetInfo from '@react-native-community/netinfo';
 
 import { AppAlertModal } from '@/components/app-alert-modal';
 import { CameraSourceSheet } from '@/components/maintenance/camera-source-sheet';
-import { ChecklistVerificationGate, useChecklistVisit, ChecklistVisitStatus } from '@/components/maintenance/checklist/checklist-verification-gate';
+import {
+  ChecklistVerificationGate,
+  useChecklistVisit,
+  ChecklistVisitStatus,
+} from '@/components/maintenance/checklist/checklist-verification-gate';
 import { QuestionChecklistItem } from '@/components/maintenance/checklist/question-checklist-item';
 import type {
   ChecklistQuestionAnswer,
@@ -55,9 +69,7 @@ import { getLocalProviderFindings } from '@/services/db/provider-findings';
 import type { ProviderFinding } from '@/types/provider-finding';
 import { getLocalExtraordinaryChecklists } from '@/services/db/extraordinary-checklists';
 import { useAuth } from '@/contexts/AuthContext';
-import {
-  type ChecklistVerification,
-} from '@/types/checklist-verification';
+import { type ChecklistVerification } from '@/types/checklist-verification';
 
 type AnswerErrors = Record<string, { observation?: string; photos?: string }>;
 type EquipmentOperationalStatus = 'operativo' | 'stand_by' | 'inoperativo';
@@ -506,7 +518,9 @@ function ChecklistAssetVisit() {
           items={components.data ?? []}
           onBack={back}
           onSelect={setSelected}
-          onRetry={components.isError ? () => void components.refetch() : undefined}
+          onRetry={
+            components.isError ? () => void components.refetch() : undefined
+          }
         />
       );
     }
@@ -574,6 +588,15 @@ function ChecklistFormScreenContent({
       periodStart: null,
       periodEnd: null,
     });
+  const cameraTarget = useRef('general');
+  const [visitDate] = useState(() => getLimaDateString());
+  const cameraDraftKey = JSON.stringify([
+    signedInUserId,
+    params.buildingId,
+    params.equipoId,
+    params.extraordinaryId,
+    visitDate,
+  ]);
   const startedAtMsRef = useRef<number>(Date.now());
   const firstInteractionAtMsRef = useRef<number | null>(null);
   const interactionCountRef = useRef<number>(0);
@@ -733,7 +756,39 @@ function ChecklistFormScreenContent({
             photoUris: [],
           };
         });
-        setAnswers(nextAnswers);
+        const draft = signedInUserId
+          ? await readCameraDraft(cameraDraftKey, rows)
+          : null;
+        if (!isMounted) return;
+        if (draft) {
+          if (draft.target && Platform.OS === 'android') {
+            const result = await ImagePicker.getPendingResultAsync().catch(
+              () => null,
+            );
+            if (
+              result &&
+              'assets' in result &&
+              result.assets?.length &&
+              isMounted
+            ) {
+              const uri = await persistLocalPhoto(result.assets[0].uri).catch(
+                () => null,
+              );
+              if (uri) {
+                if (draft.target === 'general')
+                  draft.generalPhotoUris.push(uri);
+                else draft.answers[draft.target]?.photoUris.push(uri);
+              }
+            }
+            delete draft.target;
+            await storeCameraDraft(cameraDraftKey, rows, draft);
+          }
+          if (!isMounted) return;
+          setGeneralPhotoUris(draft.generalPhotoUris);
+          setOperationalStatus(draft.operationalStatus);
+          setOperationalComment(draft.operationalComment);
+        }
+        setAnswers(draft?.answers ?? nextAnswers);
       } catch (error) {
         if (!isMounted) return;
         setQuestions([]);
@@ -752,7 +807,14 @@ function ChecklistFormScreenContent({
     return () => {
       isMounted = false;
     };
-  }, [params.buildingId, params.equipamentoId, params.equipoId, showAppAlert]);
+  }, [
+    params.buildingId,
+    params.equipamentoId,
+    params.equipoId,
+    showAppAlert,
+    cameraDraftKey,
+    signedInUserId,
+  ]);
 
   useEffect(() => {
     let isMounted = true;
@@ -900,8 +962,7 @@ function ChecklistFormScreenContent({
           isLoading: false,
           hasSchedule: false,
           allowed: true,
-          message:
-            'Se usará el calendario descargado para esta inspección.',
+          message: 'Se usará el calendario descargado para esta inspección.',
           hint: 'Puedes completar la inspección sin conexión.',
           frequency: '',
           currentCount: 0,
@@ -971,14 +1032,41 @@ function ChecklistFormScreenContent({
       });
       if (!granted) return;
 
+      if (!signedInUserId) throw new Error('Sesión no disponible');
+      const draft = {
+        answers,
+        generalPhotoUris,
+        operationalStatus,
+        operationalComment,
+      };
+      const target = cameraTarget.current;
+      await storeCameraDraft(cameraDraftKey, questions, { ...draft, target });
       const result = await ImagePicker.launchCameraAsync({
         mediaTypes: ['images'],
         allowsEditing: false,
         quality: 0.5,
       });
-      if (result.canceled || !result.assets.length) return;
+      if (result.canceled || !result.assets.length) {
+        await storeCameraDraft(cameraDraftKey, questions, draft);
+        return;
+      }
 
       const photoUri = await persistLocalPhoto(result.assets[0].uri);
+      const answer = answers[target];
+      await storeCameraDraft(cameraDraftKey, questions, {
+        ...draft,
+        ...(answer
+          ? {
+              answers: {
+                ...answers,
+                [target]: {
+                  ...answer,
+                  photoUris: [...answer.photoUris, photoUri],
+                },
+              },
+            }
+          : { generalPhotoUris: [...generalPhotoUris, photoUri] }),
+      });
       onSelected(photoUri);
       void saveToGallery(photoUri);
     } catch {
@@ -990,7 +1078,16 @@ function ChecklistFormScreenContent({
       photoInFlight.current = false;
       setIsAttachingPhoto(false);
     }
-  }, [showAppAlert]);
+  }, [
+    showAppAlert,
+    cameraDraftKey,
+    questions,
+    answers,
+    generalPhotoUris,
+    operationalStatus,
+    operationalComment,
+    signedInUserId,
+  ]);
 
   const handleCloseCameraSheet = useCallback(() => {
     setIsCameraSheetVisible(false);
@@ -1037,6 +1134,7 @@ function ChecklistFormScreenContent({
 
   const handleAddQuestionPhoto = useCallback(
     (questionId: string) => {
+      cameraTarget.current = questionId;
       openCameraSheet(uri => {
         registerInteraction();
         updateAnswer(questionId, prev => ({
@@ -1060,6 +1158,7 @@ function ChecklistFormScreenContent({
   );
 
   const handleAddGeneralPhoto = useCallback(() => {
+    cameraTarget.current = 'general';
     openCameraSheet(uri => {
       registerInteraction();
       setGeneralPhotoUris(prev => [...prev, uri]);
@@ -1454,6 +1553,7 @@ function ChecklistFormScreenContent({
       };
 
       await DatabaseService.saveOfflineChecklistResponse({
+        cameraDraftKey,
         clientSubmissionId,
         buildingId: params.buildingId,
         equipamentoId: params.equipamentoId,
@@ -1471,9 +1571,7 @@ function ChecklistFormScreenContent({
 
       showAppAlert(
         'Checklist guardado',
-        hasObservation
-          ? 'Se registraron las observaciones.'
-          : '',
+        hasObservation ? 'Se registraron las observaciones.' : '',
         onBack,
       );
     } catch (error) {
@@ -1492,6 +1590,7 @@ function ChecklistFormScreenContent({
     }
   }, [
     answers,
+    cameraDraftKey,
     checkAlreadySubmitted,
     frecuencia,
     generalPhotoUris,

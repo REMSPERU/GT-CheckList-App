@@ -17,6 +17,7 @@ export interface OfflineChecklistPhotoInput {
 }
 
 export interface OfflineChecklistResponseInput {
+  cameraDraftKey?: string;
   clientSubmissionId: string;
   buildingId: string;
   equipamentoId: string;
@@ -187,6 +188,12 @@ export async function saveOfflineChecklistResponse(
         ],
       );
 
+      if (input.cameraDraftKey) {
+        await db.runAsync(
+          'DELETE FROM checklist_camera_drafts WHERE scope=?',
+          input.cameraDraftKey,
+        );
+      }
       localId = result.lastInsertRowId;
 
       for (const photo of input.photos) {
