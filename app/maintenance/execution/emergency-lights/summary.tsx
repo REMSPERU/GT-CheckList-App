@@ -175,7 +175,7 @@ export default function EmergencyLightsSummaryScreen() {
 
       Alert.alert(
         'Guardado',
-        'Mantenimiento guardado en dispositivo. Se sincronizará cuando haya conexión.',
+        'Mantenimiento guardado.',
         [
           {
             text: 'OK',

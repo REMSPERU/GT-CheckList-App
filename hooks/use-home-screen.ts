@@ -1,3 +1,4 @@
+import { Alert } from 'react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
@@ -5,8 +6,19 @@ import type { Href } from 'expo-router';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUserRole } from '@/hooks/use-user-role';
 import { useProperties } from '@/hooks/use-property-query';
+import { useLastMirrorCheck } from '@/services/sync-notifications';
 import { syncService } from '@/services/sync';
 import type { PropertyResponse as Property } from '@/types/api';
+
+const checkDateFormat = new Intl.DateTimeFormat('es-PE', {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+});
 
 const logHomeFlow = (...args: unknown[]) => {
   if (__DEV__) {
@@ -45,9 +57,8 @@ export function useHomeScreen() {
     useState(false);
   const [isLogoutModalVisible, setIsLogoutModalVisible] = useState(false);
 
-  const [lastSyncTimestamp, setLastSyncTimestamp] = useState<number>(0);
+  const lastSyncTimestamp = useLastMirrorCheck(user?.id);
   const [isManualSyncing, setIsManualSyncing] = useState<boolean>(false);
-  const [tick, setTick] = useState(0);
 
   // Restore search input debouncing
   useEffect(() => {
@@ -57,23 +68,6 @@ export function useHomeScreen() {
 
     return () => clearTimeout(debounceTimeout);
   }, [searchInput]);
-
-  // Tick interval to automatically refresh relative times
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setTick(t => t + 1);
-    }, 30000);
-    return () => clearInterval(interval);
-  }, []);
-
-  const fetchLastSyncTime = useCallback(async () => {
-    const ts = await syncService.getLastSyncTimestamp();
-    setLastSyncTimestamp(ts);
-  }, []);
-
-  useEffect(() => {
-    fetchLastSyncTime();
-  }, [fetchLastSyncTime]);
 
   useEffect(() => {
     if (hasSynced.current) return;
@@ -85,50 +79,30 @@ export function useHomeScreen() {
         await syncService.triggerSync('home-screen-mount');
         logHomeFlow('initial sync done, triggering properties refetch');
         refetch();
-        await fetchLastSyncTime();
       } catch (error) {
         console.error('Background sync failed:', error);
       }
     };
 
     void backgroundSync();
-  }, [refetch, fetchLastSyncTime]);
+  }, [refetch]);
 
   const handleManualSync = useCallback(async () => {
     setIsManualSyncing(true);
     try {
-      await syncService.triggerSync('home-screen-manual-refresh', {
-        force: true,
-      });
+      await syncService.syncNow();
       await refetch();
-      await fetchLastSyncTime();
     } catch (error) {
       console.error('Manual sync failed on home:', error);
+      Alert.alert('Sincronización incompleta', 'Vuelve a intentar con conexión.');
     } finally {
       setIsManualSyncing(false);
     }
-  }, [refetch, fetchLastSyncTime]);
+  }, [refetch]);
 
-  const lastSyncTimeText = useMemo(() => {
-    if (!lastSyncTimestamp) return 'Nunca';
-    const diffMs = Date.now() - lastSyncTimestamp;
-    if (diffMs < 0) return 'Hace unos segundos';
-
-    const diffSec = Math.floor(diffMs / 1000);
-    const diffMin = Math.floor(diffSec / 60);
-    const diffHr = Math.floor(diffMin / 60);
-    const diffDays = Math.floor(diffHr / 24);
-
-    if (diffSec < 60) {
-      return 'Hace unos segundos';
-    } else if (diffMin < 60) {
-      return `Hace ${diffMin} min`;
-    } else if (diffHr < 24) {
-      return `Hace ${diffHr} ${diffHr === 1 ? 'hora' : 'horas'}`;
-    } else {
-      return `Hace ${diffDays} ${diffDays === 1 ? 'día' : 'días'}`;
-    }
-  }, [lastSyncTimestamp, tick]);
+  const lastCheckText = lastSyncTimestamp
+    ? checkDateFormat.format(lastSyncTimestamp)
+    : 'Sin confirmar';
 
   useEffect(() => {
     const userId = user?.id;
@@ -416,8 +390,7 @@ export function useHomeScreen() {
     handleInventoryPress,
     handleAccountPress,
     handleLogoutConfirm,
-    lastSyncTimestamp,
-    lastSyncTimeText,
+    lastCheckText,
     isManualSyncing,
     handleManualSync,
   };

@@ -1,4 +1,11 @@
 import { getGemaPermissions, normalizeGemaRole } from '@/types/gema-role';
+import {
+  ChecklistScanExpiredError,
+  getChecklistLabels,
+  getChecklistScan,
+} from '@/services/checklist-qr-scan';
+import type { ChecklistVerification } from '@/types/checklist-verification';
+import { getLocalChecklistQrEquipment } from './queries';
 import type { ChecklistPropertyTemplate } from '@/types/checklist';
 
 import { dbPromise, ensureInitialized, withLock } from './connection';
@@ -18,7 +25,7 @@ export interface OfflineChecklistResponseInput {
   periodStart: string;
   periodEnd: string;
   userCreated: string;
-  payload: unknown;
+  payload: { respuestas_json: { verification?: ChecklistVerification } };
   photos: OfflineChecklistPhotoInput[];
 }
 
@@ -123,10 +130,36 @@ export async function saveOfflineChecklistResponse(
          AND id = (SELECT user_id FROM app_session ORDER BY last_active DESC LIMIT 1)`,
         [input.userCreated],
       );
-      if (
-        !getGemaPermissions(normalizeGemaRole(user?.role)).canSubmitChecklists
-      ) {
+      const role = normalizeGemaRole(user?.role);
+      if (!getGemaPermissions(role).canSubmitChecklists) {
         throw new Error('Tu rol solo permite consultar checklists.');
+      }
+      if (role === 'TECNICO') {
+        const proof = input.payload.respuestas_json.verification;
+        const equipment = await getLocalChecklistQrEquipment(
+          input.buildingId,
+          input.equipamentoId,
+          input.equipoId,
+        );
+        if (!proof?.qrEquipmentId || !proof.qrCode || !equipment) {
+          throw new ChecklistScanExpiredError();
+        }
+        const validLabel = getChecklistLabels(input.equipoId, equipment).some(
+          label =>
+            label.equipmentId === proof.qrEquipmentId &&
+            label.code === proof.qrCode,
+        );
+        if (
+          !validLabel ||
+          getChecklistScan({
+            userId: input.userCreated,
+            propertyId: input.buildingId,
+            equipmentId: proof.qrEquipmentId,
+            code: proof.qrCode,
+          }) !== proof.qrScannedAt
+        ) {
+          throw new ChecklistScanExpiredError();
+        }
       }
       const result = await db.runAsync(
         `INSERT INTO offline_checklist_responses (
@@ -171,6 +204,22 @@ export async function saveOfflineChecklistResponse(
     });
 
     return localId;
+  });
+}
+
+export async function hasPendingChecklistUpload() {
+  await ensureInitialized();
+  return withLock(async () => {
+    const db = await dbPromise;
+    const row = await db.getFirstAsync(
+      `SELECT 1 FROM offline_checklist_responses
+       WHERE user_created = (SELECT user_id FROM app_session ORDER BY last_active DESC LIMIT 1)
+         AND status IN ('pending', 'syncing', 'error')
+       UNION ALL SELECT 1 FROM pending_qr_reports
+       WHERE reporter = (SELECT user_id FROM app_session ORDER BY last_active DESC LIMIT 1)
+       LIMIT 1`,
+    );
+    return row != null;
   });
 }
 
@@ -256,6 +305,7 @@ export async function getChecklistCountsByEquipo(
   equipamentoId: string,
   frequency: string,
   periodStart: string,
+  tasksOnly = false,
 ): Promise<OfflineChecklistCount[]> {
   await ensureInitialized();
 
@@ -267,20 +317,25 @@ export async function getChecklistCountsByEquipo(
          SUM(CASE WHEN status = 'synced' THEN 1 ELSE 0 END) AS synced_count,
          SUM(CASE WHEN status IN ('pending', 'syncing', 'error') THEN 1 ELSE 0 END) AS pending_count,
          SUM(CASE WHEN status = 'conflict' THEN 1 ELSE 0 END) AS conflict_count
-       FROM offline_checklist_responses
+       FROM checklist_progress
        WHERE building_id = ?
          AND equipamento_id = ?
          AND frequency = ?
          AND period_start = ?
          AND EXISTS (
            SELECT 1 FROM local_equipos e
-           WHERE e.id = offline_checklist_responses.equipo_id
-             AND e.id_property = offline_checklist_responses.building_id
-             AND e.id_equipamento = offline_checklist_responses.equipamento_id
+           WHERE e.id = checklist_progress.equipo_id
+             AND e.id_property = checklist_progress.building_id
+             AND e.id_equipamento = checklist_progress.equipamento_id
              AND (e.estatus IS NULL OR e.estatus != 'INACTIVO')
+             AND (? = 0 OR NOT EXISTS (
+               SELECT 1 FROM local_equipos component
+               WHERE component.checklist_parent_id = e.id
+                 AND upper(coalesce(component.estatus, '')) <> 'INACTIVO'
+             ))
          )
        GROUP BY equipo_id`,
-      [buildingId, equipamentoId, frequency, periodStart],
+      [buildingId, equipamentoId, frequency, periodStart, Number(tasksOnly)],
     )) as OfflineChecklistCount[];
   });
 }
@@ -569,7 +624,7 @@ export async function validateLocalChecklistSchedule(
     if (equipoId) {
       const countRes = await db.getFirstAsync<{ count: number }>(
         `SELECT COUNT(*) as count
-         FROM offline_checklist_responses
+         FROM checklist_progress
          WHERE status IN ('pending', 'syncing', 'synced', 'error')
            AND frequency <> 'EXTRAORDINARIA'
            AND equipo_id = ?
@@ -580,7 +635,7 @@ export async function validateLocalChecklistSchedule(
     } else {
       const countRes = await db.getFirstAsync<{ count: number }>(
         `SELECT COUNT(*) as count
-         FROM offline_checklist_responses
+         FROM checklist_progress
          WHERE status IN ('pending', 'syncing', 'synced', 'error')
            AND frequency <> 'EXTRAORDINARIA'
            AND building_id = ?

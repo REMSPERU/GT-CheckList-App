@@ -18,8 +18,9 @@ import {
 import { supabaseAuthService } from '../services/supabase-auth.service';
 import { supabase } from '../lib/supabase';
 import { DatabaseService } from '../services/database';
+import { syncService } from '../services/sync';
 import type { LoginRequest, RegisterRequest } from '../types/api';
-import type { User } from '@supabase/supabase-js';
+import type { Session, User } from '@supabase/supabase-js';
 
 interface AuthContextType {
   user: User | null;
@@ -95,9 +96,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   // Listen for Supabase auth state changes
   useEffect(() => {
-    const {
-      data: { subscription },
-    } = supabaseAuthService.onAuthStateChange(async (event, session) => {
+    let isSubscribed = true;
+    let authWork = Promise.resolve();
+
+    const applyAuthChange = async (event: string, session: Session | null) => {
+      if (!isSubscribed) return;
+
       try {
         if (event === 'SIGNED_IN' && session) {
           setHasSession(true);
@@ -146,9 +150,29 @@ export function AuthProvider({ children }: AuthProviderProps) {
       } catch (err) {
         console.error('[AuthContext] onAuthStateChange error:', err);
       }
+
+      if (
+        isSubscribed &&
+        session &&
+        (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED')
+      ) {
+        void syncService.resumePendingPull().catch(err => {
+          console.error('[AuthContext] Could not resume sync:', err);
+        });
+      }
+    };
+
+    const {
+      data: { subscription },
+    } = supabaseAuthService.onAuthStateChange((event, session) => {
+      // Run Supabase calls after the auth callback releases the session lock.
+      setTimeout(() => {
+        authWork = authWork.then(() => applyAuthChange(event, session));
+      }, 0);
     });
 
     return () => {
+      isSubscribed = false;
       subscription.unsubscribe();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

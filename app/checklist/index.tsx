@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMirrorRevision } from '@/services/sync-notifications';
+import React, { useRef, useCallback, useEffect, useMemo, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { getChecklistLocalDate } from '@/utils/checklist-local-date';
 import { groupEquipmentByEnvironment } from '@/utils/equipment-environment';
@@ -14,6 +15,7 @@ import {
   Pressable,
   ActivityIndicator,
   RefreshControl,
+  Alert,
   Platform,
   TextInput,
 } from 'react-native';
@@ -356,6 +358,7 @@ export default function EquipmentChecklistListScreen() {
 }
 
 function EquipmentChecklistListScreenContent() {
+  const mirrorRevision = useMirrorRevision();
   const router = useRouter();
   const params = useLocalSearchParams();
   const insets = useSafeAreaInsets();
@@ -586,10 +589,12 @@ function EquipmentChecklistListScreenContent() {
     [building?.id, equipamento?.frecuencia, equipamento?.id],
   );
 
+  const loadedScope = useRef<string | null>(null);
   const loadData = useCallback(async () => {
     if (!building?.id || !equipamento?.id) return;
 
-    setIsLoading(true);
+    const scope = building.id + '/' + (equipamento?.id ?? '');
+    setIsLoading(loadedScope.current !== scope);
     try {
       const data = await DatabaseService.getEquipmentByProperty(building.id, {
         equipamentoId: equipamento.id,
@@ -605,6 +610,7 @@ function EquipmentChecklistListScreenContent() {
       setConflictCountByEquipo({});
       setProgressSummary({ completed: 0, total: 0 });
     } finally {
+      loadedScope.current = scope;
       setIsLoading(false);
     }
   }, [building?.id, equipamento?.id, loadChecklistStatus]);
@@ -612,7 +618,7 @@ function EquipmentChecklistListScreenContent() {
   useFocusEffect(
     useCallback(() => {
       void loadData();
-    }, [loadData]),
+    }, [loadData, mirrorRevision]),
   );
 
   useEffect(() => {
@@ -658,12 +664,13 @@ function EquipmentChecklistListScreenContent() {
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await syncService.triggerSync('checklist-index-refresh', { force: true });
-      await loadData();
+      await syncService.syncNow();
     } catch (error) {
       console.error('Checklist list refresh failed:', error);
+      Alert.alert('Actualización incompleta', 'Vuelve a intentar con conexión.');
     } finally {
       setRefreshing(false);
+      await loadData();
     }
   }, [loadData]);
 

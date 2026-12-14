@@ -16,6 +16,7 @@
     },
     "preview": {
       "distribution": "internal",
+      "channel": "preview",
       "env": {
         "APP_ENV": "preview"
       },
@@ -25,11 +26,20 @@
     },
     "production": {
       "autoIncrement": true,
+      "channel": "production",
       "env": {
         "APP_ENV": "production"
       },
       "android": {
         "buildType": "app-bundle"
+      }
+    },
+    "play-test": {
+      "extends": "production",
+      "channel": "preview",
+      "environment": "production",
+      "env": {
+        "GEMA_UPDATE_CHANNEL": "preview"
       }
     }
   },

@@ -62,7 +62,7 @@ export async function getLocalExtraordinaryChecklists(userId: string) {
         AND NOT EXISTS (
           SELECT 1 FROM offline_checklist_responses r
           WHERE r.user_created = a.user_id AND r.equipo_id = a.asset_id
-            AND r.frequency = 'EXTRAORDINARIA'
+            AND r.frequency = 'EXTRAORDINARIA' AND r.status <> 'withdrawn'
             AND json_extract(r.payload_json, '$.extraordinary_assignment_id') = a.id
         )
       ORDER BY a.start_date, a.end_date, a.id`,

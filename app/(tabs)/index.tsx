@@ -72,8 +72,7 @@ function HomeScreen() {
     handleInventoryPress,
     handleAccountPress,
     handleLogoutConfirm,
-    lastSyncTimestamp,
-    lastSyncTimeText,
+    lastCheckText,
     isManualSyncing,
     handleManualSync,
   } = useHomeScreen();
@@ -209,7 +208,6 @@ function HomeScreen() {
           <ChecklistTodayCard
             key={selectedBuilding.id}
             propertyId={String(selectedBuilding.id)}
-            lastSync={lastSyncTimestamp}
             onOpen={handleChecklistPress}
           />
         ) : null}
@@ -242,7 +240,9 @@ function HomeScreen() {
         <View style={styles.syncRow}>
           <View style={styles.syncLeft}>
             <Feather name="refresh-cw" size={12} color="#6B7280" />
-            <Text style={styles.syncText}>Actualizado: {lastSyncTimeText}</Text>
+            <Text style={styles.syncText}>
+              Última comprobación{'\n'}{lastCheckText}
+            </Text>
           </View>
           <TouchableOpacity
             style={styles.syncButton}
@@ -251,7 +251,7 @@ function HomeScreen() {
             {isManualSyncing ? (
               <ActivityIndicator size="small" color="#06B6D4" />
             ) : (
-              <Text style={styles.syncButtonText}>Sincronizar ahora</Text>
+              <Text style={styles.syncButtonText}>Actualizar ahora</Text>
             )}
           </TouchableOpacity>
         </View>
@@ -358,11 +358,13 @@ const styles = StyleSheet.create({
     borderColor: '#E5E7EB',
   },
   syncLeft: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
   syncText: {
+    flexShrink: 1,
     fontSize: 12,
     color: '#4B5563',
     fontWeight: '500',

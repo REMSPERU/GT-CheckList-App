@@ -150,6 +150,8 @@ export async function initDatabase() {
         -- Mirror Tables (Read-Only Offline)
         CREATE TABLE IF NOT EXISTS local_equipos (
           id TEXT PRIMARY KEY,
+          checklist_parent_id TEXT,
+          checklist_excluded_question_ids TEXT,
           id_property TEXT,
           id_equipamento TEXT,
           codigo TEXT,
@@ -169,7 +171,10 @@ export async function initDatabase() {
           city TEXT,
           image_url TEXT,
           floor INTEGER,
-          basement INTEGER
+          basement INTEGER,
+          latitude REAL,
+          longitude REAL,
+          checklist_location_radius_m INTEGER
         );
         
         CREATE TABLE IF NOT EXISTS local_users (
@@ -179,6 +184,11 @@ export async function initDatabase() {
           first_name TEXT,
           last_name TEXT,
           role TEXT
+        );
+
+        CREATE TABLE IF NOT EXISTS pending_qr_reports (
+          id TEXT PRIMARY KEY, reporter TEXT NOT NULL, asset TEXT NOT NULL,
+          reported_at TEXT NOT NULL, UNIQUE(reporter, asset)
         );
 
         CREATE TABLE IF NOT EXISTS app_session (
@@ -502,11 +512,32 @@ export async function initDatabase() {
           created_at TEXT DEFAULT CURRENT_TIMESTAMP,
           synced_at TEXT
         );
-        CREATE UNIQUE INDEX IF NOT EXISTS offline_extraordinary_assignment_uq
+        CREATE TABLE IF NOT EXISTS checklist_remote_progress (
+          viewer TEXT NOT NULL, client_submission_id TEXT NOT NULL,
+          equipo_id TEXT NOT NULL, frequency TEXT NOT NULL, period_start TEXT NOT NULL,
+          PRIMARY KEY(viewer, client_submission_id)
+        );
+        CREATE INDEX IF NOT EXISTS checklist_remote_progress_period
+          ON checklist_remote_progress(viewer, period_start, equipo_id);
+        CREATE VIEW IF NOT EXISTS checklist_progress AS
+          WITH session AS (SELECT user_id FROM app_session ORDER BY last_active DESC LIMIT 1)
+          SELECT r.equipo_id, e.id_property AS building_id, e.id_equipamento AS equipamento_id,
+            r.frequency, r.period_start, 'synced' AS status
+          FROM checklist_remote_progress r JOIN session ON session.user_id = r.viewer
+          JOIN local_equipos e ON e.id = r.equipo_id
+          UNION ALL
+          SELECT l.equipo_id, l.building_id, l.equipamento_id, l.frequency, l.period_start, l.status
+          FROM offline_checklist_responses l JOIN session ON session.user_id = l.user_created
+          WHERE l.status <> 'withdrawn' AND NOT EXISTS (
+            SELECT 1 FROM checklist_remote_progress r
+            WHERE r.viewer = session.user_id AND r.client_submission_id = l.client_submission_id
+          );
+        DROP INDEX IF EXISTS offline_extraordinary_assignment_uq;
+        CREATE UNIQUE INDEX IF NOT EXISTS offline_active_extraordinary_assignment_uq
           ON offline_checklist_responses (
             json_extract(payload_json, '$.extraordinary_assignment_id')
           )
-          WHERE frequency = 'EXTRAORDINARIA' AND json_valid(payload_json);
+          WHERE frequency = 'EXTRAORDINARIA' AND status <> 'withdrawn' AND json_valid(payload_json);
 
         CREATE TABLE IF NOT EXISTS offline_checklist_photos (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -527,6 +558,7 @@ export async function initDatabase() {
         CREATE INDEX IF NOT EXISTS idx_local_equipos_property ON local_equipos(id_property);
         CREATE INDEX IF NOT EXISTS idx_local_equipos_equipamento ON local_equipos(id_equipamento);
         CREATE INDEX IF NOT EXISTS idx_local_equipos_codigo ON local_equipos(codigo);
+        CREATE INDEX IF NOT EXISTS idx_local_equipos_qr_code ON local_equipos(UPPER(TRIM(codigo)));
         CREATE INDEX IF NOT EXISTS idx_local_equipos_ubicacion ON local_equipos(ubicacion);
         CREATE INDEX IF NOT EXISTS idx_local_equipos_estatus ON local_equipos(estatus);
 
@@ -842,6 +874,39 @@ export async function initDatabase() {
       console.log('Migration: Added basement column to local_properties');
     } catch {
       // Column already exists
+    }
+
+    const equipoColumns = await db.getAllAsync<{ name: string }>(
+      'PRAGMA table_info(local_equipos)',
+    );
+    if (!equipoColumns.some(column => column.name === 'checklist_excluded_question_ids')) {
+      await db.execAsync(
+        'ALTER TABLE local_equipos ADD COLUMN checklist_excluded_question_ids TEXT',
+      );
+    }
+    if (!equipoColumns.some(column => column.name === 'checklist_parent_id')) {
+      await db.execAsync(
+        'ALTER TABLE local_equipos ADD COLUMN checklist_parent_id TEXT',
+      );
+    }
+    await db.execAsync(
+      'CREATE INDEX IF NOT EXISTS idx_local_checklist_parent ON local_equipos(checklist_parent_id)',
+    );
+
+    const propertyColumns = await db.getAllAsync<{ name: string }>(
+      'PRAGMA table_info(local_properties)',
+    );
+    if (!propertyColumns.some(column => column.name === 'latitude')) {
+      await db.execAsync('ALTER TABLE local_properties ADD COLUMN latitude REAL');
+    }
+    if (!propertyColumns.some(column => column.name === 'longitude')) {
+      await db.execAsync('ALTER TABLE local_properties ADD COLUMN longitude REAL');
+    }
+
+    if (!propertyColumns.some(column => column.name === 'checklist_location_radius_m')) {
+      await db.execAsync(
+        'ALTER TABLE local_properties ADD COLUMN checklist_location_radius_m INTEGER',
+      );
     }
 
     // Migration v1.12: Add offline_equipos table and indexes for offline inventory writes

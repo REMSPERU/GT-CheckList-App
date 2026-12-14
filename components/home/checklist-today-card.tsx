@@ -1,3 +1,4 @@
+import { useMirrorRevision } from '@/services/sync-notifications';
 import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -13,13 +14,12 @@ interface ChecklistTypeProgress {
 
 export function ChecklistTodayCard({
   propertyId,
-  lastSync,
   onOpen,
 }: {
   propertyId: string;
-  lastSync: number;
   onOpen: () => void;
 }) {
+  const mirrorRevision = useMirrorRevision();
   const [progress, setProgress] = useState<ChecklistTypeProgress[] | null>(
     null,
   );
@@ -28,12 +28,12 @@ export function ChecklistTodayCard({
   useFocusEffect(
     useCallback(() => {
       let active = true;
-      setProgress(null);
       setFailed(false);
 
       async function load() {
         const systems = await DatabaseService.getChecklistSystemsByProperty(
           propertyId,
+          true,
           true,
         );
         const submittedAt = new Date().toISOString();
@@ -60,6 +60,7 @@ export function ChecklistTodayCard({
                 type.id,
                 day.frequency,
                 day.period_start,
+                true,
               );
               const completed = Math.min(
                 type.equipos_count,
@@ -84,7 +85,7 @@ export function ChecklistTodayCard({
       return () => {
         active = false;
       };
-    }, [propertyId, lastSync]),
+    }, [propertyId, mirrorRevision]),
   );
 
   const total = progress?.reduce((count, row) => count + row.total, 0) ?? 0;

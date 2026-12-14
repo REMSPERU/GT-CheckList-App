@@ -2,13 +2,18 @@ import { useCallback } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
+import { getChecklistLocalDate } from '@/utils/checklist-local-date';
 import { useAuth } from '@/contexts/AuthContext';
 import { getLocalExtraordinaryChecklists } from '@/services/db/extraordinary-checklists';
 
 export function ExtraordinaryChecklistCards({
   propertyId,
+  equipmentIds,
+  onOpen,
 }: {
   propertyId: string;
+  equipmentIds?: string[];
+  onOpen?: (equipmentId: string) => void;
 }) {
   const { user } = useAuth();
   const router = useRouter();
@@ -25,17 +30,12 @@ export function ExtraordinaryChecklistCards({
     }, [refetch, user?.id]),
   );
 
-  const todayParts = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'America/Lima',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts();
-  const today = ['year', 'month', 'day']
-    .map(part => todayParts.find(item => item.type === part)?.value)
-    .join('-');
+  const today = getChecklistLocalDate();
   const assignments = data.filter(
-    item => item.buildingId === propertyId && item.end_date >= today,
+    item =>
+      item.buildingId === propertyId &&
+      (!equipmentIds || equipmentIds.includes(item.asset_id)) &&
+      item.end_date >= today,
   );
   if (assignments.length === 0) return null;
 
@@ -48,7 +48,8 @@ export function ExtraordinaryChecklistCards({
           accessibilityRole="button"
           disabled={assignment.start_date > today}
           style={styles.card}
-          onPress={() =>
+          onPress={() => {
+            onOpen?.(assignment.asset_id);
             router.push({
               pathname: '/checklist/form',
               params: {
@@ -63,8 +64,8 @@ export function ExtraordinaryChecklistCards({
                 equipoDetalleUbicacion: assignment.equipoDetalleUbicacion,
                 frecuencia: 'EXTRAORDINARIA',
               },
-            })
-          }>
+            });
+          }}>
           <Text style={styles.heading}>{assignment.equipoCodigo}</Text>
           <Text>{assignment.reason}</Text>
           <Text style={styles.dates}>
