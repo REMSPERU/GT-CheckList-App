@@ -266,10 +266,26 @@ export async function release(mode, bundle, expectedVersionCode) {
       track: target.track,
       releases: [{ name, status: 'completed', versionCodes: [versionCode] }],
     });
-    await play(`${edit}:commit?changesNotSentForReview=false`, 'POST');
+    let outcome = `enviado a ${target.track}`;
+    try {
+      await play(`${edit}:commit?changesNotSentForReview=false`, 'POST');
+    } catch (error) {
+      // Tras un rechazo Play puede exigir el envío desde la consola. Conserva
+      // la misma edición y el mismo AAB únicamente ante esa respuesta.
+      if (
+        !(error instanceof Error) ||
+        !error.message.includes(' (400):') ||
+        !error.message.includes('changesNotSentForReview to true')
+      ) {
+        throw error;
+      }
+      await play(`${edit}:commit?changesNotSentForReview=true`, 'POST');
+      outcome = `guardado en ${target.track}, falta enviar a revisión desde Play Console`;
+      console.warn(`::warning::${name} (${versionCode}) ${outcome}.`);
+    }
     committed = true;
 
-    const summary = `${name} · versionCode ${versionCode} · commit ${git('rev-parse', 'HEAD').trim()} · enviado a ${target.track}\n`;
+    const summary = `${name} · versionCode ${versionCode} · commit ${git('rev-parse', 'HEAD').trim()} · ${outcome}\n`;
     console.log(summary.trim());
     if (process.env.GITHUB_STEP_SUMMARY)
       appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
