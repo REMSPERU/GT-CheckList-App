@@ -3,11 +3,13 @@ import { getSupabaseClient } from '@/lib/supabase-browser';
 import { useDebouncedValue } from './use-debounced-value';
 import { listAdminEquipmentTypes } from '@/services/admin/equipment-types.service';
 import {
-  getDistinctEquipmentDetailSubtypes,
-  getDistinctEquipmentDetailTypes,
   listAdminEquipmentsForQr,
+  listQrEquipmentDetailOptions,
 } from '@/services/admin/equipments.service';
-import { listAdminProperties } from '@/services/admin/properties.service';
+import {
+  listAdminEquipmentProperties,
+  listAdminProperties,
+} from '@/services/admin/properties.service';
 import type { AdminEquipmentQrRow, AdminEquipmentTypeRow, AdminPropertyRow } from '@/types/admin';
 import type { QrConfigState, QrLogoRadius, QrLogoSize, QrPrintSize } from '@/components/admin/qr/qr-types';
 
@@ -33,8 +35,10 @@ export function useAdminQr() {
   const [equipmentTypeId, setEquipmentTypeId] = useState('');
   const [tipo, setTipo] = useState('');
   const [subtipo, setSubtipo] = useState('');
-  const [tipos, setTipos] = useState<string[]>([]);
-  const [subtipos, setSubtipos] = useState<string[]>([]);
+  const [detailOptions, setDetailOptions] = useState<Map<string, string[]>>(
+    () => new Map(),
+  );
+  const [detailFilterError, setDetailFilterError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [config, setConfig] = useState<QrConfigState>({ showLogo: true, logoDataUrl: null, logoSize: 'large', logoRadius: 'square', printSize: 'normal' });
@@ -56,13 +60,20 @@ export function useAdminQr() {
     async function loadOptions() {
       try {
         const supabase = getSupabaseClient();
-        const [propertyRows, typeRows, systemResult] = await Promise.all([
-          listAdminProperties(supabase),
-          listAdminEquipmentTypes(supabase),
-          supabase.from('sistemas').select('id, nombre').order('nombre', { ascending: true }),
-        ]);
+        const [propertyRows, inventoryProperties, typeRows, systemResult] =
+          await Promise.all([
+            listAdminProperties(supabase),
+            listAdminEquipmentProperties(supabase),
+            listAdminEquipmentTypes(supabase),
+            supabase.from('sistemas').select('id, nombre').order('nombre', { ascending: true }),
+          ]);
         if (!active) return;
-        setProperties(propertyRows);
+        const inventoryPropertyIds = new Set(
+          inventoryProperties.map(row => row.id),
+        );
+        setProperties(
+          propertyRows.filter(row => inventoryPropertyIds.has(row.id)),
+        );
         setEquipmentTypes(typeRows);
         setSystems((systemResult.data ?? []) as { id: string; nombre: string }[]);
       } catch (error) {
@@ -74,29 +85,27 @@ export function useAdminQr() {
   }, []);
 
   useEffect(() => {
-    let active = true;
-    async function loadTypes() {
-      try {
-        const values = await getDistinctEquipmentDetailTypes(getSupabaseClient(), { propertyId, systemId, equipmentTypeId });
-        if (active) setTipos(values);
-      } catch (error) { if (active) console.error('Error loading QR type filters:', error); }
-    }
-    void loadTypes();
-    return () => { active = false; };
-  }, [equipmentTypeId, propertyId, systemId]);
+    if (!propertyId) return;
 
-  useEffect(() => {
-    let active = true;
-    if (!tipo) { setSubtipos([]); return () => { active = false; }; }
-    async function loadSubtypes() {
+    const controller = new AbortController();
+    async function loadDetailOptions() {
       try {
-        const values = await getDistinctEquipmentDetailSubtypes(getSupabaseClient(), { propertyId, systemId, equipmentTypeId, tipo });
-        if (active) setSubtipos(values);
-      } catch (error) { if (active) console.error('Error loading QR subtype filters:', error); }
+        const options = await listQrEquipmentDetailOptions(
+          getSupabaseClient(),
+          { propertyId, systemId, equipmentTypeId },
+          equipmentTypes,
+          controller.signal,
+        );
+        if (!controller.signal.aborted) setDetailOptions(options);
+      } catch {
+        if (!controller.signal.aborted) {
+          setDetailFilterError('No se pudieron cargar los tipos y subtipos');
+        }
+      }
     }
-    void loadSubtypes();
-    return () => { active = false; };
-  }, [equipmentTypeId, propertyId, systemId, tipo]);
+    void loadDetailOptions();
+    return () => controller.abort();
+  }, [equipmentTypeId, equipmentTypes, propertyId, systemId]);
 
   useEffect(() => {
     let active = true;
@@ -104,17 +113,60 @@ export function useAdminQr() {
       if (!propertyId) { setItems([]); setIsLoading(false); return; }
       setIsLoading(true);
       try {
-        const rows = await listAdminEquipmentsForQr(getSupabaseClient(), { search: debouncedSearch, status, propertyId, systemId, equipmentTypeId, tipo, subtipo });
+        const rows = await listAdminEquipmentsForQr(
+          getSupabaseClient(),
+          {
+            search: debouncedSearch,
+            status,
+            propertyId,
+            systemId,
+            equipmentTypeId,
+            tipo,
+            subtipo,
+          },
+          { properties, equipmentTypes },
+        );
         if (active) { setItems(rows); setErrorMessage(null); }
       } catch (error) { if (active) setErrorMessage(error instanceof Error ? error.message : 'No se pudieron cargar los QRs'); }
       finally { if (active) setIsLoading(false); }
     }
     void loadItems();
     return () => { active = false; };
-  }, [debouncedSearch, equipmentTypeId, propertyId, status, subtipo, systemId, tipo]);
+  }, [
+    debouncedSearch,
+    equipmentTypeId,
+    equipmentTypes,
+    properties,
+    propertyId,
+    status,
+    subtipo,
+    systemId,
+    tipo,
+  ]);
 
+  function resetDetailFilters() {
+    setTipo('');
+    setSubtipo('');
+    setDetailOptions(new Map());
+    setDetailFilterError(null);
+  }
+  function changeProperty(nextPropertyId: string) {
+    if (propertyId === nextPropertyId) return;
+    if (nextPropertyId && !properties.some(row => row.id === nextPropertyId)) {
+      return;
+    }
+    setPropertyId(nextPropertyId);
+    setItems([]);
+    setIsLoading(Boolean(nextPropertyId));
+    resetDetailFilters();
+  }
   function changeScope(nextSystemId: string, nextEquipmentTypeId: string) {
-    setSystemId(nextSystemId); setEquipmentTypeId(nextEquipmentTypeId); setTipo(''); setSubtipo('');
+    if (systemId === nextSystemId && equipmentTypeId === nextEquipmentTypeId) {
+      return;
+    }
+    setSystemId(nextSystemId);
+    setEquipmentTypeId(nextEquipmentTypeId);
+    resetDetailFilters();
   }
   function handleLogoChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -131,8 +183,10 @@ export function useAdminQr() {
   }
 
   return {
-    items, properties, systems, equipmentTypes, search, status, propertyId, systemId, equipmentTypeId, tipo, subtipo, tipos, subtipos, isLoading, errorMessage, config,
-    setSearch, setStatus, setPropertyId, setTipo: (value: string) => { setTipo(value); setSubtipo(''); }, setSubtipo,
+    items, properties, systems, equipmentTypes, search, status, propertyId, systemId, equipmentTypeId, tipo, subtipo,
+    tipos: [...detailOptions.keys()], subtipos: detailOptions.get(tipo) ?? [],
+    isLoading, errorMessage: errorMessage ?? detailFilterError, config,
+    setSearch, setStatus, setPropertyId: changeProperty, setTipo: (value: string) => { setTipo(value); setSubtipo(''); }, setSubtipo,
     changeScope, handleLogoChange, setErrorMessage,
     removeLogo: () => { setConfig(current => ({ ...current, logoDataUrl: null })); localStorage.removeItem(STORAGE_KEYS.logo); },
     setShowLogo: (value: boolean) => updateConfig('showLogo', value),
