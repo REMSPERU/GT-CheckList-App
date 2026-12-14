@@ -104,7 +104,7 @@ function AdminPropertiesContent() {
       </section>
       <Alert>{properties.errorMessage}</Alert>
       {properties.operabilityUnavailable ? (
-        <Alert>No se pudo consultar la operatividad HVAC.</Alert>
+        <Alert>No se pudo consultar la operatividad del inmueble.</Alert>
       ) : null}
       <PropertiesGrid
         items={properties.filteredItems}

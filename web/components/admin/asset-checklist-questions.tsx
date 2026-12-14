@@ -8,6 +8,7 @@ import type { AdminEquipmentDetailRow } from '@/types/admin';
 export interface AssetQuestion {
   id: string;
   text: string;
+  weight: number | string | null;
 }
 
 export function AssetChecklistQuestions({
@@ -57,7 +58,7 @@ export async function loadAssetQuestions(propertyId: string, typeId: string) {
   if (template.data) return template.data.questions;
   const catalog = await db
     .from('preguntas_equipamento')
-    .select('id, text:pregunta')
+    .select('id, text:pregunta, weight:ponderado')
     .eq('equipamento_id', typeId)
     .eq('activa', true)
     .order('orden');
@@ -140,6 +141,11 @@ export function AssetQuestionOptions({
 }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const applicable = questions.filter(q => !excluded.includes(q.id));
+  const possible = applicable.reduce(
+    (sum, q) => sum + Number(q.weight || 0),
+    0,
+  );
   async function setApplies(questionId: string, applies: boolean) {
     setSaving(true);
     setError('');
@@ -170,7 +176,8 @@ export function AssetQuestionOptions({
       )}
       <fieldset disabled={saving} className="space-y-2">
         <legend className="mb-3 text-sm text-slate-600">
-          Marca las preguntas que aplican a este activo.
+          Aplican {applicable.length} de {questions.length} preguntas. Los
+          cambios se usan en los próximos checklists.
         </legend>
         {questions.map(question => (
           <label
@@ -179,12 +186,23 @@ export function AssetQuestionOptions({
             <input
               type="checkbox"
               className="mt-0.5 accent-emerald-700"
+              disabled={
+                applicable.length === 1 && applicable[0].id === question.id
+              }
               checked={!excluded.includes(question.id)}
               onChange={event =>
                 void setApplies(question.id, event.target.checked)
               }
             />
-            {question.text}
+            <span className="flex-1">{question.text}</span>
+            {possible > 0 && !excluded.includes(question.id) && (
+              <span className="tabular-nums font-semibold text-emerald-800">
+                {Number(
+                  ((Number(question.weight || 0) * 100) / possible).toFixed(2),
+                )}
+                %
+              </span>
+            )}
           </label>
         ))}
       </fieldset>

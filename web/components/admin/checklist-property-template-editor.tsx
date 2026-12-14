@@ -296,6 +296,10 @@ function TemplateForm({
             weight: weights[index] / 10_000,
           })),
         });
+      if (error?.code === 'P0015') {
+        setError(error.message);
+        return;
+      }
       if (error?.code === '23505') {
         setError(
           'Ya se publicó esa versión. Vuelve a seleccionar el tipo de activo para cargar la última versión.',
