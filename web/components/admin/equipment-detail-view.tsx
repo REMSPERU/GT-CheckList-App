@@ -25,7 +25,6 @@ import type { AdminEquipmentDetailRow } from '@/types/admin';
 import { formatDateTime } from '@/utils/date';
 import { formatUbicacion } from '@/lib/ubicacion';
 import { ChecklistComponents } from '@/components/admin/checklist-components';
-import { AssetChecklistQuestions } from '@/components/admin/asset-checklist-questions';
 import { ElectricalPanelDetail } from '@/components/admin/electrical-panel-detail';
 
 interface EquipmentDetailViewProps {
@@ -155,7 +154,6 @@ export function EquipmentDetailView({
         {/* Sección Principal (Detalles) */}
         <div className="grid min-w-0 gap-6 lg:col-start-1 lg:row-span-2 lg:row-start-1">
           <ChecklistComponents equipment={equipment} />
-          <AssetChecklistQuestions key={equipment.id} equipment={equipment} />
           {isElectricalPanel ? (
             <div className="rounded-[22px] border border-slate-200/80 bg-white shadow-sm overflow-hidden">
               <div className="flex items-center gap-3 border-b border-slate-100 bg-slate-50/50 px-6 py-4.5">

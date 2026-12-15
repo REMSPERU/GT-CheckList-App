@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useAdminSession } from '@/hooks/auth/use-admin-session';
@@ -8,6 +8,15 @@ import { getGemaPermissions } from '../../../types/gema-role';
 
 import { AdminPagination } from '@/components/admin/admin-pagination';
 import { propertyChecklistHref } from '@/lib/property-checklist-routes';
+import { ComponentButtons } from './checklist-component-picker';
+import {
+  categoryName,
+  componentLabel,
+  propertyChecklistGroups,
+  splitParent,
+  SPLIT_TYPES,
+  type ChecklistAsset,
+} from '@/lib/checklist-components';
 import { ChecklistQuestionGroups } from '@/components/admin/checklist-question-groups';
 import { ChecklistQrAlerts } from '@/components/admin/checklist-qr-alerts';
 import { ChecklistResponsesTable } from '@/components/admin/checklist-responses-table';
@@ -98,9 +107,10 @@ function getFrequencyRangeLabel(frequency: AdminChecklistScheduleFrequency) {
 interface AdminChecklistContentProps {
   routeTab: AdminChecklistTab;
   property?: AdminPropertyRow;
+  assets?: ChecklistAsset[];
 }
 
-export function AdminChecklistContent({ routeTab, property }: AdminChecklistContentProps) {
+export function AdminChecklistContent({ routeTab, property, assets }: AdminChecklistContentProps) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -140,15 +150,39 @@ export function AdminChecklistContent({ routeTab, property }: AdminChecklistCont
     });
   };
   const detailReturnTo = `${pathname}?${searchParams.toString()}`;
+  const split = splitParent(checklist.equipmentTypes);
+  const categories = checklist.equipmentTypes.filter(
+    type => !split || !SPLIT_TYPES.includes(type.id),
+  );
+  const categoryId = (id: string) =>
+    split && SPLIT_TYPES.includes(id) ? split.id : id;
   const equipmentOptions = [
     { value: '', label: 'Todos los activos' },
-    ...checklist.equipmentTypes.map(item => ({
+    ...categories.map(item => ({
       value: item.id,
-      label: `${item.systemName} · ${item.nombre}${
+      label: `${item.systemId ? item.systemName + ' · ' : ''}${categoryName(item.nombre)}${
         item.frecuencia ? ` · ${item.frecuencia}` : ''
       }`,
     })),
   ];
+  const splitComponents = checklist.equipmentTypes.filter(type =>
+    SPLIT_TYPES.includes(type.id),
+  );
+  const selectedType = checklist.selectedQuestionEquipmentType;
+  const showSplitOptions = split && splitComponents.length > 0 && categoryId(selectedType) === split.id;
+  const selectQuestionType = (id: string) => {
+    if (
+      id === selectedType ||
+      checklist.creatingQuestion ||
+      checklist.savingQuestionId
+    ) return;
+    setQuestionSearch('');
+    setNewQuestionText('');
+    setNewQuestionOrder('1');
+    setNewQuestionWeight('1');
+    setNewQuestionIsActive(true);
+    checklist.handleQuestionEquipmentTypeChange(id);
+  };
   const buildingOptions = [
     { value: '', label: 'Todos los inmuebles' },
     ...checklist.responseFilterOptions.buildings,
@@ -167,14 +201,14 @@ export function AdminChecklistContent({ routeTab, property }: AdminChecklistCont
     !option.value || !checklist.responseEquipmentTypeIds ||
     checklist.responseEquipmentTypeIds.includes(option.value),
   );
-  const scheduleEquipmentOptions = [
-    ...checklist.equipmentTypes
-      .filter(item => checklist.scheduleEquipmentTypeIds.includes(item.id))
-      .map(item => ({
-        value: item.id,
-        label: `${item.systemName} · ${item.nombre}`,
-      })),
-  ];
+  const scheduleEquipmentOptions = useMemo(
+    () => propertyChecklistGroups(assets ?? [], checklist.equipmentTypes),
+    [assets, checklist.equipmentTypes],
+  );
+  const selectedScheduleType = checklist.selectedScheduleEquipmentType;
+  const scheduleGroup = scheduleEquipmentOptions.find(group =>
+    group.targets.some(target => target.id === selectedScheduleType),
+  ) ?? scheduleEquipmentOptions.find(group => group.value === selectedScheduleType);
   const hasScheduleScope = Boolean(
     checklist.selectedScheduleProperty &&
     checklist.selectedScheduleEquipmentType,
@@ -186,7 +220,7 @@ export function AdminChecklistContent({ routeTab, property }: AdminChecklistCont
     checklist.scheduleEquipments.length === 0;
   const hasNoScheduleEquipmentTypes =
     Boolean(checklist.selectedScheduleProperty) &&
-    !checklist.loadingScheduleEquipmentTypes &&
+    checklist.equipmentTypes.length > 0 &&
     scheduleEquipmentOptions.length === 0;
   const scheduleListPropertyOptions = [
     { value: '', label: 'Todos los inmuebles' },
@@ -194,9 +228,9 @@ export function AdminChecklistContent({ routeTab, property }: AdminChecklistCont
   ];
   const scheduleListEquipmentOptions = [
     { value: '', label: 'Todos los tipos de activo' },
-    ...checklist.equipmentTypes.map(item => ({
+    ...categories.map(item => ({
       value: item.id,
-      label: `${item.systemName} · ${item.nombre}`,
+      label: `${item.systemName} · ${categoryName(item.nombre)}`,
     })),
   ];
   const scheduleStatusOptions = [
@@ -214,7 +248,7 @@ export function AdminChecklistContent({ routeTab, property }: AdminChecklistCont
 
     if (
       scheduleListEquipmentFilter &&
-      schedule.equipamento_id !== scheduleListEquipmentFilter
+      categoryId(schedule.equipamento_id) !== scheduleListEquipmentFilter
     ) {
       return false;
     }
@@ -350,7 +384,7 @@ export function AdminChecklistContent({ routeTab, property }: AdminChecklistCont
               ariaLabel="Filtrar respuestas por especialidad"
             />
             <SelectField
-              value={checklist.selectedEquipmentType}
+              value={categoryId(checklist.selectedEquipmentType)}
               options={responseEquipmentOptions}
               onChange={checklist.handleEquipmentTypeChange}
               ariaLabel="Filtrar respuestas por tipo de activo"
@@ -398,9 +432,15 @@ export function AdminChecklistContent({ routeTab, property }: AdminChecklistCont
             <label className="grid gap-1.5 text-sm font-bold text-slate-600">
               Tipo de activo
               <SearchableSelectField
-                value={checklist.selectedQuestionEquipmentType}
+                value={categoryId(selectedType)}
+                disabled={checklist.creatingQuestion || !!checklist.savingQuestionId}
                 options={equipmentOptions}
-                onChange={checklist.handleQuestionEquipmentTypeChange}
+                onChange={id => {
+                  const parent = split?.id === id;
+                  selectQuestionType(
+                    parent && splitComponents.length ? splitComponents[0].id : id,
+                  );
+                }}
                 placeholder="Seleccionar tipo de activo"
                 ariaLabel="Filtrar preguntas por tipo de activo"
               />
@@ -429,6 +469,20 @@ export function AdminChecklistContent({ routeTab, property }: AdminChecklistCont
               </button>
             </div>
           </div>
+          {showSplitOptions && (
+            <ComponentButtons
+              selected={selectedType}
+              disabled={checklist.creatingQuestion || !!checklist.savingQuestionId}
+              items={[
+                ...splitComponents.map(type => ({
+                  id: type.id,
+                  label: componentLabel(type.nombre),
+                })),
+                ...(split ? [{ id: split.id, label: 'Sin subcomponentes' }] : []),
+              ]}
+              onSelect={selectQuestionType}
+            />
+          )}
           <section className="grid gap-3 rounded-[22px] border border-emerald-900/15 bg-[linear-gradient(120deg,#f0fdf4,#ffffff)] p-4 shadow-[0_12px_32px_rgba(15,23,42,0.06)]">
             <div>
               <p className="m-0 text-xs font-black uppercase tracking-[0.16em] text-emerald-800">
@@ -520,6 +574,7 @@ export function AdminChecklistContent({ routeTab, property }: AdminChecklistCont
           <ChecklistQuestionGroups
             questions={checklist.questions}
             groups={visibleQuestionGroups}
+            splitParentId={selectedType ? undefined : split?.id}
             expandedGroups={checklist.expandedQuestionGroups}
             savingQuestionId={checklist.savingQuestionId}
             isLoading={checklist.isLoading}
@@ -674,24 +729,36 @@ export function AdminChecklistContent({ routeTab, property }: AdminChecklistCont
                       <label className="grid gap-1.5 text-sm font-bold text-slate-600">
                         Tipo de activo
                         <SearchableSelectField
-                          value={checklist.selectedScheduleEquipmentType}
+                          value={scheduleGroup?.value ?? selectedScheduleType}
                           options={scheduleEquipmentOptions}
-                          onChange={checklist.setSelectedScheduleEquipmentType}
+                          onChange={id => {
+                            const group = scheduleEquipmentOptions.find(option => option.value === id);
+                            checklist.setSelectedScheduleEquipmentType(group?.targets[0]?.id ?? id);
+                          }}
                           placeholder={
                             checklist.selectedScheduleProperty
-                              ? checklist.loadingScheduleEquipmentTypes
+                              ? (checklist.equipmentTypes.length === 0)
                                 ? 'Cargando tipos del inmueble...'
                                 : 'Escribe para buscar tipo de activo'
                               : 'Primero selecciona un inmueble'
                           }
                           disabled={
                             !checklist.selectedScheduleProperty ||
-                            checklist.loadingScheduleEquipmentTypes ||
+                            (checklist.equipmentTypes.length === 0) ||
                             checklist.savingSchedule
                           }
                           ariaLabel="Seleccionar tipo de activo para programar checklist"
                         />
                       </label>
+
+                      {scheduleGroup?.targets.some(target => target.id !== scheduleGroup.value) && (
+                        <ComponentButtons
+                          items={scheduleGroup.targets}
+                          selected={selectedScheduleType}
+                          onSelect={checklist.setSelectedScheduleEquipmentType}
+                          disabled={checklist.savingSchedule}
+                        />
+                      )}
 
                       {hasNoScheduleEquipmentTypes ? (
                         <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-800">

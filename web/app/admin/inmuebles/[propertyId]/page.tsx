@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { categoryName } from '@/lib/checklist-components';
 import { useParams, useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { SearchInput } from '@/components/ui/search-input';
 import { PropertyChecklistWorkspace } from '@/components/admin/property-checklist-workspace';
@@ -164,6 +165,7 @@ function SystemIcon({
 }
 
 interface DBEquipo {
+  checklist_parent_id: string | null;
   id: string;
   id_equipamento: string | null;
   codigo: string | null;
@@ -191,7 +193,8 @@ async function fetchAllPropertyEquipos(
 
     const { data, error } = await supabase
       .from('equipos')
-      .select('id, id_equipamento, codigo, ubicacion, detalle_ubicacion, estatus')
+      .select('id, id_equipamento, codigo, ubicacion, detalle_ubicacion, estatus, checklist_parent_id')
+      .order('id')
       .eq('id_property', propertyId)
       .range(from, to);
 
@@ -364,6 +367,8 @@ function PropertyDetailContent() {
     }
   }, [isEditing, property]);
 
+  const roots = useMemo(() => equipos.filter(item => !item.checklist_parent_id), [equipos]);
+
   // Compute active systems and equipment types counts in this building
   const systemsWithCounts = useMemo(() => {
     if (!property || systems.length === 0 || equipmentTypes.length === 0)
@@ -371,7 +376,7 @@ function PropertyDetailContent() {
 
     // Map to count how many equipos of each equipment type exist in this property
     const typeCountMap = new Map<string, number>();
-    equipos.forEach(eq => {
+    roots.forEach(eq => {
       if (eq.id_equipamento) {
         typeCountMap.set(
           eq.id_equipamento,
@@ -391,6 +396,7 @@ function PropertyDetailContent() {
         const activeTypes = typesUnderSystem
           .map(type => ({
             ...type,
+            nombre: categoryName(type.nombre),
             count: typeCountMap.get(type.id) || 0,
           }))
           .filter(type => type.count > 0);
@@ -408,7 +414,7 @@ function PropertyDetailContent() {
         };
       })
       .filter(sys => sys.types.length > 0); // Only show systems that have active equipments
-  }, [property, systems, equipmentTypes, equipos]);
+  }, [property, systems, equipmentTypes, roots]);
 
   const filteredSystemsWithCounts = useMemo(() => {
     if (!typeSearch.trim()) return systemsWithCounts;
@@ -801,7 +807,7 @@ function PropertyDetailContent() {
           </div>
           <div>
             <strong className="block text-2xl font-black text-slate-950 leading-tight">
-              {equipos.length}
+              {roots.length}
             </strong>
             <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
               Activos Totales
@@ -867,7 +873,7 @@ function PropertyDetailContent() {
                 ? 'bg-emerald-100 text-emerald-800'
                 : 'bg-slate-100 text-slate-600'
             }`}>
-            {equipos.length}
+            {roots.length}
           </span>
         </button>
         <button
@@ -1021,7 +1027,7 @@ function PropertyDetailContent() {
           key={property.id}
           property={property}
           equipmentTypes={equipmentTypes}
-          inventoryTypeIds={new Set(equipos.map(asset => asset.id_equipamento))}
+          assets={equipos}
           requestedSection={searchParams.get('checklistSection')}
           page={checklistPage}
           onPageChange={page =>

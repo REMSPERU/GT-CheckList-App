@@ -2,6 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { categoryName } from '@/lib/checklist-components';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { EquipmentDetailView } from '@/components/admin/equipment-detail-view';
 import { EquipmentExcelTable } from '@/components/admin/equipment-excel-table';
@@ -419,14 +420,15 @@ function SpecialtyDetailContent() {
             'id, id_equipamento, codigo, ubicacion, detalle_ubicacion, estatus, equipment_detail',
           )
           .eq('id_property', params.propertyId)
-          .eq('id_equipamento', params.typeId);
+          .eq('id_equipamento', params.typeId)
+          .is('checklist_parent_id', null);
 
         if (equiposError) throw equiposError;
 
         if (!isMounted) return;
 
         setProperty(propRes);
-        setEquipmentType(currentType);
+        setEquipmentType({ ...currentType, nombre: categoryName(currentType.nombre) });
         setEquipos((equiposData ?? []) as DBEquipo[]);
       } catch (error) {
         if (isMounted) {

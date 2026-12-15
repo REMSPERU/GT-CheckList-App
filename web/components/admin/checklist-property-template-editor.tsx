@@ -1,17 +1,14 @@
 import { useEffect, useState } from 'react';
+import { ChecklistQuestionField } from './checklist-question-field';
+import { componentQuestion } from '@/lib/checklist-components';
 
-import { SearchableSelectField } from '@/components/ui/searchable-select-field';
+import {
+  PropertyChecklistPicker,
+  type PropertyPickerProps,
+} from './checklist-component-picker';
 import { useAdminSession } from '@/hooks/auth/use-admin-session';
 import { getSupabaseClient } from '@/lib/supabase-browser';
-import {
-  listAdminChecklistPropertyEquipmentTypeIds,
-  listAdminChecklistQuestions,
-} from '@/services/admin/checklist.service';
-
-interface Option {
-  value: string;
-  label: string;
-}
+import { listAdminChecklistQuestions } from '@/services/admin/checklist.service';
 
 interface QuestionDraft {
   id: string;
@@ -53,10 +50,10 @@ export function ChecklistPropertyTemplateEditor({
   propertyId,
   propertyLabel,
   equipmentTypes,
-}: {
+  assets,
+}: PropertyPickerProps & {
   propertyId: string;
   propertyLabel: string;
-  equipmentTypes: Option[];
 }) {
   const { user } = useAdminSession();
 
@@ -67,73 +64,19 @@ export function ChecklistPropertyTemplateEditor({
       <h2 className="m-0 text-base font-bold text-slate-900">
         Plantillas del inmueble
       </h2>
-      <PropertyTypes
+      <PropertyChecklistPicker
         key={propertyId}
-        propertyId={propertyId}
-        propertyLabel={propertyLabel}
-        equipmentTypes={equipmentTypes}
-      />
+        assets={assets}
+        equipmentTypes={equipmentTypes}>
+        {target => (
+          <TemplateForm
+            propertyId={propertyId}
+            propertyLabel={propertyLabel}
+            equipamentoId={target.id}
+          />
+        )}
+      </PropertyChecklistPicker>
     </section>
-  );
-}
-
-function PropertyTypes({
-  propertyId,
-  propertyLabel,
-  equipmentTypes,
-}: {
-  propertyId: string;
-  propertyLabel: string;
-  equipmentTypes: Option[];
-}) {
-  const [equipment, setEquipment] = useState('');
-  const [typeIds, setTypeIds] = useState<string[] | null>(null);
-  const [error, setError] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    void (async () => {
-      try {
-        const ids = await listAdminChecklistPropertyEquipmentTypeIds(
-          getSupabaseClient(),
-          propertyId,
-        );
-        if (active) setTypeIds(ids);
-      } catch {
-        if (active) setError(true);
-      }
-    })();
-
-    return () => {
-      active = false;
-    };
-  }, [propertyId]);
-
-  if (error)
-    return <p role="alert">No se pudieron cargar los tipos de activo.</p>;
-  if (typeIds === null) return <p>Cargando tipos de activo…</p>;
-  if (typeIds.length === 0)
-    return <p>El inmueble no tiene activos registrados.</p>;
-
-  return (
-    <>
-      <SearchableSelectField
-        value={equipment}
-        options={equipmentTypes.filter(item => typeIds.includes(item.value))}
-        onChange={setEquipment}
-        placeholder="Seleccionar tipo de activo"
-        ariaLabel="Tipo de activo de la versión del checklist"
-        inlineOptions
-      />
-      {equipment ? (
-        <TemplateForm
-          key={equipment}
-          propertyId={propertyId}
-          propertyLabel={propertyLabel}
-          equipamentoId={equipment}
-        />
-      ) : null}
-    </>
   );
 }
 
@@ -245,7 +188,10 @@ function TemplateForm({
     weights.every(weight => weight > 0) &&
     draft.questions.every(question => {
       const length = question.text.trim().length;
-      return length > 0 && length <= 1000;
+      return (
+        componentQuestion(question.text).text.trim().length > 0 &&
+        length <= 1000
+      );
     });
 
   function updateQuestion(
@@ -384,18 +330,14 @@ function TemplateForm({
       <ol className="m-0 grid list-none gap-2 p-0">
         {draft.questions.map((question, index) => (
           <li key={question.id} className="flex flex-wrap items-end gap-2">
-            <label className="grid min-w-48 flex-1 text-sm">
-              Pregunta {index + 1}
-              <input
-                className={inputClass}
-                value={question.text}
-                maxLength={1000}
-                disabled={saving}
-                onChange={event =>
-                  updateQuestion(question.id, 'text', event.target.value)
-                }
-              />
-            </label>
+            <ChecklistQuestionField
+              label={`Pregunta ${index + 1}`}
+              value={question.text}
+              inputClass={inputClass}
+              maxLength={1000}
+              disabled={saving}
+              onChange={text => updateQuestion(question.id, 'text', text)}
+            />
             <label className="grid w-28 text-sm">
               Peso (%)
               <input

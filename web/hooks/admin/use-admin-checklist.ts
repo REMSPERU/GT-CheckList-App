@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { SPLIT_TYPES, splitParent } from '@/lib/checklist-components';
 import { useAdminSession } from '@/hooks/auth/use-admin-session';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 
@@ -16,7 +17,6 @@ import {
   deleteAdminChecklistSchedule,
   deleteAdminChecklistWorkdayException,
   getAdminChecklistWorkdayCalendar,
-  listAdminChecklistPropertyEquipmentTypeIds,
   listAdminChecklistScheduleEquipments,
   listAdminChecklistResponseFilterOptions,
   listAdminChecklistQuestions,
@@ -119,8 +119,7 @@ export function useAdminChecklist(
     [],
   );
   const [selectedEquipmentType, setSelectedEquipmentType] = useState('');
-  const [selectedQuestionEquipmentType, setSelectedQuestionEquipmentType] =
-    useState('');
+  const selectedQuestionEquipmentType = searchParams.get('questionEqType') ?? '';
   const [questions, setQuestions] = useState<AdminChecklistQuestionRow[]>([]);
   const [responses, setResponses] = useState<AdminChecklistResponseRow[]>([]);
   const [schedules, setSchedules] = useState<AdminChecklistScheduleRow[]>([]);
@@ -147,11 +146,6 @@ export function useAdminChecklist(
   const [scheduleEquipments, setScheduleEquipments] = useState<
     AdminChecklistScheduleEquipmentItem[]
   >([]);
-  const [scheduleEquipmentTypeIds, setScheduleEquipmentTypeIds] = useState<
-    string[]
-  >([]);
-  const [loadingScheduleEquipmentTypes, setLoadingScheduleEquipmentTypes] =
-    useState(false);
   const [loadingScheduleEquipments, setLoadingScheduleEquipments] =
     useState(false);
   const [expandedResponseId, setExpandedResponseId] = useState<string | null>(
@@ -189,23 +183,34 @@ export function useAdminChecklist(
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const deferredResponseSearch = useDeferredValue(responseSearch);
   const responseSystemId = searchParams.get('specialty') || '';
-  const responseEquipmentTypeIds = useMemo(
-    () => responseSystemId
-      ? equipmentTypes.filter(type => type.systemId === responseSystemId).map(type => type.id)
-      : undefined,
-    [equipmentTypes, responseSystemId],
-  );
+  const split = splitParent(equipmentTypes);
+  const responseEquipmentTypeIds = useMemo(() => {
+    if (!responseSystemId) return undefined;
+    const ids = equipmentTypes
+      .filter(type => type.systemId === responseSystemId)
+      .map(type => type.id);
+    if (split && ids.includes(split.id)) ids.push(...SPLIT_TYPES);
+    return ids;
+  }, [equipmentTypes, responseSystemId, split]);
+  const responseScope = useMemo(() => {
+    if (split && selectedEquipmentType === split.id) {
+      return {
+        equipmentTypeIds: [split.id, ...SPLIT_TYPES].filter(
+          id => !responseEquipmentTypeIds || responseEquipmentTypeIds.includes(id),
+        ),
+      };
+    }
+    return {
+      equipamentoId: selectedEquipmentType || undefined,
+      equipmentTypeIds: responseEquipmentTypeIds,
+    };
+  }, [split, selectedEquipmentType, responseEquipmentTypeIds]);
 
   // Synchronize URL search params to React state (handles back/forward navigation)
   useEffect(() => {
     const eqType = searchParams.get('eqType') || '';
     if (eqType !== selectedEquipmentType) {
       setSelectedEquipmentType(eqType);
-    }
-
-    const questionEqType = searchParams.get('questionEqType') || '';
-    if (questionEqType !== selectedQuestionEquipmentType) {
-      setSelectedQuestionEquipmentType(questionEqType);
     }
 
     const rawPageVal = Number(searchParams.get('page') || '1');
@@ -238,7 +243,6 @@ export function useAdminChecklist(
     searchParams,
     selectedBuildingName,
     selectedEquipmentType,
-    selectedQuestionEquipmentType,
   ]);
 
   // Synchronize debounced search text back to URL
@@ -339,10 +343,7 @@ export function useAdminChecklist(
 
       try {
         const supabase = getSupabaseClient();
-        const result = await listAdminChecklistResponseFilterOptions(supabase, {
-          equipamentoId: selectedEquipmentType || undefined,
-          equipmentTypeIds: responseEquipmentTypeIds,
-        });
+        const result = await listAdminChecklistResponseFilterOptions(supabase, responseScope);
 
         if (isMounted) setResponseFilterOptions(result);
       } catch (error) {
@@ -361,7 +362,7 @@ export function useAdminChecklist(
     return () => {
       isMounted = false;
     };
-  }, [activeTab, responseEquipmentTypeIds, selectedEquipmentType]);
+  }, [activeTab, responseScope]);
 
   useEffect(() => {
     let isMounted = true;
@@ -379,6 +380,7 @@ export function useAdminChecklist(
         const supabase = getSupabaseClient();
 
         if (activeTab === 'questions') {
+          setQuestions([]);
           const questionResult = await listAdminChecklistQuestions(
             supabase,
             selectedQuestionEquipmentType || undefined,
@@ -391,8 +393,7 @@ export function useAdminChecklist(
         const responseResult = await listAdminChecklistResponses(supabase, {
           page: responsePage,
           pageSize: RESPONSE_PAGE_SIZE,
-          equipamentoId: selectedEquipmentType || undefined,
-          equipmentTypeIds: responseEquipmentTypeIds,
+          ...responseScope,
           buildingName: selectedBuildingName || undefined,
           search: deferredResponseSearch || undefined,
           reviewStatus:
@@ -426,7 +427,7 @@ export function useAdminChecklist(
     activeTab,
     includeLocation,
     deferredResponseSearch,
-    responseEquipmentTypeIds,
+    responseScope,
     selectedQuestionEquipmentType,
     responsePage,
     responseReviewStatus,
@@ -443,7 +444,7 @@ export function useAdminChecklist(
     const groups = new Map<string, QuestionGroup>();
 
     questions.forEach(question => {
-      const key = `${question.systemName}::${question.equipmentName}`;
+      const key = question.equipamento_id;
       const current = groups.get(key) ?? {
         key,
         systemName: question.systemName,
@@ -500,46 +501,6 @@ export function useAdminChecklist(
   useEffect(() => {
     let isMounted = true;
 
-    async function loadScheduleEquipmentTypes() {
-      if (!selectedScheduleProperty) {
-        setScheduleEquipmentTypeIds([]);
-        setLoadingScheduleEquipmentTypes(false);
-        return;
-      }
-
-      try {
-        setLoadingScheduleEquipmentTypes(true);
-        const supabase = getSupabaseClient();
-        const result = await listAdminChecklistPropertyEquipmentTypeIds(
-          supabase,
-          selectedScheduleProperty,
-        );
-
-        if (isMounted) setScheduleEquipmentTypeIds(result);
-      } catch (error) {
-        if (isMounted) {
-          setScheduleEquipmentTypeIds([]);
-          setErrorMessage(
-            error instanceof Error
-              ? error.message
-              : 'No se pudieron cargar los tipos de activo del inmueble',
-          );
-        }
-      } finally {
-        if (isMounted) setLoadingScheduleEquipmentTypes(false);
-      }
-    }
-
-    void loadScheduleEquipmentTypes();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [selectedScheduleProperty]);
-
-  useEffect(() => {
-    let isMounted = true;
-
     async function loadScheduleEquipments() {
       if (!selectedScheduleProperty || !selectedScheduleEquipmentType) {
         setScheduleEquipments([]);
@@ -592,7 +553,8 @@ export function useAdminChecklist(
   }
 
   function handleQuestionEquipmentTypeChange(value: string) {
-    setSelectedQuestionEquipmentType(value);
+    if (value === selectedQuestionEquipmentType) return;
+    setQuestions([]);
     setExpandedQuestionGroups({});
     setSuccessMessage(null);
     updateUrlParams({ questionEqType: value });
@@ -1021,8 +983,6 @@ export function useAdminChecklist(
     scheduleMetrics,
     selectedSchedule,
     scheduleEquipments,
-    scheduleEquipmentTypeIds,
-    loadingScheduleEquipmentTypes,
     loadingScheduleEquipments,
     scheduleScope,
     retryScheduleScope,

@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { questionLabel } from '@/lib/checklist-components';
+import { ComponentPanels } from './checklist-component-picker';
 import { useAdminSession } from '@/hooks/auth/use-admin-session';
 import { getSupabaseClient } from '@/lib/supabase-browser';
 import type { AdminEquipmentDetailRow } from '@/types/admin';
@@ -13,7 +15,9 @@ export interface AssetQuestion {
 
 export function AssetChecklistQuestions({
   equipment,
+  components = [],
 }: {
+  components?: { id: string; typeId: string; label: string }[];
   equipment: AdminEquipmentDetailRow;
 }) {
   const { user } = useAdminSession();
@@ -21,11 +25,12 @@ export function AssetChecklistQuestions({
   if (
     user?.role !== 'SUPERADMIN' ||
     !equipment.id_property ||
-    !equipment.id_equipamento
+    (!equipment.id_equipamento && !components.length)
   ) {
     return null;
   }
 
+  const propertyId = equipment.id_property;
   return (
     <details
       onToggle={event => {
@@ -35,13 +40,28 @@ export function AssetChecklistQuestions({
       <summary className="cursor-pointer font-semibold text-slate-800">
         Preguntas aplicables al activo
       </summary>
-      {opened && (
-        <QuestionSettings
-          assetId={equipment.id}
-          propertyId={equipment.id_property}
-          typeId={equipment.id_equipamento}
-        />
-      )}
+      {opened &&
+        (components.length ? (
+          <div className="mt-4">
+            <ComponentPanels items={components}>
+              {item => (
+                <QuestionSettings
+                  assetId={item.id}
+                  typeId={item.typeId}
+                  propertyId={propertyId}
+                />
+              )}
+            </ComponentPanels>
+          </div>
+        ) : (
+          equipment.id_equipamento && (
+            <QuestionSettings
+              assetId={equipment.id}
+              propertyId={equipment.id_property}
+              typeId={equipment.id_equipamento}
+            />
+          )
+        ))}
     </details>
   );
 }
@@ -194,7 +214,7 @@ export function AssetQuestionOptions({
                 void setApplies(question.id, event.target.checked)
               }
             />
-            <span className="flex-1">{question.text}</span>
+            <span className="flex-1">{questionLabel(question.text)}</span>
             {possible > 0 && !excluded.includes(question.id) && (
               <span className="tabular-nums font-semibold text-emerald-800">
                 {Number(

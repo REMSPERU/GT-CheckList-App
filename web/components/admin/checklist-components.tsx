@@ -10,6 +10,9 @@ import { useAdminSession } from '@/hooks/auth/use-admin-session';
 import { getSupabaseClient } from '@/lib/supabase-browser';
 import type { AdminEquipmentDetailRow } from '@/types/admin';
 
+import { AssetChecklistQuestions } from './asset-checklist-questions';
+import { SPLIT_TYPES, componentLabel } from '@/lib/checklist-components';
+
 interface ComponentRow {
   id: string;
   codigo: string;
@@ -17,24 +20,18 @@ interface ComponentRow {
   equipamentos: { nombre: string } | null;
 }
 
-const SPLIT_TYPES = [
-  '74db8729-b342-40ed-8a53-e22fb90466b3',
-  '2720c775-d709-4376-a390-11664db338e1',
-];
-
 export function ChecklistComponents({
   equipment,
 }: {
   equipment: AdminEquipmentDetailRow;
 }) {
   const { user } = useAdminSession();
+  if (user?.role !== 'SUPERADMIN' || !equipment.id_property) return null;
   if (
-    user?.role !== 'SUPERADMIN' ||
-    !equipment.id_property ||
     equipment.rawData.checklist_parent_id ||
     equipment.estatus?.toUpperCase() === 'INACTIVO'
   )
-    return null;
+    return <AssetChecklistQuestions key={equipment.id} equipment={equipment} />;
   return <ComponentEditor key={equipment.id} equipment={equipment} />;
 }
 
@@ -105,8 +102,10 @@ function ComponentEditor({
       .from('equipos')
       .select('id, codigo, id_equipamento, equipamentos!id_equipamento(nombre)')
       .eq('checklist_parent_id', equipment.id)
-      .or('estatus.is.null,estatus.neq.INACTIVO')
-      .order('codigo');
+      .or('estatus.is.null,estatus.not.ilike.INACTIVO')
+      .not('id_equipamento', 'is', null)
+      .order('codigo')
+      .order('id');
     if (error) throw error;
     return (data ?? []) as unknown as ComponentRow[];
   }, [equipment.id]);
@@ -192,7 +191,7 @@ function ComponentEditor({
         ? 'Crear condensador'
         : 'Crear evaporador';
 
-  return (
+  const editor = (
     <section
       aria-busy={busy || (!ready && !error)}
       className="rounded-[22px] border border-slate-200/80 bg-white shadow-sm">
@@ -300,5 +299,26 @@ function ComponentEditor({
         </p>
       )}
     </section>
+  );
+  return (
+    <>
+      {editor}
+      {ready && (
+        <AssetChecklistQuestions
+          key={revision}
+          equipment={equipment}
+          components={rows.map(row => ({
+            id: row.id,
+            typeId: row.id_equipamento,
+            label: [
+              componentLabel(row.equipamentos?.nombre || 'Activo'),
+              row.codigo,
+            ]
+              .filter(Boolean)
+              .join(' · '),
+          }))}
+        />
+      )}
+    </>
   );
 }

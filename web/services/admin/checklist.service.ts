@@ -186,29 +186,23 @@ export async function listAdminChecklistQuestions(
     equipmentTypes.map(item => [item.id, item]),
   );
 
-  let query = supabase
-    .from('preguntas_equipamento')
-    .select(
-      `
-        id,
-        equipamento_id,
-        pregunta,
-        orden,
-        activa,
-        ponderado,
-        updated_at
-      `,
-    )
-    .order('orden', { ascending: true });
-
-  if (equipamentoId) {
-    query = query.eq('equipamento_id', equipamentoId);
+  const rows: ChecklistQuestionQueryRow[] = [];
+  const pageSize = 500;
+  // Components have their own question sets. Don't truncate them in the full catalog.
+  for (let from = 0; ; from += pageSize) {
+    let query = supabase
+      .from('preguntas_equipamento')
+      .select('id, equipamento_id, pregunta, orden, activa, ponderado, updated_at')
+      .order('orden')
+      .order('id');
+    if (equipamentoId) query = query.eq('equipamento_id', equipamentoId);
+    const { data, error } = await query.range(from, from + pageSize - 1);
+    if (error) throw error;
+    rows.push(...(data ?? []));
+    if (!data || data.length < pageSize) break;
   }
 
-  const { data, error } = await query.limit(500);
-  if (error) throw error;
-
-  return ((data ?? []) as ChecklistQuestionQueryRow[]).map(item => {
+  return rows.map(item => {
     const equipmentType = equipmentTypesById.get(item.equipamento_id);
 
     return {
@@ -490,34 +484,6 @@ export async function listAdminChecklistScheduleEquipments(
   if (error) throw error;
 
   return (data ?? []) as AdminChecklistScheduleEquipmentItem[];
-}
-
-export async function listAdminChecklistPropertyEquipmentTypeIds(
-  supabase: SupabaseClient,
-  propertyId: string,
-): Promise<string[]> {
-  const pageSize = 500;
-  const typeIds = new Set<string>();
-
-  for (let offset = 0; ; offset += pageSize) {
-    const { data, error } = await supabase
-      .from('equipos')
-      .select('id_equipamento')
-      .eq('id_property', propertyId)
-      .not('id_equipamento', 'is', null)
-      .order('id')
-      .range(offset, offset + pageSize - 1);
-
-    if (error) throw error;
-
-    const assets = data ?? [];
-    for (const asset of assets) {
-      if (typeof asset.id_equipamento === 'string' && asset.id_equipamento) {
-        typeIds.add(asset.id_equipamento);
-      }
-    }
-    if (assets.length < pageSize) return [...typeIds];
-  }
 }
 
 export async function getAdminChecklistScheduleProgress(
