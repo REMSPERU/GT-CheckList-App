@@ -17,6 +17,17 @@ export interface ChecklistAsset {
   checklist_parent_id: string | null;
 }
 
+export function categoryName(name: string) {
+  return /^splits?$/i.test(name.trim()) ? 'Split' : name;
+}
+
+export function splitParent(types: AdminEquipmentTypeRow[]) {
+  return types.find(
+    type =>
+      categoryName(type.nombre) === 'Split' && !SPLIT_TYPES.includes(type.id),
+  );
+}
+
 export function componentLabel(name: string) {
   return name.replace(/^split\s*[·/]\s*/i, '');
 }
@@ -65,7 +76,7 @@ export function propertyChecklistGroups(
     .filter(type => groups.has(type.id))
     .map(type => ({
       value: type.id,
-      label: [type.systemId ? type.systemName : '', type.nombre]
+      label: [type.systemId ? type.systemName : '', categoryName(type.nombre)]
         .filter(Boolean)
         .join(' · '),
       targets: [...groups.get(type.id)!.values()].sort(

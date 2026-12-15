@@ -486,34 +486,6 @@ export async function listAdminChecklistScheduleEquipments(
   return (data ?? []) as AdminChecklistScheduleEquipmentItem[];
 }
 
-export async function listAdminChecklistPropertyEquipmentTypeIds(
-  supabase: SupabaseClient,
-  propertyId: string,
-): Promise<string[]> {
-  const pageSize = 500;
-  const typeIds = new Set<string>();
-
-  for (let offset = 0; ; offset += pageSize) {
-    const { data, error } = await supabase
-      .from('equipos')
-      .select('id_equipamento')
-      .eq('id_property', propertyId)
-      .not('id_equipamento', 'is', null)
-      .order('id')
-      .range(offset, offset + pageSize - 1);
-
-    if (error) throw error;
-
-    const assets = data ?? [];
-    for (const asset of assets) {
-      if (typeof asset.id_equipamento === 'string' && asset.id_equipamento) {
-        typeIds.add(asset.id_equipamento);
-      }
-    }
-    if (assets.length < pageSize) return [...typeIds];
-  }
-}
-
 export async function getAdminChecklistScheduleProgress(
   supabase: SupabaseClient,
   input: {

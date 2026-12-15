@@ -114,7 +114,11 @@ export function PropertyChecklistWorkspace({
           equipmentTypes={equipmentTypes}
         />
       ) : activeSection === 'programaciones' ? (
-        <AdminChecklistContent routeTab="schedule" property={property} />
+        <AdminChecklistContent
+          routeTab="schedule"
+          property={property}
+          assets={assets}
+        />
       ) : activeSection === 'extraordinarios' ? (
         <ExtraordinaryChecklists propertyId={property.id} />
       ) : (
