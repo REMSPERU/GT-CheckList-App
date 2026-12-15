@@ -41,18 +41,14 @@ function errorResponse(error: unknown) {
               : 500;
   const message =
     code === 'PDF_WITHOUT_TEXT'
-      ? 'Este informe parece ser escaneado o no contiene texto seleccionable. La demo actual no permite analizarlo.'
+      ? 'Se requiere un PDF con texto seleccionable.'
       : code === 'PDF_TOO_MANY_PAGES'
         ? 'El informe supera el número máximo de páginas permitido.'
         : code === 'PDF_TOO_LONG'
           ? 'El informe supera el tamaño de análisis permitido.'
-          : code === 'OPENROUTER_NOT_CONFIGURED'
-            ? 'El análisis IA no está configurado.'
-            : code === 'OPENROUTER_TIMEOUT'
-              ? 'OpenRouter tardó demasiado en responder. Intenta nuevamente o prueba otro modelo.'
-              : code === '42703'
-                ? 'El resumen técnico no está disponible en este momento.'
-                : 'OpenRouter no pudo procesar el resumen técnico.';
+          : code === 'OPENROUTER_TIMEOUT'
+            ? 'La consulta tardó demasiado. Inténtalo de nuevo.'
+            : 'No se pudo generar el resumen técnico.';
   console.error('Technical report summary failed', {
     code,
     details: typeof details?.details === 'string' ? details.details : undefined,

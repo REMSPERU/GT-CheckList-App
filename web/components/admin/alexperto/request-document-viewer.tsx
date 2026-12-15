@@ -1,6 +1,5 @@
 import {
   AlertTriangle,
-  Bot,
   Download,
   ExternalLink,
   FileText,
@@ -27,14 +26,6 @@ function isTechnicalReport(typeName: string) {
       .replace(/[\u0300-\u036f]/g, '')
       .toLowerCase() === 'informes tecnicos'
   );
-}
-
-function processingLabel(stage: string | null, elapsedSeconds: number) {
-  if (stage === 'EXTRACTING') return 'Extrayendo texto del PDF...';
-  if (stage === 'ANALYZING') return 'Analizando hallazgos con IA...';
-  if (stage === 'CONSOLIDATING') return 'Consolidando hallazgos del informe...';
-  if (elapsedSeconds < 5) return 'Preparando el informe para el análisis...';
-  return 'Esperando respuesta del modelo gratuito...';
 }
 
 function summaryText(summary: TechnicalReportSummary) {
@@ -300,13 +291,8 @@ export function RequestDocumentViewer({
                 <aside className="min-h-0 overflow-y-auto border-t border-slate-200 bg-white xl:border-l xl:border-t-0">
                   <header className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
                     <span className="flex items-center gap-2 text-xs font-bold text-[#072e27]">
-                      <Bot size={15} /> Resumen técnico IA
+                      <FileText size={15} /> Resumen técnico
                     </span>
-                    {summary.result?.status === 'COMPLETED' && (
-                      <span className="max-w-32 truncate text-right text-[10px] font-medium text-slate-500">
-                        {summary.result.model ?? 'Modelo no disponible'}
-                      </span>
-                    )}
                   </header>
                   <div className="p-4">
                     {summary.isLoading ? (
@@ -318,14 +304,7 @@ export function RequestDocumentViewer({
                       <div className="rounded-md border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs text-emerald-950">
                         <p className="m-0 flex items-center gap-2 font-bold">
                           <LoaderCircle size={14} className="animate-spin" />
-                          {processingLabel(
-                            summary.result?.processingStage ?? null,
-                            summary.elapsedSeconds,
-                          )}
-                        </p>
-                        <p className="mb-0 mt-1.5 text-emerald-800">
-                          {summary.elapsedSeconds}s transcurridos. Los modelos
-                          gratuitos pueden demorar por cola o disponibilidad.
+                          Analizando informe…
                         </p>
                       </div>
                     ) : summary.error ? (
@@ -341,12 +320,7 @@ export function RequestDocumentViewer({
                       </div>
                     ) : summary.result?.status === 'FAILED' ? (
                       <div className="flex items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
-                        <span>
-                          {summary.result.errorMessage ??
-                            'No se pudo completar el análisis del informe.'}
-                          {summary.result.attemptCount > 0 &&
-                            ` (${summary.result.attemptCount} intento${summary.result.attemptCount === 1 ? '' : 's'}).`}
-                        </span>
+                        <span>No se pudo analizar el informe.</span>
                         <button
                           type="button"
                           onClick={() => void summary.generate(true)}
@@ -358,15 +332,6 @@ export function RequestDocumentViewer({
                     ) : summary.result?.status === 'COMPLETED' &&
                       summary.result.summary ? (
                       <div className="space-y-3 text-xs text-slate-700">
-                        <p className="m-0 rounded-md bg-amber-50 px-3 py-2 text-amber-900">
-                          Resultado asistido por IA. Verifica la evidencia en el
-                          informe original.
-                        </p>
-                        <p className="m-0 text-[10px] text-slate-500">
-                          {summary.result.model ?? 'Modelo no disponible'}
-                          {summary.result.attemptCount > 0 &&
-                            ` · ${summary.result.attemptCount} intento${summary.result.attemptCount === 1 ? '' : 's'}`}
-                        </p>
                         <MarkdownSummary>
                           {summaryText(summary.result.summary)}
                         </MarkdownSummary>
@@ -386,10 +351,6 @@ export function RequestDocumentViewer({
                       </div>
                     ) : (
                       <div className="flex items-center justify-between gap-3">
-                        <p className="m-0 text-xs text-slate-600">
-                          Analiza este informe para identificar hallazgos
-                          verificables por página.
-                        </p>
                         <button
                           type="button"
                           onClick={() => void summary.generate()}
@@ -400,7 +361,7 @@ export function RequestDocumentViewer({
                           ) : (
                             <AlertTriangle size={14} />
                           )}{' '}
-                          Analizar informe con IA
+                          Analizar informe
                         </button>
                       </div>
                     )}
