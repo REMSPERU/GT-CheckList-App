@@ -4,6 +4,8 @@ import { ChevronRight, Layers, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 
+import { LatestAssetChecklist } from './latest-asset-checklist';
+import { getGemaPermissions } from '../../../types/gema-role';
 import { Button } from '@/components/ui/button';
 import { SearchableSelectField } from '@/components/ui/searchable-select-field';
 import { useAdminSession } from '@/hooks/auth/use-admin-session';
@@ -26,13 +28,32 @@ export function ChecklistComponents({
   equipment: AdminEquipmentDetailRow;
 }) {
   const { user } = useAdminSession();
-  if (user?.role !== 'SUPERADMIN' || !equipment.id_property) return null;
+  if (!user?.is_active || !getGemaPermissions(user.role).canViewInventory)
+    return null;
+  const canManage = user.role === 'SUPERADMIN' && !!equipment.id_property;
   if (
     equipment.rawData.checklist_parent_id ||
     equipment.estatus?.toUpperCase() === 'INACTIVO'
   )
-    return <AssetChecklistQuestions key={equipment.id} equipment={equipment} />;
-  return <ComponentEditor key={equipment.id} equipment={equipment} />;
+    return (
+      <>
+        <LatestAssetChecklist
+          key={equipment.id}
+          assetId={equipment.id}
+          typeId={equipment.id_equipamento}
+        />
+        {canManage && (
+          <AssetChecklistQuestions key={equipment.id} equipment={equipment} />
+        )}
+      </>
+    );
+  return (
+    <ComponentEditor
+      key={equipment.id}
+      equipment={equipment}
+      canManage={canManage}
+    />
+  );
 }
 
 interface Candidate extends Pick<ComponentRow, 'id' | 'equipamentos'> {
@@ -85,8 +106,10 @@ async function loadOptions(propertyId: string, parentId: string) {
 
 function ComponentEditor({
   equipment,
+  canManage,
 }: {
   equipment: AdminEquipmentDetailRow;
+  canManage: boolean;
 }) {
   const [rows, setRows] = useState<ComponentRow[]>([]);
   const [code, setCode] = useState('');
@@ -302,8 +325,24 @@ function ComponentEditor({
   );
   return (
     <>
-      {editor}
       {ready && (
+        <LatestAssetChecklist
+          assetId={equipment.id}
+          typeId={equipment.id_equipamento}
+          components={rows}
+        />
+      )}
+      {canManage && editor}
+      {!canManage &&
+        !ready &&
+        (error ? (
+          <Button variant="outline" onClick={refresh}>
+            Reintentar carga de checklists
+          </Button>
+        ) : (
+          <p role="status">Cargando checklists…</p>
+        ))}
+      {canManage && ready && (
         <AssetChecklistQuestions
           key={revision}
           equipment={equipment}

@@ -15,6 +15,29 @@ export function getAnswerWeight(answer: AdminChecklistAnswerItem): number {
   return answer.weight_unit === 'fraction' ? weight * 100 : weight;
 }
 
+/** Round only the displayed shares, allocating spare hundredths by largest remainder. */
+export function applicableWeightPercentages(
+  items: { id: string; weight: number | string | null }[],
+): Map<string, number> {
+  const weights = items.map(({ id, weight }) => ({
+    id,
+    value: Math.max(0, parseWeight(weight)),
+  }));
+  const total = weights.reduce((sum, item) => sum + item.value, 0);
+  if (!total) return new Map();
+
+  const shares = weights.map(({ id, value }) => {
+    const exact = (value / total) * 10000;
+    const units = Math.floor(exact);
+    return { id, units, remainder: exact - units };
+  });
+  const extra = 10000 - shares.reduce((sum, item) => sum + item.units, 0);
+  shares.sort((a, b) => b.remainder - a.remainder || a.id.localeCompare(b.id));
+  return new Map(
+    shares.map(({ id, units }, i) => [id, (units + (i < extra ? 1 : 0)) / 100]),
+  );
+}
+
 export function getChecklistWeightedScore(
   response: AdminChecklistResponseRow,
 ): ChecklistWeightedScore {
