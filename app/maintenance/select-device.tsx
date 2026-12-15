@@ -127,8 +127,10 @@ const ChecklistSystemCard = memo(function ChecklistSystemCard({
             {item.nombre}
           </Text>
           <Text style={styles.systemSubtitle}>
-            {item.equipamentos.length} equipamentos · {item.equipos_count}{' '}
-            equipos activos
+            {item.equipamentos.length}{' '}
+            {item.equipamentos.length === 1 ? 'tipo' : 'tipos'} ·{' '}
+            {item.equipos_count}{' '}
+            {item.equipos_count === 1 ? 'equipo activo' : 'equipos activos'}
           </Text>
         </View>
         <View
@@ -176,58 +178,108 @@ const ChecklistEquipamentoRow = memo(function ChecklistEquipamentoRow({
   }, [item, onPress]);
 
   const { canScheduleChecklists } = useUserRole();
-  const handleSchedulePress = useCallback(
-    (event: { stopPropagation: () => void }) => {
-      event.stopPropagation();
-      onSchedulePress(item);
-    },
-    [item, onSchedulePress],
+  const [showSchedules, setShowSchedules] = useState(false);
+  const targets = item.scheduleTargets ?? [];
+  const grouped = targets.some(target => target.id !== item.id);
+  const frequencies = new Set(
+    targets.map(target => target.frecuencia).filter(Boolean),
   );
+  const frequency =
+    frequencies.size > 1
+      ? 'Por componente'
+      : (
+          Array.from(frequencies)[0] ||
+          item.frecuencia ||
+          'MENSUAL'
+        ).toUpperCase();
 
   return (
-    <Pressable
-      style={({ pressed }) => [
-        styles.equipmentRow,
-        pressed && styles.checklistCardPressed,
-      ]}
-      onPress={handlePress}
-      accessibilityRole="button"
-      accessibilityLabel={`Abrir checklist de ${item.nombre}`}>
-      <View style={styles.equipmentIconWrap}>
-        <Ionicons
-          name={getIconForEquipamento(item.abreviatura)}
-          size={20}
-          color="#0F766E"
-        />
-      </View>
-      <View style={styles.equipmentRowBody}>
-        <Text style={styles.equipmentRowTitle}>{item.nombre}</Text>
-        <Text style={styles.equipmentRowSubtitle}>
-          {(item.frecuencia || 'MENSUAL').toUpperCase()} ·{' '}
-          {item.equipos_count ?? 0} equipos
-        </Text>
-      </View>
-      <View style={styles.checklistActions}>
-        {canScheduleChecklists ? <Pressable
-          style={styles.scheduleButton}
-          onPress={handleSchedulePress}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel={`Programar checklist de tipo ${item.nombre}`}>
-          <Ionicons name="calendar-outline" size={18} color="#0891B2" />
-        </Pressable> : null}
-        <Ionicons name="chevron-forward" size={20} color="#94A3B8" />
-      </View>
-    </Pressable>
+    <View>
+      <Pressable
+        style={({ pressed }) => [
+          styles.equipmentRow,
+          pressed && styles.checklistCardPressed,
+        ]}
+        onPress={handlePress}
+        accessibilityRole="button"
+        accessibilityLabel={`Abrir checklist de ${item.nombre}`}>
+        <View style={styles.equipmentIconWrap}>
+          <Ionicons
+            name={
+              item.nombre === 'Split'
+                ? 'snow-outline'
+                : getIconForEquipamento(item.abreviatura)
+            }
+            size={20}
+            color="#0F766E"
+          />
+        </View>
+        <View style={styles.equipmentRowBody}>
+          <Text style={styles.equipmentRowTitle}>{item.nombre}</Text>
+          <Text style={styles.equipmentRowSubtitle}>
+            {frequency} · {item.equipos_count ?? 0}{' '}
+            {item.equipos_count === 1 ? 'equipo' : 'equipos'}
+          </Text>
+        </View>
+        <View style={styles.checklistActions}>
+          {canScheduleChecklists ? (
+            <Pressable
+              style={styles.scheduleButton}
+              onPress={event => {
+                event.stopPropagation();
+                if (grouped) setShowSchedules(open => !open);
+                else onSchedulePress(item);
+              }}
+              accessibilityState={
+                grouped ? { expanded: showSchedules } : undefined
+              }
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={`Programar checklist de tipo ${item.nombre}`}>
+              <Ionicons name="calendar-outline" size={18} color="#0891B2" />
+            </Pressable>
+          ) : null}
+          <Ionicons name="chevron-forward" size={20} color="#94A3B8" />
+        </View>
+      </Pressable>
+      {canScheduleChecklists && grouped && showSchedules && (
+        <View style={styles.scheduleOptions}>
+          <Text style={styles.scheduleLabel}>Programar checklist</Text>
+          {targets.map(target => (
+            <Pressable
+              key={target.id}
+              accessibilityRole="button"
+              accessibilityLabel={`Programar ${item.nombre} · ${target.nombre}`}
+              onPress={() => {
+                setShowSchedules(false);
+                onSchedulePress({
+                  ...item,
+                  id: target.id,
+                  nombre: `${item.nombre} · ${target.nombre}`,
+                });
+              }}
+              style={({ pressed }) => [
+                styles.scheduleOption,
+                pressed && styles.checklistCardPressed,
+              ]}>
+              <Text style={styles.scheduleName}>{target.nombre}</Text>
+              <Ionicons name="chevron-forward" size={16} color="#0E7490" />
+            </Pressable>
+          ))}
+        </View>
+      )}
+    </View>
   );
 });
 
 export default function SelectDeviceScreen() {
   const params = useLocalSearchParams<{ buildingId?: string; type?: string }>();
-  const { canUseChecklists, canScheduleMaintenance, canExecuteMaintenance } = useUserRole();
-  const enabled = params.type === 'checklist'
-    ? canUseChecklists
-    : canScheduleMaintenance || canExecuteMaintenance;
+  const { canUseChecklists, canScheduleMaintenance, canExecuteMaintenance } =
+    useUserRole();
+  const enabled =
+    params.type === 'checklist'
+      ? canUseChecklists
+      : canScheduleMaintenance || canExecuteMaintenance;
 
   return (
     <GemaPropertyAccess enabled={enabled} propertyId={params.buildingId}>
@@ -312,15 +364,25 @@ function SelectDeviceContent() {
         const filteredEquipamentos = system.equipamentos.filter(
           eq =>
             normalizeSearch(eq.nombre).includes(q) ||
-            normalizeSearch(eq.abreviatura).includes(q)
+            normalizeSearch(eq.abreviatura).includes(q) ||
+            (eq.nombre === 'Split' && q === 'splits') ||
+            eq.scheduleTargets?.some(
+              target =>
+                target.id !== eq.id &&
+                normalizeSearch(target.nombre).includes(q),
+            ),
         );
 
         if (systemNombreMatches || filteredEquipamentos.length > 0) {
-          const equipmentsToUse = filteredEquipamentos.length > 0
-            ? filteredEquipamentos
-            : system.equipamentos;
+          const equipmentsToUse =
+            filteredEquipamentos.length > 0
+              ? filteredEquipamentos
+              : system.equipamentos;
 
-          const sumEquipos = equipmentsToUse.reduce((acc, eq) => acc + (eq.equipos_count ?? 0), 0);
+          const sumEquipos = equipmentsToUse.reduce(
+            (acc, eq) => acc + (eq.equipos_count ?? 0),
+            0,
+          );
 
           return {
             ...system,
@@ -341,7 +403,7 @@ function SelectDeviceContent() {
     return equipamentos.filter(
       eq =>
         normalizeSearch(eq.nombre).includes(q) ||
-        normalizeSearch(eq.abreviatura).includes(q)
+        normalizeSearch(eq.abreviatura).includes(q),
     );
   }, [equipamentos, searchText]);
 
@@ -379,7 +441,7 @@ function SelectDeviceContent() {
     }
 
     setIsLoading(false);
-  }, [building?.id, flowType, isTechnician]);
+  }, [building, flowType, isTechnician]);
 
   useEffect(() => {
     if (!paramsResolved) return;
@@ -404,7 +466,10 @@ function SelectDeviceContent() {
       // 2. Reload local data
       await loadData();
     } catch (e) {
-      Alert.alert('Error', 'No se pudo actualizar la lista. Vuelve a intentarlo.');
+      Alert.alert(
+        'Error',
+        'No se pudo actualizar la lista. Vuelve a intentarlo.',
+      );
       console.error(e);
     }
 
@@ -517,7 +582,9 @@ function SelectDeviceContent() {
     ({ item }) => (
       <ChecklistSystemCard
         item={item}
-        isExpanded={searchText.trim().length > 0 ? true : expandedSystemId === item.id}
+        isExpanded={
+          searchText.trim().length > 0 ? true : expandedSystemId === item.id
+        }
         onToggle={handleToggleSystem}
         onPressEquipamento={handleEquipamentoPress}
         onSchedulePress={handleChecklistSchedulePress}
@@ -559,16 +626,18 @@ function SelectDeviceContent() {
             </View>
 
             <View style={styles.checklistActions}>
-              {canScheduleChecklists ? <Pressable
-                onPress={event => {
-                  event.stopPropagation();
-                  handleChecklistSchedulePress(item);
-                }}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel={`Programar checklist de tipo ${item.nombre}`}>
-                <Ionicons name="calendar-outline" size={20} color="#0891B2" />
-              </Pressable> : null}
+              {canScheduleChecklists ? (
+                <Pressable
+                  onPress={event => {
+                    event.stopPropagation();
+                    handleChecklistSchedulePress(item);
+                  }}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Programar checklist de tipo ${item.nombre}`}>
+                  <Ionicons name="calendar-outline" size={20} color="#0891B2" />
+                </Pressable>
+              ) : null}
               <Ionicons name="chevron-forward" size={20} color="#9CA3AF" />
             </View>
           </Pressable>
@@ -585,7 +654,12 @@ function SelectDeviceContent() {
         />
       );
     },
-    [flowType, canScheduleChecklists, handleChecklistSchedulePress, handleEquipamentoPress],
+    [
+      flowType,
+      canScheduleChecklists,
+      handleChecklistSchedulePress,
+      handleEquipamentoPress,
+    ],
   );
 
   return (
@@ -639,36 +713,46 @@ function SelectDeviceContent() {
       </View>
 
       {/* Search */}
-      {!isLoading && (
-        (flowType === 'checklist' && checklistSystems && checklistSystems.length > 0) ||
-        (flowType !== 'checklist' && equipamentos && equipamentos.length > 0)
-      ) && (
-        <View style={[styles.searchWrap, flowType !== 'checklist' && { marginHorizontal: 24, marginTop: 20 }]}>
-          <Ionicons name="search-outline" size={16} color="#94A3B8" />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Buscar por nombre..."
-            placeholderTextColor="#94A3B8"
-            value={searchText}
-            onChangeText={setSearchText}
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
-          {searchText.length > 0 && (
-            <Pressable onPress={() => setSearchText('')} hitSlop={8}>
-              <Ionicons name="close-circle" size={16} color="#94A3B8" />
-            </Pressable>
-          )}
-        </View>
-      )}
+      {!isLoading &&
+        ((flowType === 'checklist' &&
+          checklistSystems &&
+          checklistSystems.length > 0) ||
+          (flowType !== 'checklist' &&
+            equipamentos &&
+            equipamentos.length > 0)) && (
+          <View
+            style={[
+              styles.searchWrap,
+              flowType !== 'checklist' && {
+                marginHorizontal: 24,
+                marginTop: 20,
+              },
+            ]}>
+            <Ionicons name="search-outline" size={16} color="#94A3B8" />
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Buscar por nombre..."
+              placeholderTextColor="#94A3B8"
+              value={searchText}
+              onChangeText={setSearchText}
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+            {searchText.length > 0 && (
+              <Pressable onPress={() => setSearchText('')} hitSlop={8}>
+                <Ionicons name="close-circle" size={16} color="#94A3B8" />
+              </Pressable>
+            )}
+          </View>
+        )}
 
       {isLoading &&
-        !isRefreshing &&
-        equipamentos.length === 0 &&
-        checklistSystems.length === 0 ? (
+      !isRefreshing &&
+      equipamentos.length === 0 &&
+      checklistSystems.length === 0 ? (
         <View style={styles.centerContainer}>
           <ActivityIndicator size="large" color="#007AFF" />
-          <Text style={styles.loadingText}>Cargando localmente...</Text>
+          <Text style={styles.loadingText}>Cargando…</Text>
         </View>
       ) : error ? (
         <View style={styles.centerContainer}>
@@ -683,7 +767,9 @@ function SelectDeviceContent() {
           contentContainerStyle={[
             styles.listWrapper,
             styles.checklistListWrapper,
-            (!filteredChecklistSystems || filteredChecklistSystems.length === 0) && styles.listWrapperEmpty,
+            (!filteredChecklistSystems ||
+              filteredChecklistSystems.length === 0) &&
+              styles.listWrapperEmpty,
           ]}
           refreshing={isRefreshing}
           onRefresh={onRefresh}
@@ -705,7 +791,8 @@ function SelectDeviceContent() {
           showsVerticalScrollIndicator={false}
           contentContainerStyle={[
             styles.listWrapper,
-            (!filteredEquipamentos || filteredEquipamentos.length === 0) && styles.listWrapperEmpty,
+            (!filteredEquipamentos || filteredEquipamentos.length === 0) &&
+              styles.listWrapperEmpty,
           ]}
           refreshing={isRefreshing}
           onRefresh={onRefresh}
@@ -945,6 +1032,22 @@ const styles = StyleSheet.create({
     color: '#64748B',
     fontWeight: '600',
   },
+  scheduleOptions: {
+    marginTop: 4,
+    marginLeft: 18,
+    borderLeftWidth: 2,
+    borderLeftColor: '#A5F3FC',
+    paddingLeft: 12,
+    paddingTop: 6,
+  },
+  scheduleLabel: { fontSize: 12, fontWeight: '600', color: '#64748B' },
+  scheduleOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 44,
+    paddingRight: 12,
+  },
+  scheduleName: { flex: 1, fontWeight: '600', color: '#0E7490' },
   scheduleButton: {
     width: 32,
     height: 32,

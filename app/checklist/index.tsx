@@ -1,5 +1,11 @@
 import { useMirrorRevision } from '@/services/sync-notifications';
-import React, { useRef, useCallback, useEffect, useMemo, useState } from 'react';
+import React, {
+  useRef,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { getChecklistLocalDate } from '@/utils/checklist-local-date';
 import { groupEquipmentByEnvironment } from '@/utils/equipment-environment';
@@ -27,6 +33,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 
 import type { BaseEquipment, EquipamentoResponse } from '@/types/api';
+import {
+  getChecklistAssetProgress,
+  type AssetProgress,
+} from '@/services/db/checklist-asset-progress';
 import { DatabaseService } from '@/services/database';
 import { syncService } from '@/services/sync';
 import { translateUbicacion } from '@/types/inventory';
@@ -80,6 +90,7 @@ interface EquipmentListItemProps {
   pendingSyncCount: number;
   conflictCount: number;
   limit: number;
+  components?: AssetProgress;
 }
 
 function getPeriodFromFrequency(frequencyRaw: string) {
@@ -249,6 +260,7 @@ const EquipmentListItem = React.memo(function EquipmentListItem({
   pendingSyncCount,
   conflictCount,
   limit,
+  components,
 }: EquipmentListItemProps) {
   const handlePress = useCallback(() => {
     onPress(item);
@@ -262,11 +274,21 @@ const EquipmentListItem = React.memo(function EquipmentListItem({
     .join(' - ');
 
   const totalCompleted = submittedCount + pendingSyncCount;
-  const isFullyCompleted = totalCompleted >= limit;
+  const isFullyCompleted = components
+    ? components.required > 0 &&
+      !components.conflicts &&
+      components.completed === components.required
+    : totalCompleted >= limit && !conflictCount;
 
   let statusText = '';
-  if (conflictCount) {
-    statusText = 'Conflicto sync';
+  if (components?.conflicts ?? conflictCount) {
+    statusText = 'Por revisar';
+  } else if (components) {
+    statusText = !components.required
+      ? 'Sin tareas hoy'
+      : isFullyCompleted
+        ? 'Completado'
+        : `${components.completed} de ${components.required}`;
   } else if (limit > 1) {
     if (isFullyCompleted) {
       statusText = `Completado (${totalCompleted}/${limit})`;
@@ -276,9 +298,7 @@ const EquipmentListItem = React.memo(function EquipmentListItem({
       statusText = `Pendiente (0/${limit})`;
     }
   } else {
-    if (pendingSyncCount > 0) {
-      statusText = 'Completado · sync pendiente';
-    } else if (totalCompleted > 0) {
+    if (totalCompleted > 0) {
       statusText = 'Completado';
     } else {
       statusText = 'Pendiente';
@@ -352,7 +372,11 @@ export default function EquipmentChecklistListScreen() {
     <GemaPropertyAccess
       enabled={canUseChecklists}
       propertyId={params.buildingId}>
-      {canSubmitChecklists ? <EquipmentChecklistListScreenContent /> : <ChecklistReview />}
+      {canSubmitChecklists ? (
+        <EquipmentChecklistListScreenContent />
+      ) : (
+        <ChecklistReview />
+      )}
     </GemaPropertyAccess>
   );
 }
@@ -424,6 +448,9 @@ function EquipmentChecklistListScreenContent() {
   const [conflictCountByEquipo, setConflictCountByEquipo] = useState<
     Record<string, number>
   >({});
+  const [componentsByEquipo, setComponentsByEquipo] = useState(
+    new Map<string, AssetProgress>(),
+  );
   const [progressSummary, setProgressSummary] = useState({
     completed: 0,
     total: 0,
@@ -467,8 +494,9 @@ function EquipmentChecklistListScreenContent() {
     }
   }, [building?.id, equipamento?.id]);
 
+  const latestLoad = useRef(0);
   const loadChecklistStatus = useCallback(
-    async (equipmentRows: BaseEquipment[]) => {
+    async (equipmentRows: BaseEquipment[], request: number) => {
       if (!building?.id || !equipamento?.id) {
         return;
       }
@@ -478,12 +506,43 @@ function EquipmentChecklistListScreenContent() {
       let periodStart = getPeriodFromFrequency(effectiveFrequency).periodStart;
 
       try {
+        const { assets, targets } = await getChecklistAssetProgress(
+          building.id,
+          equipamento.id,
+        );
+        if (request !== latestLoad.current) return;
+        setComponentsByEquipo(assets);
+        if (
+          equipmentRows.length &&
+          equipmentRows.every(item => assets.has(item.id))
+        ) {
+          const frequencies = new Set(
+            targets.map(row => row.scheduledFrequency).filter(Boolean),
+          );
+          const due = [...assets.values()].filter(asset => asset.required > 0);
+          setScheduleState({
+            frequency:
+              frequencies.size === 1 ? [...frequencies][0]! : 'Por componente',
+            hasSchedule: frequencies.size > 0,
+            isActive: due.length > 0,
+            occurrencesPerDay: 1,
+            message: due.length ? '' : 'Sin checklists programados para hoy.',
+          });
+          setProgressSummary({
+            completed: due.filter(
+              item => item.completed === item.required && !item.conflicts,
+            ).length,
+            total: due.length,
+          });
+          return;
+        }
         const schedule =
           await supabaseChecklistScheduleService.getScheduleByScope(
             building.id,
             equipamento.id,
           );
 
+        if (request !== latestLoad.current) return;
         const isScheduleActive = !!schedule?.is_active;
         effectiveFrequency =
           (isScheduleActive ? schedule?.frequency : equipamento.frecuencia)
@@ -543,6 +602,7 @@ function EquipmentChecklistListScreenContent() {
           periodStart,
         );
 
+        if (request !== latestLoad.current) return;
         const syncedCounts = localCounts.reduce<Record<string, number>>(
           (acc, row) => {
             acc[row.equipo_id] = Number(row.synced_count || 0);
@@ -570,39 +630,45 @@ function EquipmentChecklistListScreenContent() {
         setConflictCountByEquipo(conflictCounts);
 
         const required = isScheduleActive ? schedule.occurrences_per_day : 1;
-        const completedCount = equipmentRows.reduce(
-          (acc, item) =>
-            (syncedCounts[item.id] ?? 0) + (pendingCounts[item.id] ?? 0) >=
-            required
-              ? acc + 1
-              : acc,
-          0,
+        const due = equipmentRows.filter(
+          item => assets.get(item.id)?.required !== 0,
         );
-        setProgressSummary({
-          completed: completedCount,
-          total: equipmentRows.length,
+        const completed = due.filter(item => {
+          const asset = assets.get(item.id);
+          if (asset)
+            return asset.completed === asset.required && !asset.conflicts;
+          return (
+            !conflictCounts[item.id] &&
+            (syncedCounts[item.id] ?? 0) + (pendingCounts[item.id] ?? 0) >=
+              required
+          );
         });
+        setProgressSummary({ completed: completed.length, total: due.length });
       } catch (error) {
         console.error('Error loading checklist status:', error);
       }
     },
-    [building?.id, equipamento?.frecuencia, equipamento?.id],
+    [building, equipamento],
   );
 
   const loadedScope = useRef<string | null>(null);
   const loadData = useCallback(async () => {
     if (!building?.id || !equipamento?.id) return;
 
+    const request = ++latestLoad.current;
     const scope = building.id + '/' + (equipamento?.id ?? '');
     setIsLoading(loadedScope.current !== scope);
     try {
       const data = await DatabaseService.getEquipmentByProperty(building.id, {
         equipamentoId: equipamento.id,
+        rootsOnly: true,
       });
+      if (request !== latestLoad.current) return;
       const normalizedData = data as BaseEquipment[];
       setEquipos(normalizedData);
-      await loadChecklistStatus(normalizedData);
+      await loadChecklistStatus(normalizedData, request);
     } catch (error) {
+      if (request !== latestLoad.current) return;
       console.error('Error loading checklist equipment list:', error);
       setEquipos([]);
       setSubmittedCountByEquipo({});
@@ -610,10 +676,12 @@ function EquipmentChecklistListScreenContent() {
       setConflictCountByEquipo({});
       setProgressSummary({ completed: 0, total: 0 });
     } finally {
-      loadedScope.current = scope;
-      setIsLoading(false);
+      if (request === latestLoad.current) {
+        loadedScope.current = scope;
+        setIsLoading(false);
+      }
     }
-  }, [building?.id, equipamento?.id, loadChecklistStatus]);
+  }, [building, equipamento, loadChecklistStatus]);
 
   useFocusEffect(
     useCallback(() => {
@@ -667,7 +735,10 @@ function EquipmentChecklistListScreenContent() {
       await syncService.syncNow();
     } catch (error) {
       console.error('Checklist list refresh failed:', error);
-      Alert.alert('Actualización incompleta', 'Vuelve a intentar con conexión.');
+      Alert.alert(
+        'Actualización incompleta',
+        'Vuelve a intentar con conexión.',
+      );
     } finally {
       setRefreshing(false);
       await loadData();
@@ -721,10 +792,12 @@ function EquipmentChecklistListScreenContent() {
         submittedCount={submittedCountByEquipo[item.id] || 0}
         pendingSyncCount={pendingSyncCountByEquipo[item.id] || 0}
         conflictCount={conflictCountByEquipo[item.id] || 0}
+        components={componentsByEquipo.get(item.id)}
         limit={scheduleState.occurrencesPerDay || 1}
       />
     ),
     [
+      componentsByEquipo,
       conflictCountByEquipo,
       handlePressEquipment,
       pendingSyncCountByEquipo,
@@ -766,15 +839,16 @@ function EquipmentChecklistListScreenContent() {
 
       {!isLoading ? (
         <View style={styles.summaryCard}>
-          <Text style={styles.summaryTitle}>Estado del dia</Text>
-          <Text style={styles.summaryText}>{scheduleState.message}</Text>
-          <Text style={styles.summaryProgress}>
-            Avance: {progressSummary.completed} de {progressSummary.total}{' '}
-            equipos completados
-          </Text>
-          <Text style={styles.summaryText}>
-            {progressSummary.total - progressSummary.completed} pendientes
-          </Text>
+          <Text style={styles.summaryTitle}>Avance del día</Text>
+          {!!scheduleState.message && (
+            <Text style={styles.summaryText}>{scheduleState.message}</Text>
+          )}
+          {progressSummary.total > 0 && (
+            <Text style={styles.summaryProgress}>
+              {progressSummary.completed} de {progressSummary.total} equipos
+              completados
+            </Text>
+          )}
         </View>
       ) : null}
 

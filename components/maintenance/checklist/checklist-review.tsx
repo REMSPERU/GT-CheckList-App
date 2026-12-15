@@ -13,6 +13,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
+import {
+  componentName,
+  getChecklistTargets,
+} from '@/services/db/checklist-catalog';
+import { getChecklistComponents } from '@/services/db/queries';
+import { useMirrorRevision } from '@/services/sync-notifications';
 import { DatabaseService } from '@/services/database';
 import {
   loadChecklistReview,
@@ -139,12 +145,32 @@ export function ChecklistReview() {
     queryFn: () =>
       loadChecklistReview(buildingId, equipamentoId, frequency!, start!),
   });
+  const revision = useMirrorRevision();
   const equipment = useQuery({
-    queryKey: ['audit-checklist-equipment', ...scope],
+    queryKey: ['audit-checklist-equipment', ...scope, revision],
     enabled: enabled && !equipoId,
     networkMode: 'always',
-    queryFn: async (): Promise<BaseEquipment[]> =>
-      DatabaseService.getEquipmentByProperty(buildingId, { equipamentoId }),
+    queryFn: async () => {
+      const rows: BaseEquipment[] =
+        await DatabaseService.getEquipmentByProperty(buildingId, {
+          equipamentoId,
+          rootsOnly: true,
+        });
+      const targets = await getChecklistTargets(buildingId, equipamentoId);
+      const parents = new Set(
+        targets.filter(row => row.id !== row.rootId).map(row => row.rootId),
+      );
+      return rows.map(item => ({
+        ...item,
+        hasComponents: parents.has(item.id),
+      }));
+    },
+  });
+  const children = useQuery({
+    queryKey: ['audit-checklist-components', ...scope, equipoId, revision],
+    enabled: enabled && !!equipoId,
+    networkMode: 'always',
+    queryFn: () => getChecklistComponents(buildingId, equipoId!),
   });
   const history = useQuery({
     queryKey: ['audit-checklist-history', ...scope, equipoId],
@@ -212,7 +238,9 @@ export function ChecklistReview() {
             Período {start} a {period.data?.period_end}
           </Text>
         )}
-        {equipoId && <Text style={styles.title}>{status(equipoId)}</Text>}
+        {equipoId && !children.data?.length && (
+          <Text style={styles.title}>{status(equipoId)}</Text>
+        )}
       </View>
       {equipoId ? (
         <FlatList
@@ -226,17 +254,38 @@ export function ChecklistReview() {
           }}
           refreshing={history.isRefetching}
           ListHeaderComponent={
-            history.isError ? (
-              <Text>
-                Historial completo sin sincronizar. Conéctate y actualiza para
-                consultarlo.
-              </Text>
-            ) : undefined
+            <View style={{ gap: 10 }}>
+              {children.isError && (
+                <Pressable onPress={() => void children.refetch()}>
+                  <Text style={styles.back}>
+                    Reintentar carga de subcomponentes
+                  </Text>
+                </Pressable>
+              )}
+              {children.data?.map(child => (
+                <Pressable
+                  accessibilityRole="button"
+                  key={child.equipoId}
+                  style={styles.card}
+                  onPress={() =>
+                    router.push({
+                      pathname: '/checklist/form',
+                      params: { ...child },
+                    })
+                  }>
+                  <Text style={styles.title}>
+                    {componentName(child.equipamentoNombre)}
+                  </Text>
+                  <Text style={styles.meta}>{child.equipoCodigo}</Text>
+                </Pressable>
+              ))}
+              {history.isError && <Text>No se pudo cargar el historial.</Text>}
+            </View>
           }
           ListEmptyComponent={
             history.isLoading ? (
               <ActivityIndicator />
-            ) : history.data ? (
+            ) : history.data && children.data?.length === 0 ? (
               <Text>Sin checklists realizados.</Text>
             ) : undefined
           }
@@ -281,7 +330,9 @@ export function ChecklistReview() {
               <Text style={styles.title}>
                 {item.codigo || 'Equipo sin código'}
               </Text>
-              <Text>{status(item.id)}</Text>
+              <Text>
+                {item.hasComponents ? 'Ver subcomponentes' : status(item.id)}
+              </Text>
             </Pressable>
           )}
         />

@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { QREquipmentActions } from '@/components/qr-equipment/qr-equipment-actions';
+import { componentName } from '@/services/db/checklist-catalog';
 import { DatabaseService } from '@/services/database';
 import { useMirrorRevision } from '@/services/sync-notifications';
 import type {
@@ -68,9 +69,7 @@ export function ChecklistComponentPicker({
   const actions = items.map(
     (item, index): QREquipmentAction => ({
       key: item.equipoId,
-      title:
-        item.equipamentoNombre.replace(/^split\s*·\s*/i, '') ||
-        item.equipoCodigo,
+      title: componentName(item.equipamentoNombre) || item.equipoCodigo,
       description: item.equipoCodigo,
       iconName: 'fact-check',
       ...progress.data?.[index],

@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { DatabaseService } from '@/services/database';
+import { getChecklistAssetProgress } from '@/services/db/checklist-asset-progress';
 
 interface ChecklistTypeProgress {
   id: string;
@@ -31,52 +31,8 @@ export function ChecklistTodayCard({
       setFailed(false);
 
       async function load() {
-        const systems = await DatabaseService.getChecklistSystemsByProperty(
-          propertyId,
-          true,
-          true,
-        );
-        const submittedAt = new Date().toISOString();
-        const results = await Promise.all(
-          systems
-            .flatMap(system => system.equipamentos)
-            .map(async type => {
-              const day = await DatabaseService.validateLocalChecklistSchedule(
-                propertyId,
-                type.id,
-                null,
-                submittedAt,
-                { calendarPreview: true },
-              );
-              if (
-                !day.period_start ||
-                !day.frequency ||
-                !day.occurrences_per_day
-              )
-                return null;
-              const target = day.occurrences_per_day;
-              const counts = await DatabaseService.getChecklistCountsByEquipo(
-                propertyId,
-                type.id,
-                day.frequency,
-                day.period_start,
-                true,
-              );
-              const completed = Math.min(
-                type.equipos_count,
-                counts.filter(
-                  row => row.synced_count + row.pending_count >= target,
-                ).length,
-              );
-              return {
-                id: type.id,
-                name: type.nombre,
-                total: type.equipos_count,
-                completed,
-              };
-            }),
-        );
-        if (active) setProgress(results.filter(item => item !== null));
+        const { categories } = await getChecklistAssetProgress(propertyId);
+        if (active) setProgress(categories);
       }
 
       void load().catch(() => {

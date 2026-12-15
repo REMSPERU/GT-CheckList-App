@@ -75,24 +75,31 @@ interface Props {
 
 export function ChecklistVerificationGate(props: Props) {
   const { user } = useAuth();
-  const { isTechnician } = useUserRole();
-  if (!isTechnician) return props.children;
+  const { canSubmitChecklists, isTechnician } = useUserRole();
+  if (!canSubmitChecklists) return props.children;
   return (
-    <TechnicianVisit
-      key={JSON.stringify([user?.id, props.propertyId, props.equipmentId])}
+    <ChecklistVisit
+      key={JSON.stringify([
+        user?.id,
+        props.propertyId,
+        props.equipmentId,
+        isTechnician,
+      ])}
+      isTechnician={isTechnician}
       {...props}
       userId={user?.id ?? ''}
     />
   );
 }
 
-function TechnicianVisit({
+function ChecklistVisit({
   propertyId,
   equipmentId,
   equipmentTypeId,
   userId,
+  isTechnician,
   children,
-}: Props & { userId: string }) {
+}: Props & { userId: string; isTechnician: boolean }) {
   const scope = useQuery({
     queryKey: [
       'checklist-verification-scope',
@@ -122,10 +129,10 @@ function TechnicianVisit({
   >(null);
   const latest = useRef<ChecklistLocationEvidence | null>(null);
   const reading = useRef<Promise<ChecklistLocationEvidence> | null>(null);
-  const radius = property?.checklist_location_radius_m;
+  const radius = isTechnician ? property?.checklist_location_radius_m : null;
   const lat = property?.latitude;
   const lon = property?.longitude;
-  const canCheckLocation = requiresVisitPermission(property);
+  const canCheckLocation = isTechnician && requiresVisitPermission(property);
   const access = useVisitPermission(userId, canCheckLocation);
 
   useEffect(() => {
@@ -215,6 +222,13 @@ function TechnicianVisit({
       return null;
     }
     if (!labels.length) {
+      if (!isTechnician) {
+        Alert.alert(
+          'Etiqueta sin código único',
+          'Revisa el código en la ficha del activo.',
+        );
+        return null;
+      }
       Alert.alert('Etiqueta sin código único', undefined, [
         { text: 'Cancelar' },
         { text: 'Reportar etiqueta', onPress: () => void report() },
@@ -235,6 +249,7 @@ function TechnicianVisit({
         requestLocation: access.needsPermission ? access.request : undefined,
         checkingLocation: access.checking,
         confirmSubmission: async proof => {
+          if (!isTechnician) return { ...proof, location: null };
           // Reuse the single reading initiated on entry, including after a late grant.
           const current = reading.current;
           if (current) await current;
@@ -297,11 +312,13 @@ function TechnicianVisit({
                 accessibilityRole="button">
                 <Text style={styles.link}>Volver</Text>
               </Pressable>
-              <Pressable
-                onPress={() => void report()}
-                accessibilityRole="button">
-                <Text style={styles.link}>Reportar etiqueta</Text>
-              </Pressable>
+              {isTechnician && (
+                <Pressable
+                  onPress={() => void report()}
+                  accessibilityRole="button">
+                  <Text style={styles.link}>Reportar etiqueta</Text>
+                </Pressable>
+              )}
             </View>
           </SafeAreaView>
         )}

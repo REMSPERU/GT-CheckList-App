@@ -140,50 +140,53 @@ export async function saveOfflineChecklistResponse(
       if (!getGemaPermissions(role).canSubmitChecklists) {
         throw new Error('Tu rol solo permite consultar checklists.');
       }
-      if (role === 'TECNICO') {
-        const proof = input.payload.respuestas_json.verification;
-        const equipment = await getLocalChecklistQrEquipment(
+      const proof = input.payload.respuestas_json.verification;
+      const equipment = await getLocalChecklistQrEquipment(
+        input.buildingId,
+        input.equipamentoId,
+        input.equipoId,
+      );
+      if (
+        !proof?.qrEquipmentId ||
+        !proof.qrCode ||
+        !proof.qrScannedAt ||
+        !equipment
+      ) {
+        throw new ChecklistScanExpiredError();
+      }
+      const validLabel = getChecklistLabels(input.equipoId, equipment).some(
+        label =>
+          label.equipmentId === proof.qrEquipmentId &&
+          label.code === proof.qrCode,
+      );
+      if (
+        !validLabel ||
+        getChecklistScan({
+          userId: input.userCreated,
+          propertyId: input.buildingId,
+          equipmentId: proof.qrEquipmentId,
+          code: proof.qrCode,
+        }) !== proof.qrScannedAt
+      ) {
+        throw new ChecklistScanExpiredError();
+      }
+      if (role === 'TECNICO' && input.frequency !== 'EXTRAORDINARIA') {
+        const isRoom = input.frequency === 'ENTORNO';
+        const current = await readRoom(
+          db,
+          input.userCreated,
           input.buildingId,
-          input.equipamentoId,
           input.equipoId,
-        );
-        if (!proof?.qrEquipmentId || !proof.qrCode || !equipment) {
-          throw new ChecklistScanExpiredError();
-        }
-        const validLabel = getChecklistLabels(input.equipoId, equipment).some(
-          label =>
-            label.equipmentId === proof.qrEquipmentId &&
-            label.code === proof.qrCode,
+          isRoom,
         );
         if (
-          !validLabel ||
-          getChecklistScan({
-            userId: input.userCreated,
-            propertyId: input.buildingId,
-            equipmentId: proof.qrEquipmentId,
-            code: proof.qrCode,
-          }) !== proof.qrScannedAt
+          isRoom
+            ? !current ||
+              current.id !== input.payload.room_id ||
+              current.version !== input.payload.room_version
+            : current
         ) {
-          throw new ChecklistScanExpiredError();
-        }
-        if (input.frequency !== 'EXTRAORDINARIA') {
-          const isRoom = input.frequency === 'ENTORNO';
-          const current = await readRoom(
-            db,
-            input.userCreated,
-            input.buildingId,
-            input.equipoId,
-            isRoom,
-          );
-          if (
-            isRoom
-              ? !current ||
-                current.id !== input.payload.room_id ||
-                current.version !== input.payload.room_version
-              : current
-          ) {
-            throw new Error('El entorno cambió durante el guardado.');
-          }
+          throw new Error('El entorno cambió durante el guardado.');
         }
       }
       const result = await db.runAsync(
