@@ -155,6 +155,10 @@ export function AdminShell({ children }: AdminShellProps) {
   const isUnauthorizedRoute = (() => {
     if (isCheckingSession || !user) return false;
 
+    if (pathname === '/admin/checklist/cumplimiento') {
+      return !getGemaPermissions(user.role).canScheduleChecklists;
+    }
+
     if (user.role === 'PROVEEDOR') {
       return pathname !== '/admin/mantenimientos';
     }

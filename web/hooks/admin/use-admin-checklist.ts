@@ -45,6 +45,7 @@ const RESPONSE_PAGE_SIZE = 20;
 const DEFAULT_SCHEDULE_FREQUENCY: AdminChecklistScheduleFrequency = 'DIARIA';
 
 export type AdminChecklistTab =
+  | 'compliance'
   | 'responses'
   | 'questions'
   | 'schedule'
@@ -259,6 +260,7 @@ export function useAdminChecklist(
     let isMounted = true;
 
     async function loadCatalogs() {
+      if (activeTab === 'compliance') return;
       try {
         const supabase = getSupabaseClient();
         const [
@@ -368,6 +370,7 @@ export function useAdminChecklist(
     let isMounted = true;
 
     async function loadChecklistData() {
+      if (activeTab === 'compliance') return;
       if (activeTab === 'schedule') {
         setIsLoading(false);
         return;

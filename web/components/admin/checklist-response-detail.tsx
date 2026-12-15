@@ -39,7 +39,7 @@ function AdminChecklistResponseDetailContent() {
   const searchParams = useSearchParams();
   const returnToParam = searchParams.get('returnTo');
   const propertyReturn = returnToParam?.match(
-    /^\/admin\/inmuebles\/([\da-f-]{36})\?tab=checklists(?:&(?:checklistPage=\d+|checklistSection=extraordinarios))?$/i,
+    /^\/admin\/inmuebles\/([\da-f-]{36})\?tab=checklists(?:&(?:checklistPage=\d+|checklistSection=extraordinarios|checklistSection=cumplimiento(?:&[^#]*)?))?$/i,
   );
   const returnHref = propertyId
     ? propertyReturn?.[1] === propertyId && returnToParam
@@ -49,7 +49,9 @@ function AdminChecklistResponseDetailContent() {
         (propertyReturn ||
           /^\/admin\/checklist(?:\/respuestas)?(?:\?|$)/.test(returnToParam))
       ? returnToParam
-      : '/admin/checklist/respuestas';
+      : returnToParam && /^\/admin\/checklist\/cumplimiento(?:\?|$)/.test(returnToParam)
+        ? returnToParam
+        : '/admin/checklist/respuestas';
   const [response, setResponse] = useState<AdminChecklistResponseRow | null>(
     null,
   );
