@@ -345,6 +345,7 @@ export interface AdminMaintenanceRow {
 }
 
 export interface AdminChecklistResponseFilters {
+  assetId?: string;
   equipmentTypeIds?: string[];
   page: number;
   pageSize: number;

@@ -42,12 +42,16 @@ function AdminChecklistResponseDetailContent() {
   const propertyReturn = returnToParam?.match(
     /^\/admin\/inmuebles\/([\da-f-]{36})\?tab=checklists(?:&(?:checklistPage=\d+|checklistSection=extraordinarios))?$/i,
   );
+  const assetReturn = returnToParam?.match(
+    /^\/admin\/(?:equipos\/[\da-f-]{36}(?:\?back=[^#]*)?|inmuebles\/[\da-f-]{36}\/especialidad\/[\da-f-]{36}\?equipmentId=[\da-f-]{36})$/i,
+  );
   const returnHref = propertyId
     ? propertyReturn?.[1] === propertyId && returnToParam
       ? returnToParam
       : propertyChecklistHref(propertyId)
     : returnToParam &&
-        (propertyReturn ||
+        (assetReturn ||
+          propertyReturn ||
           /^\/admin\/checklist(?:\/respuestas)?(?:\?|$)/.test(returnToParam))
       ? returnToParam
       : '/admin/checklist/respuestas';
@@ -416,7 +420,11 @@ function DetailHeader({ response, returnHref }: DetailHeaderProps) {
       <Link
         className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3.5 py-2 text-sm font-bold text-[#0c1720] no-underline hover:bg-slate-200 transition-colors"
         href={returnHref}>
-        ← Volver a checklist
+        ←{' '}
+        {returnHref.startsWith('/admin/equipos/') ||
+        returnHref.includes('/especialidad/')
+          ? 'Volver al activo'
+          : 'Volver a checklist'}
       </Link>
       {response ? (
         <div className="text-right max-[640px]:text-left">

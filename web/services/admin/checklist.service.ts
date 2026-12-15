@@ -256,8 +256,12 @@ export async function listAdminChecklistResponses(
       `,
       { count: 'exact' },
     )
-    .order('submitted_at', { ascending: false });
+    .order('submitted_at', { ascending: false })
+    .order('id', { ascending: false });
 
+  if (filters.assetId) {
+    query = query.eq('equipo_id', filters.assetId);
+  }
   if (filters.equipamentoId) {
     query = query.eq('equipamento_id', filters.equipamentoId);
   }
