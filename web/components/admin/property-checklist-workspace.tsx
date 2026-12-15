@@ -108,7 +108,11 @@ export function PropertyChecklistWorkspace({
           equipmentTypes={equipmentTypes}
         />
       ) : activeSection === 'ponderaciones' ? (
-        <ChecklistWeights key={property.id} propertyId={property.id} />
+        <ChecklistWeights
+          key={property.id}
+          propertyId={property.id}
+          propertyName={property.name}
+        />
       ) : activeSection === 'excepciones' ? (
         <PropertyChecklistExceptions
           key={property.id}
