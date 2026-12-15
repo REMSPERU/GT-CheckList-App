@@ -48,7 +48,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [localUser, setLocalUser] = useState<User | null>(null);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
-  const segments = useSegments();
+  const segments: readonly string[] = useSegments();
 
   // Ref to track if we already fetched user during initialization
   const hasInitialFetch = useRef(false);

@@ -31,7 +31,7 @@ export function ImagePreviewModal({
             <Ionicons name="close" size={28} color="#FFFFFF" />
           </Pressable>
 
-          <Pressable style={styles.imageContainer} activeOpacity={1}>
+          <Pressable style={styles.imageContainer}>
             <Image
               source={{ uri: imageUri }}
               style={styles.image}

@@ -57,7 +57,7 @@ export async function syncChecklistProgress(viewer: string) {
       // Retain the payload and photos; a withdrawn answer no longer occupies a slot.
       await db.runAsync(
         `UPDATE offline_checklist_responses SET status = 'withdrawn'
-         WHERE user_created = ? AND status = 'synced' AND NOT EXISTS (
+         WHERE user_created = ? AND frequency <> 'ENTORNO' AND status = 'synced' AND NOT EXISTS (
            SELECT 1 FROM checklist_remote_progress r
            WHERE r.viewer = ? AND r.client_submission_id = offline_checklist_responses.client_submission_id
          )`,

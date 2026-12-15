@@ -1,3 +1,4 @@
+import { syncRooms } from './db/checklist-rooms';
 import { readSyncRevisions, startLiveSync, type SyncRevisions } from './live-sync';
 import { confirmMirrorChecked, notifyMirrorUpdated } from './sync-notifications';
 import { queryClient } from '@/lib/query-provider';
@@ -1116,14 +1117,19 @@ class SyncService {
           answer.fotos = questionPhotosById[answer.pregunta_id] ?? [];
         });
 
-        const { error } = await supabase
-          .from('checklist_response')
-          .upsert(payload, {
-            onConflict: 'client_submission_id',
-            ignoreDuplicates: true,
-          });
+        const room = item.frequency === 'ENTORNO';
+        const { error } = room
+          ? await supabase.rpc('submit_checklist_room', { p_payload: payload })
+          : await supabase.from('checklist_response').upsert(payload, {
+              onConflict: 'client_submission_id',
+              ignoreDuplicates: true,
+            });
 
         if (error) {
+          if (room) {
+            responseConflict = error.code === 'P0014';
+            throw error;
+          }
           const duplicate = this.isUniqueConflict(error);
           const checkPreviousAttempt =
             item.status !== 'pending' &&
@@ -1144,7 +1150,7 @@ class SyncService {
         await DatabaseService.updateOfflineChecklistResponseStatus(
           item.local_id,
           responseConflict ? 'conflict' : 'error',
-          responseConflict
+          responseConflict && item.frequency !== 'ENTORNO'
             ? 'Conflicto: ya existe un checklist remoto para este equipo y periodo.'
             : message,
         );
@@ -2355,6 +2361,15 @@ class SyncService {
               currentUserId,
               assignments.data,
             );
+          }
+        }
+
+        // The first pull can precede the cached user profile. The RPC checks the session role.
+        if (checklistChanged && (!currentRole || ['TECNICO', 'TECNICO_REMS'].includes(currentRole))) {
+          try {
+            await syncRooms(currentUserId);
+          } catch {
+            failedTables.push('checklist_rooms');
           }
         }
 

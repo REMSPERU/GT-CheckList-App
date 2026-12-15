@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, type ReactNode } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import type { TechnicalFieldConfig } from '@/types/inventory';
 
@@ -150,7 +150,7 @@ function renderFieldGrid(
   fields: TechnicalFieldConfig[],
   data: Record<string, unknown>,
 ) {
-  const elements = [];
+  const elements: ReactNode[] = [];
   let currentPair: TechnicalFieldConfig[] = [];
 
   const flushPair = () => {

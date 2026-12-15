@@ -2,6 +2,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { useAuth } from '@/contexts/AuthContext';
+import { useUserRole } from '@/hooks/use-user-role';
+import { editVisitPreference } from '@/services/visit-preference';
 import { openPrivacyPolicy } from '@/utils/privacy-policy';
 
 interface HomeHeaderProps {
@@ -23,6 +26,8 @@ export function HomeHeader({
   onLogoutPress,
 }: HomeHeaderProps) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const { user } = useAuth();
+  const { isTechnician } = useUserRole();
   const formattedUsername = formatUsername(username);
 
   const handleAccountPress = () => {
@@ -69,6 +74,21 @@ export function HomeHeader({
         />
 
         <View style={styles.menuContainer}>
+          {isTechnician && user?.id && (
+            <>
+              <Pressable
+                style={styles.menuItem}
+                accessibilityRole="button"
+                onPress={() => {
+                  setIsMenuOpen(false);
+                  void editVisitPreference(user.id);
+                }}>
+                <Ionicons name="location-outline" size={18} color="#1F2937" />
+                <Text style={styles.menuItemText}>Verificación de visita</Text>
+              </Pressable>
+              <View style={styles.menuDivider} />
+            </>
+          )}
           <Pressable
             style={({ pressed }) => [
               styles.menuItem,

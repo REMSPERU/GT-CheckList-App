@@ -6,9 +6,19 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import {
+  readCameraDraft,
+  storeCameraDraft,
+} from '@/services/db/checklist-camera-drafts';
 import { Image } from 'expo-image';
 import { useMirrorRevision } from '@/services/sync-notifications';
-import { Stack, useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
+import {
+  Stack,
+  useFocusEffect,
+  useIsFocused,
+  useLocalSearchParams,
+  useRouter,
+} from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import type { QREquipmentRouteParams } from '@/types/qr-equipment';
 import { ChecklistScanExpiredError } from '@/services/checklist-qr-scan';
@@ -36,7 +46,11 @@ import NetInfo from '@react-native-community/netinfo';
 
 import { AppAlertModal } from '@/components/app-alert-modal';
 import { CameraSourceSheet } from '@/components/maintenance/camera-source-sheet';
-import { ChecklistVerificationGate, useChecklistVisit, ChecklistVisitStatus } from '@/components/maintenance/checklist/checklist-verification-gate';
+import {
+  ChecklistVerificationGate,
+  useChecklistVisit,
+  ChecklistVisitStatus,
+} from '@/components/maintenance/checklist/checklist-verification-gate';
 import { QuestionChecklistItem } from '@/components/maintenance/checklist/question-checklist-item';
 import type {
   ChecklistQuestionAnswer,
@@ -51,13 +65,16 @@ import { getAssetChecklistExclusions } from '@/services/checklist-asset-exclusio
 import { getChecklistPropertyTemplate } from '@/services/checklist-property-template';
 import { useUserRole } from '@/hooks/use-user-role';
 import { syncService } from '@/services/sync';
+import {
+  pendingRoom,
+  roomPeriod,
+  type ChecklistRoom,
+} from '@/services/db/checklist-rooms';
 import { getLocalProviderFindings } from '@/services/db/provider-findings';
 import type { ProviderFinding } from '@/types/provider-finding';
 import { getLocalExtraordinaryChecklists } from '@/services/db/extraordinary-checklists';
 import { useAuth } from '@/contexts/AuthContext';
-import {
-  type ChecklistVerification,
-} from '@/types/checklist-verification';
+import { type ChecklistVerification } from '@/types/checklist-verification';
 
 type AnswerErrors = Record<string, { observation?: string; photos?: string }>;
 type EquipmentOperationalStatus = 'operativo' | 'stand_by' | 'inoperativo';
@@ -139,7 +156,6 @@ interface ChecklistSchedulePreview {
   hasSchedule: boolean;
   allowed: boolean;
   message: string;
-  hint: string | null;
   frequency: string;
   currentCount: number;
   occurrencesPerDay: number | null;
@@ -227,51 +243,24 @@ function buildFriendlyRestrictionMessage(
   windowLabel: string,
   limitLabel: string,
 ) {
-  const normalized = reason.toLowerCase();
-
-  if (normalized.includes('aun no inicia')) {
-    return {
-      message: 'La programacion todavia no inicia para este checklist.',
-      hint: 'Revisa la fecha de inicio en Programar checklist.',
-    };
-  }
-
-  if (normalized.includes('ya vencio')) {
-    return {
-      message: 'La programacion actual ya vencio para este checklist.',
-      hint: 'Actualiza la fecha de fin o crea una nueva programacion.',
-    };
-  }
-
-  if (normalized.includes('rango horario')) {
-    return {
-      message: `Hoy si corresponde, pero solo se puede registrar entre ${windowLabel}.`,
-      hint: 'Intenta nuevamente dentro del horario configurado.',
-    };
-  }
-
-  if (normalized.includes('frecuencia')) {
-    return {
-      message:
-        'Hoy no toca registrar este checklist segun la frecuencia programada.',
-      hint: `Horario configurado: ${windowLabel}. Ese horario aplica solo en dias que si corresponden.`,
-    };
-  }
-
-  if (normalized.includes('maximo')) {
-    return {
-      message: 'Ya se completo el limite del rango programado.',
-      hint: 'Ajusta el rango de programacion si necesitas reiniciar el avance.',
-    };
-  }
-
-  return {
-    message: 'Este checklist esta restringido en este momento.',
-    hint:
-      windowLabel !== '-'
-        ? `Horario configurado: ${windowLabel}.`
-        : 'Por favor verifique la programación.',
-  };
+  const normalized = reason
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  if (normalized.includes('aun no inicia'))
+    return 'La programación aún no empieza.';
+  if (normalized.includes('ya vencio')) return 'La programación venció.';
+  if (normalized.includes('rango horario') && windowLabel !== '-')
+    return 'Horario permitido de ' + windowLabel + '.';
+  if (normalized.includes('frecuencia'))
+    return 'Hoy no corresponde este checklist.';
+  if (normalized.includes('maximo'))
+    return (
+      'Límite de registros alcanzado' +
+      (limitLabel === '-' ? '' : ' (' + limitLabel + ')') +
+      '.'
+    );
+  return reason;
 }
 
 function buildChecklistAnswersJson(
@@ -506,7 +495,9 @@ function ChecklistAssetVisit() {
           items={components.data ?? []}
           onBack={back}
           onSelect={setSelected}
-          onRetry={components.isError ? () => void components.refetch() : undefined}
+          onRetry={
+            components.isError ? () => void components.refetch() : undefined
+          }
         />
       );
     }
@@ -526,7 +517,11 @@ function ChecklistAssetVisit() {
 function ChecklistFormScreenContent({
   params,
   onBack,
+  room,
+  onRoomSaved,
 }: {
+  room?: ChecklistRoom;
+  onRoomSaved?: () => void;
   params: ChecklistParams;
   onBack: () => void;
 }) {
@@ -564,8 +559,7 @@ function ChecklistFormScreenContent({
       isLoading: Boolean(params.buildingId && params.equipamentoId),
       hasSchedule: false,
       allowed: true,
-      message: 'No hay programacion activa para este checklist.',
-      hint: null,
+      message: 'No hay programación activa para este checklist.',
       frequency: '',
       currentCount: 0,
       occurrencesPerDay: null,
@@ -574,7 +568,19 @@ function ChecklistFormScreenContent({
       periodStart: null,
       periodEnd: null,
     });
-  const startedAtMsRef = useRef<number>(Date.now());
+  const excludedAtOpen = useRef(new Set<string>());
+  const cameraTarget = useRef('general');
+  const [visitDate] = useState(() => getLimaDateString());
+  const cameraDraftKey = JSON.stringify([
+    signedInUserId,
+    params.buildingId,
+    params.equipoId,
+    params.extraordinaryId,
+    visitDate,
+    room?.id,
+    room?.version,
+  ]);
+  const [startedAtMs] = useState(() => Date.now());
   const firstInteractionAtMsRef = useRef<number | null>(null);
   const interactionCountRef = useRef<number>(0);
   const onPhotoSelectedRef = useRef<((uri: string) => void) | null>(null);
@@ -611,8 +617,7 @@ function ChecklistFormScreenContent({
 
   useEffect(() => {
     let active = true;
-    setProviderFindings([]);
-    if (isTechnician && params.equipoId) {
+    if (!room && isTechnician && params.equipoId) {
       void DatabaseService.getSession()
         .then(session =>
           session?.user_id
@@ -627,7 +632,7 @@ function ChecklistFormScreenContent({
     return () => {
       active = false;
     };
-  }, [isTechnician, params.equipoId]);
+  }, [isTechnician, params.equipoId, room]);
 
   const showAppAlert = useCallback(
     (title: string, message: string, onClose?: () => void) => {
@@ -661,12 +666,14 @@ function ChecklistFormScreenContent({
 
       setIsLoading(true);
       try {
-        const template = params.buildingId
-          ? await getChecklistPropertyTemplate(
-              params.buildingId,
-              params.equipamentoId,
-            )
-          : null;
+        const template = room
+          ? { ...room, equipamento_id: params.equipamentoId, created_at: '' }
+          : params.buildingId
+            ? await getChecklistPropertyTemplate(
+                params.buildingId,
+                params.equipamentoId,
+              )
+            : null;
         let rows: PreguntaEquipamento[] = template
           ? template.questions.map((question, index) => ({
               id: question.id,
@@ -684,7 +691,7 @@ function ChecklistFormScreenContent({
               params.equipamentoId,
             );
 
-        if (rows.length === 0) {
+        if (!room && rows.length === 0) {
           const network = await NetInfo.fetch();
           const isOnline =
             network.isConnected && network.isInternetReachable !== false;
@@ -717,8 +724,10 @@ function ChecklistFormScreenContent({
           rows = (data || []) as PreguntaEquipamento[];
         }
 
-        if (params.equipoId) {
+        if (!room && params.equipoId) {
           const excluded = await getAssetChecklistExclusions(params.equipoId);
+          if (!isMounted) return;
+          excludedAtOpen.current = excluded;
           rows = rows.filter(row => !excluded.has(row.id));
         }
         if (!isMounted) return;
@@ -733,7 +742,39 @@ function ChecklistFormScreenContent({
             photoUris: [],
           };
         });
-        setAnswers(nextAnswers);
+        const draft = signedInUserId
+          ? await readCameraDraft(cameraDraftKey, rows)
+          : null;
+        if (!isMounted) return;
+        if (draft) {
+          if (draft.target && Platform.OS === 'android') {
+            const result = await ImagePicker.getPendingResultAsync().catch(
+              () => null,
+            );
+            if (
+              result &&
+              'assets' in result &&
+              result.assets?.length &&
+              isMounted
+            ) {
+              const uri = await persistLocalPhoto(result.assets[0].uri).catch(
+                () => null,
+              );
+              if (uri) {
+                if (draft.target === 'general')
+                  draft.generalPhotoUris.push(uri);
+                else draft.answers[draft.target]?.photoUris.push(uri);
+              }
+            }
+            delete draft.target;
+            await storeCameraDraft(cameraDraftKey, rows, draft);
+          }
+          if (!isMounted) return;
+          setGeneralPhotoUris(draft.generalPhotoUris);
+          setOperationalStatus(draft.operationalStatus);
+          setOperationalComment(draft.operationalComment);
+        }
+        setAnswers(draft?.answers ?? nextAnswers);
       } catch (error) {
         if (!isMounted) return;
         setQuestions([]);
@@ -752,7 +793,15 @@ function ChecklistFormScreenContent({
     return () => {
       isMounted = false;
     };
-  }, [params.buildingId, params.equipamentoId, params.equipoId, showAppAlert]);
+  }, [
+    params.buildingId,
+    params.equipamentoId,
+    params.equipoId,
+    showAppAlert,
+    cameraDraftKey,
+    room,
+    signedInUserId,
+  ]);
 
   useEffect(() => {
     let isMounted = true;
@@ -792,7 +841,6 @@ function ChecklistFormScreenContent({
             allowed && assignment
               ? assignment.reason
               : 'Esta inspección no está disponible. Revisa las fechas o sincroniza los datos.',
-          hint: null,
           frequency: 'EXTRAORDINARIA',
           currentCount: 0,
           occurrencesPerDay: null,
@@ -829,7 +877,6 @@ function ChecklistFormScreenContent({
             message:
               calendarValidation.reason ||
               'Hoy es un dia no laborable segun el calendario de checklist.',
-            hint: 'La regla se valido con el calendario global guardado en el dispositivo.',
             frequency: '',
             currentCount: 0,
             occurrencesPerDay: null,
@@ -846,8 +893,7 @@ function ChecklistFormScreenContent({
             isLoading: false,
             hasSchedule: false,
             allowed: true,
-            message: 'No hay programacion activa para este checklist.',
-            hint: null,
+            message: 'No hay programación activa para este checklist.',
             frequency: '',
             currentCount: 0,
             occurrencesPerDay: null,
@@ -868,7 +914,7 @@ function ChecklistFormScreenContent({
             ? `${result.current_count}/${result.occurrences_per_day}`
             : '-';
         const restrictionCopy = buildFriendlyRestrictionMessage(
-          result.reason || 'Fuera de programacion.',
+          result.reason || 'Fuera de programación.',
           windowLabel,
           limitLabel,
         );
@@ -879,10 +925,9 @@ function ChecklistFormScreenContent({
           allowed: result.allowed,
           message: result.allowed
             ? result.window_start && result.window_end
-              ? `Dentro de programacion. Horario ${windowLabel}.`
-              : 'Dentro de programacion.'
-            : restrictionCopy.message,
-          hint: result.allowed ? null : restrictionCopy.hint,
+              ? `Horario ${windowLabel}.`
+              : 'Disponible hoy.'
+            : restrictionCopy,
           frequency: result.frequency || '',
           currentCount: result.current_count,
           occurrencesPerDay: result.occurrences_per_day,
@@ -901,8 +946,7 @@ function ChecklistFormScreenContent({
           hasSchedule: false,
           allowed: true,
           message:
-            'Se usará el calendario descargado para esta inspección.',
-          hint: 'Puedes completar la inspección sin conexión.',
+            'No se pudo verificar el horario. Vuelve a abrir el checklist.',
           frequency: '',
           currentCount: 0,
           occurrencesPerDay: null,
@@ -971,14 +1015,41 @@ function ChecklistFormScreenContent({
       });
       if (!granted) return;
 
+      if (!signedInUserId) throw new Error('Sesión no disponible');
+      const draft = {
+        answers,
+        generalPhotoUris,
+        operationalStatus,
+        operationalComment,
+      };
+      const target = cameraTarget.current;
+      await storeCameraDraft(cameraDraftKey, questions, { ...draft, target });
       const result = await ImagePicker.launchCameraAsync({
         mediaTypes: ['images'],
         allowsEditing: false,
         quality: 0.5,
       });
-      if (result.canceled || !result.assets.length) return;
+      if (result.canceled || !result.assets.length) {
+        await storeCameraDraft(cameraDraftKey, questions, draft);
+        return;
+      }
 
       const photoUri = await persistLocalPhoto(result.assets[0].uri);
+      const answer = answers[target];
+      await storeCameraDraft(cameraDraftKey, questions, {
+        ...draft,
+        ...(answer
+          ? {
+              answers: {
+                ...answers,
+                [target]: {
+                  ...answer,
+                  photoUris: [...answer.photoUris, photoUri],
+                },
+              },
+            }
+          : { generalPhotoUris: [...generalPhotoUris, photoUri] }),
+      });
       onSelected(photoUri);
       void saveToGallery(photoUri);
     } catch {
@@ -990,7 +1061,57 @@ function ChecklistFormScreenContent({
       photoInFlight.current = false;
       setIsAttachingPhoto(false);
     }
-  }, [showAppAlert]);
+  }, [
+    showAppAlert,
+    cameraDraftKey,
+    questions,
+    answers,
+    generalPhotoUris,
+    operationalStatus,
+    operationalComment,
+    signedInUserId,
+  ]);
+
+  const persistDraft = useCallback(
+    () =>
+      storeCameraDraft(cameraDraftKey, questions, {
+        answers,
+        generalPhotoUris,
+        operationalStatus,
+        operationalComment,
+      }),
+    [
+      cameraDraftKey,
+      questions,
+      answers,
+      generalPhotoUris,
+      operationalStatus,
+      operationalComment,
+    ],
+  );
+
+  useEffect(() => {
+    if (
+      !signedInUserId ||
+      !questions.length ||
+      isLoading ||
+      isSaving ||
+      isAttachingPhoto
+    )
+      return;
+    const timer = setTimeout(() => {
+      if (photoInFlight.current || saveInFlight.current) return;
+      void persistDraft().catch(() => {});
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [
+    signedInUserId,
+    questions.length,
+    isLoading,
+    isSaving,
+    isAttachingPhoto,
+    persistDraft,
+  ]);
 
   const handleCloseCameraSheet = useCallback(() => {
     setIsCameraSheetVisible(false);
@@ -1037,6 +1158,7 @@ function ChecklistFormScreenContent({
 
   const handleAddQuestionPhoto = useCallback(
     (questionId: string) => {
+      cameraTarget.current = questionId;
       openCameraSheet(uri => {
         registerInteraction();
         updateAnswer(questionId, prev => ({
@@ -1060,6 +1182,7 @@ function ChecklistFormScreenContent({
   );
 
   const handleAddGeneralPhoto = useCallback(() => {
+    cameraTarget.current = 'general';
     openCameraSheet(uri => {
       registerInteraction();
       setGeneralPhotoUris(prev => [...prev, uri]);
@@ -1087,11 +1210,11 @@ function ChecklistFormScreenContent({
         const itemError: { observation?: string; photos?: string } = {};
 
         if (!answer.observacion.trim()) {
-          itemError.observation = 'Ingrese una observacion.';
+          itemError.observation = 'Agrega una observación.';
         }
 
         if (answer.photoUris.length === 0) {
-          itemError.photos = 'Agregue al menos una foto.';
+          itemError.photos = 'Agrega una foto.';
         }
 
         if (itemError.observation || itemError.photos) {
@@ -1105,8 +1228,8 @@ function ChecklistFormScreenContent({
       hasErrors = true;
       setGeneralPhotoError(
         operationalStatus === 'operativo'
-          ? 'Agregue una foto general del checklist.'
-          : 'Agregue una foto del equipo.',
+          ? 'Agrega una foto general.'
+          : 'Agrega una foto del equipo.',
       );
     } else {
       setGeneralPhotoError('');
@@ -1140,13 +1263,132 @@ function ChecklistFormScreenContent({
   ]);
 
   const visit = useChecklistVisit();
+  // Android can restart the activity after a permission change in Settings.
+  async function enableLocation() {
+    if (
+      !visit?.requestLocation ||
+      saveInFlight.current ||
+      photoInFlight.current
+    )
+      return;
+    saveInFlight.current = true;
+    setIsSaving(true);
+    try {
+      await persistDraft();
+      visit.requestLocation();
+    } catch {
+      showAppAlert(
+        'No se pudo guardar el borrador',
+        'Vuelve a intentarlo antes de abrir Ajustes.',
+      );
+    } finally {
+      saveInFlight.current = false;
+      setIsSaving(false);
+    }
+  }
+
+  const [pending, setPending] = useState<ChecklistRoom | null>(null);
+  const [covered, setCovered] = useState(false);
+  const finishRoom = useCallback(() => setPending(null), []);
+
+  // A colleague can finish while this form is open. Never discard work in progress.
+  useEffect(() => {
+    if (!room || !signedInUserId || isSaving || isAttachingPhoto || isLoading)
+      return;
+    let active = true;
+    void pendingRoom(signedInUserId, params.buildingId, params.equipoId, true)
+      .then(latest => {
+        if (!active || latest?.id !== room.id) return;
+        const done = latest.completed === roomPeriod(room.frequency);
+        setCovered(done);
+      })
+      .catch(() => {
+        /* Revalidated during save. */
+      });
+    return () => {
+      active = false;
+    };
+  }, [
+    room,
+    signedInUserId,
+    params.buildingId,
+    params.equipoId,
+    mirrorRevision,
+    isSaving,
+    isAttachingPhoto,
+    isLoading,
+  ]);
+  useEffect(() => {
+    if (
+      covered &&
+      !isSaving &&
+      !isAttachingPhoto &&
+      !isCameraSheetVisible &&
+      !interactionCountRef.current &&
+      !generalPhotoUris.length &&
+      !Object.values(answers).some(
+        a => a.status === false || a.photoUris.length,
+      )
+    ) {
+      onRoomSaved?.();
+    }
+  }, [
+    covered,
+    isSaving,
+    isAttachingPhoto,
+    isCameraSheetVisible,
+    onRoomSaved,
+    answers,
+    generalPhotoUris.length,
+  ]);
+
+  // Keep the asset form mounted while completing the shared checklist.
+  useEffect(() => {
+    if (
+      room ||
+      pending ||
+      !signedInUserId ||
+      !visit?.verified ||
+      params.extraordinaryId ||
+      !schedulePreview.hasSchedule ||
+      !schedulePreview.allowed ||
+      isSaving
+    )
+      return;
+    let active = true;
+    void pendingRoom(signedInUserId, params.buildingId, params.equipoId)
+      .then(value => {
+        if (active) setPending(value);
+      })
+      .catch(() => {
+        if (active)
+          showAppAlert(
+            'No se pudo consultar el entorno',
+            'Vuelve a abrir el checklist.',
+          );
+      });
+    return () => {
+      active = false;
+    };
+  }, [
+    room,
+    pending,
+    signedInUserId,
+    visit?.verified,
+    params.extraordinaryId,
+    params.buildingId,
+    params.equipoId,
+    schedulePreview.hasSchedule,
+    schedulePreview.allowed,
+    isSaving,
+    showAppAlert,
+    mirrorRevision,
+  ]);
+
   const handleSave = useCallback(async () => {
     if (photoInFlight.current || saveInFlight.current) return;
     if (schedulePreview.isLoading) {
-      showAppAlert(
-        'Validando programacion',
-        'Todavia estamos validando la programacion. Intente nuevamente en unos segundos.',
-      );
+      showAppAlert('Validando programación', 'Inténtalo en unos segundos.');
       return;
     }
 
@@ -1164,10 +1406,7 @@ function ChecklistFormScreenContent({
     }
 
     if (schedulePreview.hasSchedule && !schedulePreview.allowed) {
-      showAppAlert(
-        'Checklist fuera de programacion',
-        `${schedulePreview.message}${schedulePreview.hint ? `\n${schedulePreview.hint}` : ''}`,
-      );
+      showAppAlert('Checklist fuera de programación', schedulePreview.message);
       return;
     }
 
@@ -1175,7 +1414,7 @@ function ChecklistFormScreenContent({
       showAppAlert(
         'Faltan datos',
         operationalStatus === 'operativo'
-          ? 'Complete observacion y foto donde aplique.'
+          ? 'Agrega una observación y una foto en cada punto observado.'
           : 'Agregue la foto del equipo.',
       );
       return;
@@ -1197,6 +1436,46 @@ function ChecklistFormScreenContent({
         return;
       }
 
+      if (isTechnician && !params.extraordinaryId) {
+        const required = await pendingRoom(
+          userId,
+          params.buildingId,
+          params.equipoId,
+          Boolean(room),
+        );
+        if (!room && required) {
+          setPending(required);
+          return;
+        }
+        if (
+          room &&
+          (!required ||
+            required.id !== room.id ||
+            required.version !== room.version)
+        ) {
+          showAppAlert(
+            'El entorno cambió',
+            'Vuelve a abrir el checklist.',
+            onBack,
+          );
+          return;
+        }
+      }
+      if (!room) {
+        const current = await getAssetChecklistExclusions(params.equipoId);
+        if (
+          current.size !== excludedAtOpen.current.size ||
+          Array.from(current).some(id => !excludedAtOpen.current.has(id))
+        ) {
+          showAppAlert(
+            'Las preguntas cambiaron',
+            'Vuelve a abrir el checklist.',
+            onBack,
+          );
+          return;
+        }
+      }
+
       let checklistScheduleId: string | null = null;
       let effectiveFrequency = frecuencia;
       let effectivePeriodStart: string | null = null;
@@ -1205,7 +1484,21 @@ function ChecklistFormScreenContent({
       const submittedDate = new Date();
       const submittedAt = submittedDate.toISOString();
 
-      if (params.extraordinaryId) {
+      if (room) {
+        if (getLimaDateString(submittedDate) !== visitDate) {
+          showAppAlert(
+            'Cambió la fecha',
+            'Vuelve a abrir el checklist.',
+            onBack,
+          );
+          return;
+        }
+        effectiveFrequency = 'ENTORNO';
+        effectivePeriodStart = effectivePeriodEnd = roomPeriod(
+          room.frequency,
+          submittedDate,
+        );
+      } else if (params.extraordinaryId) {
         const assignments = isTechnician
           ? await getLocalExtraordinaryChecklists(userId)
           : [];
@@ -1317,14 +1610,15 @@ function ChecklistFormScreenContent({
         periodStart: effectivePeriodStart || fallbackPeriod.periodStart,
         periodEnd: effectivePeriodEnd || fallbackPeriod.periodEnd,
       };
-      const localCounts = params.extraordinaryId
-        ? []
-        : await DatabaseService.getChecklistCountsByEquipo(
-            params.buildingId,
-            params.equipamentoId,
-            effectiveFrequency,
-            schedulePeriod.periodStart,
-          );
+      const localCounts =
+        room || params.extraordinaryId
+          ? []
+          : await DatabaseService.getChecklistCountsByEquipo(
+              params.buildingId,
+              params.equipamentoId,
+              effectiveFrequency,
+              schedulePeriod.periodStart,
+            );
       const existingLocalCount = localCounts
         .filter(item => item.equipo_id === params.equipoId)
         .reduce(
@@ -1347,7 +1641,7 @@ function ChecklistFormScreenContent({
             : `para el rango ${formatDateToSpanish(schedulePeriod.periodStart)} a ${formatDateToSpanish(schedulePeriod.periodEnd)}`;
         showAppAlert(
           'Checklist ya registrado',
-          `Este equipo ya alcanzo el limite local ${periodStr}.`,
+          `Este equipo ya alcanzó el límite ${periodStr}.`,
         );
         return;
       }
@@ -1359,7 +1653,7 @@ function ChecklistFormScreenContent({
             : `para el periodo ${formatDateToSpanish(schedulePeriod.periodStart)} a ${formatDateToSpanish(schedulePeriod.periodEnd)}`;
         showAppAlert(
           'Checklist ya registrado',
-          `Este equipo ya tiene checklist ${effectiveFrequency.toLowerCase()} local ${periodStr}.`,
+          `Este equipo ya tiene checklist ${effectiveFrequency.toLowerCase()} ${periodStr}.`,
         );
         return;
       }
@@ -1408,19 +1702,28 @@ function ChecklistFormScreenContent({
       if (isTechnician && findingIds.length > 0) {
         respuestasJson.provider_finding_ids = findingIds;
       }
-      if (verification) respuestasJson.verification = verification;
+      if (isTechnician) {
+        // Permission may have changed while the camera or QR scanner was open.
+        const proof =
+          verification && (await visit?.confirmSubmission(verification));
+        if (!proof) return;
+        respuestasJson.verification = room
+          ? { ...proof, location: null }
+          : proof;
+      }
       const hasObservation = respuestasJson.resumen.total_observadas > 0;
-      const formStartedAt = new Date(startedAtMsRef.current).toISOString();
+      const formStartedAt = new Date(startedAtMs).toISOString();
       const firstInteractionAt = firstInteractionAtMsRef.current
         ? new Date(firstInteractionAtMsRef.current).toISOString()
         : null;
       const durationSeconds = Math.max(
         1,
-        Math.round((submittedDate.getTime() - startedAtMsRef.current) / 1000),
+        Math.round((submittedDate.getTime() - startedAtMs) / 1000),
       );
       const clientSubmissionId = generateClientSubmissionId();
 
       const payload: ChecklistResponseInsert = {
+        ...(room ? { room_id: room.id, room_version: room.version } : {}),
         client_submission_id: clientSubmissionId,
         user_created: userId,
         equipamento_id: params.equipamentoId,
@@ -1454,6 +1757,7 @@ function ChecklistFormScreenContent({
       };
 
       await DatabaseService.saveOfflineChecklistResponse({
+        cameraDraftKey,
         clientSubmissionId,
         buildingId: params.buildingId,
         equipamentoId: params.equipamentoId,
@@ -1471,10 +1775,8 @@ function ChecklistFormScreenContent({
 
       showAppAlert(
         'Checklist guardado',
-        hasObservation
-          ? 'Se registraron las observaciones.'
-          : '',
-        onBack,
+        hasObservation ? 'Se registraron las observaciones.' : '',
+        room ? onRoomSaved : onBack,
       );
     } catch (error) {
       console.error('Error saving checklist response:', error);
@@ -1492,7 +1794,10 @@ function ChecklistFormScreenContent({
     }
   }, [
     answers,
+    cameraDraftKey,
     checkAlreadySubmitted,
+    startedAtMs,
+    visitDate,
     frecuencia,
     generalPhotoUris,
     operationalStatus,
@@ -1513,10 +1818,11 @@ function ChecklistFormScreenContent({
     questions,
     providerFindings,
     onBack,
+    room,
+    onRoomSaved,
     schedulePreview.allowed,
     schedulePreview.hasSchedule,
     isTechnician,
-    schedulePreview.hint,
     schedulePreview.isLoading,
     schedulePreview.message,
     showAppAlert,
@@ -1600,10 +1906,11 @@ function ChecklistFormScreenContent({
   ]);
 
   const saveBlockedReason = useMemo(() => {
+    if (visit?.checkingLocation) return 'Verificando permiso…';
     if (isAttachingPhoto) return 'Adjuntando la foto al checklist…';
 
     if (schedulePreview.isLoading) {
-      return 'Se esta validando la programacion. Intente en unos segundos.';
+      return 'Verificando horario…';
     }
 
     if (questions.length === 0) {
@@ -1617,13 +1924,14 @@ function ChecklistFormScreenContent({
     if (schedulePreview.hasSchedule && !schedulePreview.allowed) {
       return (
         schedulePreview.message ||
-        'No se puede guardar porque la programacion actual lo restringe.'
+        'No se puede guardar porque la programación actual lo restringe.'
       );
     }
 
     return null;
   }, [
     isAttachingPhoto,
+    visit?.checkingLocation,
     questions.length,
     schedulePreview.allowed,
     schedulePreview.hasSchedule,
@@ -1646,66 +1954,68 @@ function ChecklistFormScreenContent({
             </Text>
           </View>
         ))}
-        <View style={styles.operationalStatusCard}>
-          <Text style={styles.generalPhotoTitle}>Estado del equipo</Text>
-          <Text style={styles.generalPhotoSubtitle}>
-            Seleccione la condicion antes de completar el checklist.
-          </Text>
+        {!room && (
+          <View style={styles.operationalStatusCard}>
+            <Text style={styles.generalPhotoTitle}>Estado del equipo</Text>
+            <Text style={styles.generalPhotoSubtitle}>
+              Selecciona el estado actual.
+            </Text>
 
-          <View style={styles.operationalStatusOptions}>
-            {(
-              [
-                ['operativo', 'Operativo'],
-                ['stand_by', 'Stand by'],
-                ['inoperativo', 'Inoperativo'],
-              ] as const
-            ).map(([value, label]) => {
-              const isSelected = operationalStatus === value;
+            <View style={styles.operationalStatusOptions}>
+              {(
+                [
+                  ['operativo', 'Operativo'],
+                  ['stand_by', 'Stand by'],
+                  ['inoperativo', 'Inoperativo'],
+                ] as const
+              ).map(([value, label]) => {
+                const isSelected = operationalStatus === value;
 
-              return (
-                <Pressable
-                  key={value}
-                  onPress={() => handleOperationalStatusChange(value)}
-                  style={({ pressed }) => [
-                    styles.operationalStatusOption,
-                    isSelected && styles.operationalStatusOptionActive,
-                    pressed && styles.pressed,
-                  ]}
-                  disabled={isSaving}
-                  accessibilityRole="button">
-                  <Text
-                    style={[
-                      styles.operationalStatusOptionText,
-                      isSelected && styles.operationalStatusOptionTextActive,
-                    ]}>
-                    {label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          {operationalStatus === 'inoperativo' ? (
-            <View style={styles.operationalCommentWrap}>
-              <Text style={styles.generalPhotoTitle}>
-                Comentario de inoperatividad (opcional)
-              </Text>
-              <Text style={styles.generalPhotoSubtitle}>
-                Agregue un detalle adicional aparte de la foto del equipo.
-              </Text>
-              <TextInput
-                value={operationalComment}
-                onChangeText={handleOperationalCommentChange}
-                placeholder="Escriba el motivo o detalle observado"
-                placeholderTextColor="#94A3B8"
-                style={styles.operationalCommentInput}
-                multiline
-                editable={!isSaving}
-                textAlignVertical="top"
-              />
+                return (
+                  <Pressable
+                    key={value}
+                    onPress={() => handleOperationalStatusChange(value)}
+                    style={({ pressed }) => [
+                      styles.operationalStatusOption,
+                      isSelected && styles.operationalStatusOptionActive,
+                      pressed && styles.pressed,
+                    ]}
+                    disabled={isSaving}
+                    accessibilityRole="button">
+                    <Text
+                      style={[
+                        styles.operationalStatusOptionText,
+                        isSelected && styles.operationalStatusOptionTextActive,
+                      ]}>
+                      {label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
             </View>
-          ) : null}
-        </View>
+
+            {operationalStatus === 'inoperativo' ? (
+              <View style={styles.operationalCommentWrap}>
+                <Text style={styles.generalPhotoTitle}>
+                  Comentario de inoperatividad (opcional)
+                </Text>
+                <Text style={styles.generalPhotoSubtitle}>
+                  Agregue un detalle adicional aparte de la foto del equipo.
+                </Text>
+                <TextInput
+                  value={operationalComment}
+                  onChangeText={handleOperationalCommentChange}
+                  placeholder="Escriba el motivo o detalle observado"
+                  placeholderTextColor="#94A3B8"
+                  style={styles.operationalCommentInput}
+                  multiline
+                  editable={!isSaving}
+                  textAlignVertical="top"
+                />
+              </View>
+            ) : null}
+          </View>
+        )}
 
         <View style={styles.generalPhotoCard}>
           <Text style={styles.generalPhotoTitle}>
@@ -1715,7 +2025,9 @@ function ChecklistFormScreenContent({
           </Text>
           <Text style={styles.generalPhotoSubtitle}>
             {operationalStatus === 'operativo'
-              ? 'Sirve como evidencia global del estado del equipo.'
+              ? room
+                ? 'Incluye una vista general del entorno.'
+                : 'Sirve como evidencia global del estado del equipo.'
               : 'Sirve como evidencia del estado seleccionado.'}
           </Text>
 
@@ -1759,8 +2071,21 @@ function ChecklistFormScreenContent({
       operationalStatus,
       providerFindings,
       renderGeneralPhoto,
+      room,
     ],
   );
+
+  if (pending && !room) {
+    return (
+      <ChecklistFormScreenContent
+        key={pending.id}
+        params={params}
+        room={pending}
+        onBack={onBack}
+        onRoomSaved={finishRoom}
+      />
+    );
+  }
 
   if (isLoading) {
     return (
@@ -1780,12 +2105,18 @@ function ChecklistFormScreenContent({
           <Text style={styles.backBtnText}>Volver</Text>
         </Pressable>
         <View style={styles.headerTitleRow}>
-          <Text style={styles.title}>{params.equipoCodigo || 'Checklist'}</Text>
+          <Text style={styles.title}>
+            {room?.name || params.equipoCodigo || 'Checklist'}
+          </Text>
         </View>
         <Text style={styles.subtitle}>
-          {params.equipamentoNombre || '-'} -{' '}
-          {schedulePreview.frequency || frecuencia}
-          {headerPeriodLabel ? ` (${headerPeriodLabel})` : ''}
+          {room ? params.equipoCodigo : params.equipamentoNombre || '-'} -{' '}
+          {room?.frequency || schedulePreview.frequency || frecuencia}
+          {room
+            ? ' · ' + formatDateToSpanish(roomPeriod(room.frequency))
+            : headerPeriodLabel
+              ? ` (${headerPeriodLabel})`
+              : ''}
         </Text>
       </View>
 
@@ -1800,22 +2131,38 @@ function ChecklistFormScreenContent({
         ]}>
         <ChecklistVisitStatus />
         <Text style={styles.scheduleTitle}>
-          {params.extraordinaryId
-            ? 'Checklist extraordinario'
-            : schedulePreview.hasSchedule
-              ? schedulePreview.allowed
-                ? 'Programacion activa'
-                : 'Programacion restringida'
-              : 'Sin programacion'}
+          {room
+            ? covered
+              ? 'Entorno ya registrado'
+              : 'Entorno compartido'
+            : params.extraordinaryId
+              ? 'Checklist extraordinario'
+              : schedulePreview.hasSchedule
+                ? schedulePreview.allowed
+                  ? 'Programación activa'
+                  : 'Programación restringida'
+                : 'Sin programación'}
         </Text>
         <Text style={styles.scheduleText}>
           {schedulePreview.isLoading
-            ? 'Validando programacion...'
-            : schedulePreview.message}
+            ? 'Validando programación...'
+            : room && schedulePreview.allowed
+              ? covered
+                ? 'Si guardas, se conservará como evidencia adicional.'
+                : 'Luego continúa con el activo.'
+              : schedulePreview.message}
         </Text>
-        {!schedulePreview.allowed && schedulePreview.hint ? (
-          <Text style={styles.scheduleHint}>{schedulePreview.hint}</Text>
-        ) : null}
+        {covered && room && (
+          <Pressable
+            disabled={isSaving || isAttachingPhoto}
+            accessibilityRole="button"
+            onPress={onRoomSaved}
+            style={styles.scheduleActionBtn}>
+            <Text style={styles.scheduleActionText}>
+              Continuar con el activo
+            </Text>
+          </Pressable>
+        )}
         {!params.extraordinaryId &&
         (!schedulePreview.allowed || !schedulePreview.hasSchedule) ? (
           <Pressable
@@ -1828,9 +2175,9 @@ function ChecklistFormScreenContent({
             <Text style={styles.scheduleActionText}>
               {canScheduleChecklists
                 ? schedulePreview.hasSchedule
-                  ? 'Ajustar programacion'
-                  : 'Crear programacion'
-                : 'Ver programacion'}
+                  ? 'Ajustar programación'
+                  : 'Crear programación'
+                : 'Ver programación'}
             </Text>
           </Pressable>
         ) : null}
@@ -1866,12 +2213,21 @@ function ChecklistFormScreenContent({
             (isSaving || saveBlockedReason !== null) && styles.saveBtnDisabled,
           ]}
           disabled={isSaving || saveBlockedReason !== null}
-          onPress={handleSave}
+          onPress={visit?.requestLocation ? enableLocation : handleSave}
           accessibilityRole="button">
           <Text style={styles.saveBtnText}>
-            {isSaving ? 'Guardando...' : 'Guardar checklist'}
+            {isSaving
+              ? 'Guardando...'
+              : visit?.requestLocation
+                ? 'Habilitar ubicación'
+                : 'Guardar checklist'}
           </Text>
         </Pressable>
+        {visit?.requestLocation && !saveBlockedReason && (
+          <Text style={styles.saveBlockedText}>
+            Se requiere el permiso de ubicación para enviar este checklist.
+          </Text>
+        )}
         {saveBlockedReason ? (
           <Text style={styles.saveBlockedText}>{saveBlockedReason}</Text>
         ) : null}
@@ -1969,12 +2325,6 @@ const styles = StyleSheet.create({
   scheduleText: {
     fontSize: 12,
     color: '#334155',
-    lineHeight: 17,
-  },
-  scheduleHint: {
-    marginTop: 4,
-    fontSize: 12,
-    color: '#475569',
     lineHeight: 17,
   },
   scheduleActionBtn: {

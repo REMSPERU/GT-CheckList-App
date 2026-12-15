@@ -83,6 +83,7 @@ export interface PropertyResponse {
   state?: string | null;
   country: string;
   postal_code?: string | null;
+  checklist_location_radius_m?: number | null;
   latitude?: number | null;
   longitude?: number | null;
   property_type: string;

@@ -32,11 +32,7 @@ export async function captureChecklistLocation(
   }
 
   try {
-    let permission = await Location.getForegroundPermissionsAsync();
-    if (signal.aborted) return unconfirmedChecklistLocation('unavailable');
-    if (!permission.granted && permission.canAskAgain) {
-      permission = await Location.requestForegroundPermissionsAsync();
-    }
+    const permission = await Location.getForegroundPermissionsAsync();
     if (signal.aborted) return unconfirmedChecklistLocation('unavailable');
     if (!permission.granted) return unconfirmedChecklistLocation('permission');
 
