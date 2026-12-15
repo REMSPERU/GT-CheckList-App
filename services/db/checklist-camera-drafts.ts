@@ -7,6 +7,7 @@ import type {
 export interface CameraDraft {
   operationalStatus: 'operativo' | 'inoperativo' | 'stand_by';
   operationalComment: string;
+  standbyVerified?: boolean;
   answers: Record<string, ChecklistQuestionAnswer>;
   generalPhotoUris: string[];
   target?: string;
