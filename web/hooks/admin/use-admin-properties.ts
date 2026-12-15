@@ -151,12 +151,30 @@ export function useAdminProperties() {
 
   useEffect(() => {
     let active = true;
-    void listPropertyHvacOperability(getSupabaseClient())
-      .then(rows => {
-        if (active) setOperability(Object.fromEntries(rows.map(row => [row.property_id, row])));
-      })
-      .catch(() => { if (active) setOperabilityUnavailable(true); });
-    return () => { active = false; };
+    let pending = false;
+    async function refresh() {
+      if (pending || document.visibilityState === 'hidden') return;
+      pending = true;
+      try {
+        const rows = await listPropertyHvacOperability(getSupabaseClient());
+        if (active) {
+          setOperability(Object.fromEntries(rows.map(row => [row.property_id, row])));
+          setOperabilityUnavailable(false);
+        }
+      } catch {
+        if (active) setOperabilityUnavailable(true);
+      } finally {
+        pending = false;
+      }
+    }
+    void refresh();
+    const timer = window.setInterval(refresh, 60000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
   }, []);
 
   const changePropertyImage = async (propertyId: string, file: File) => {

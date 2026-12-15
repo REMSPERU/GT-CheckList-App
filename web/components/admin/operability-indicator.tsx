@@ -1,7 +1,7 @@
 export type IndicatorVariant = 'bar' | 'segments' | 'ring';
 
 const percentFormat = new Intl.NumberFormat('es-PE', {
-  maximumFractionDigits: 1,
+  maximumFractionDigits: 2,
 });
 
 export function OperabilityPhotoLine({ percentage }: { percentage: number }) {

@@ -152,6 +152,11 @@ function PropertyCard({
           percentage={operability?.percent ?? null}
           variant="ring"
         />
+        {operability && operability.hvac_assets > 0 && (
+          <span className="text-xs text-slate-500">
+            {operability.assessed_assets} de {operability.hvac_assets} activos evaluados
+          </span>
+        )}
         <div className="grid w-full min-w-0 gap-1">
           <h3 className="m-0 min-w-0 break-words text-pretty text-xl font-semibold leading-tight tracking-tight text-[#0b2d25] transition-colors group-hover:text-emerald-800">
             {property.name}
