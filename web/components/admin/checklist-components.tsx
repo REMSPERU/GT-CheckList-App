@@ -37,7 +37,11 @@ export function ChecklistComponents({
   )
     return (
       <>
-        <LatestAssetChecklist key={equipment.id} assetId={equipment.id} />
+        <LatestAssetChecklist
+          key={equipment.id}
+          assetId={equipment.id}
+          typeId={equipment.id_equipamento}
+        />
         {canManage && (
           <AssetChecklistQuestions key={equipment.id} equipment={equipment} />
         )}
@@ -322,7 +326,11 @@ function ComponentEditor({
   return (
     <>
       {ready && (
-        <LatestAssetChecklist assetId={equipment.id} components={rows} />
+        <LatestAssetChecklist
+          assetId={equipment.id}
+          typeId={equipment.id_equipamento}
+          components={rows}
+        />
       )}
       {canManage && editor}
       {!canManage &&

@@ -17,15 +17,18 @@ import { formatDateTime } from '@/utils/date';
 
 interface Target {
   id: string;
+  id_equipamento: string;
   codigo: string;
   equipamentos: { nombre: string } | null;
 }
 
 export function LatestAssetChecklist({
   assetId,
+  typeId,
   components = [],
 }: {
   assetId: string;
+  typeId: string | null;
   components?: Target[];
 }) {
   return (
@@ -43,8 +46,9 @@ export function LatestAssetChecklist({
       {components.length ? (
         components.map(item => (
           <LatestResult
-            key={item.id}
+            key={item.id + ':' + item.id_equipamento}
             id={item.id}
+            typeId={item.id_equipamento}
             label={[
               componentLabel(item.equipamentos?.nombre || ''),
               item.codigo,
@@ -54,13 +58,25 @@ export function LatestAssetChecklist({
           />
         ))
       ) : (
-        <LatestResult key={assetId} id={assetId} />
+        <LatestResult
+          key={assetId + ':' + typeId}
+          id={assetId}
+          typeId={typeId}
+        />
       )}
     </section>
   );
 }
 
-function LatestResult({ id, label }: { id: string; label?: string }) {
+function LatestResult({
+  id,
+  typeId,
+  label,
+}: {
+  id: string;
+  typeId: string | null;
+  label?: string;
+}) {
   const pathname = usePathname();
   const params = useSearchParams();
   const [attempt, retry] = useState(0);
@@ -73,7 +89,12 @@ function LatestResult({ id, label }: { id: string; label?: string }) {
       try {
         const { items } = await listAdminChecklistResponses(
           getSupabaseClient(),
-          { assetId: id, page: 1, pageSize: 1 },
+          {
+            assetId: id,
+            equipamentoId: typeId ?? undefined,
+            page: 1,
+            pageSize: 1,
+          },
         );
         if (current) setResult(items[0] ?? null);
       } catch {
@@ -84,7 +105,7 @@ function LatestResult({ id, label }: { id: string; label?: string }) {
     return () => {
       current = false;
     };
-  }, [id, attempt]);
+  }, [id, typeId, attempt]);
 
   const query = params.toString();
   const returnTo = encodeURIComponent(pathname + (query ? '?' + query : ''));
