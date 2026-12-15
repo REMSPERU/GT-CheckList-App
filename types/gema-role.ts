@@ -31,10 +31,11 @@ export function getGemaPermissions(role: GemaRole | null) {
   const isAuditor = role === 'AUDITOR';
   const isTechnician = role === 'TECNICO';
   const isProvider = role === 'PROVEEDOR';
+  const canSubmitChecklists = isTechnician || isAdmin;
 
   return {
-    canSubmitChecklists: isTechnician || isAdmin,
-    canUseChecklists: isTechnician || isAuditor || isAdmin,
+    canSubmitChecklists,
+    canUseChecklists: canSubmitChecklists || isAuditor,
     canScheduleChecklists: isAdmin,
     canViewInventory: isAuditor || isSupervisor,
     canEditAssets: isAuditor || isSupervisor,
@@ -43,7 +44,7 @@ export function getGemaPermissions(role: GemaRole | null) {
     canScheduleMaintenance: isSupervisor || isProvider,
     canExecuteMaintenance: isSupervisor || isProvider,
     canGenerateMaintenanceReports: isSupervisor || isProvider,
-    canScanEquipment: isTechnician || isAuditor || isSupervisor,
+    canScanEquipment: canSubmitChecklists || isAuditor || isSupervisor,
     hasAssignedPropertyScope: isTechnician || isAuditor || isProvider,
   };
 }

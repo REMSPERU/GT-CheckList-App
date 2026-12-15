@@ -429,9 +429,9 @@ export default function ChecklistFormScreen() {
     equipamentoId?: string;
     equipoId?: string;
   }>();
-  const { canUseChecklists, canSubmitChecklists, isTechnician } = useUserRole();
+  const { canUseChecklists, canSubmitChecklists } = useUserRole();
   const isFocused = useIsFocused();
-  if (isTechnician && !isFocused) return null;
+  if (canSubmitChecklists && !isFocused) return null;
 
   return (
     <GemaPropertyAccess
@@ -1345,6 +1345,7 @@ function ChecklistFormScreenContent({
   // Keep the asset form mounted while completing the shared checklist.
   useEffect(() => {
     if (
+      !isTechnician ||
       room ||
       pending ||
       !signedInUserId ||
@@ -1371,6 +1372,7 @@ function ChecklistFormScreenContent({
       active = false;
     };
   }, [
+    isTechnician,
     room,
     pending,
     signedInUserId,
@@ -1424,8 +1426,9 @@ function ChecklistFormScreenContent({
     let saved = false;
     setIsSaving(true);
     try {
-      const verification = isTechnician ? await visit?.verify() : null;
-      if (isTechnician && !verification) return;
+      if (!visit) throw new ChecklistScanExpiredError();
+      const verification = await visit.verify();
+      if (!verification) return;
       const localUserId =
         signedInUserId ?? (await DatabaseService.getSession())?.user_id;
       const userId =
@@ -1702,15 +1705,10 @@ function ChecklistFormScreenContent({
       if (isTechnician && findingIds.length > 0) {
         respuestasJson.provider_finding_ids = findingIds;
       }
-      if (isTechnician) {
-        // Permission may have changed while the camera or QR scanner was open.
-        const proof =
-          verification && (await visit?.confirmSubmission(verification));
-        if (!proof) return;
-        respuestasJson.verification = room
-          ? { ...proof, location: null }
-          : proof;
-      }
+      // Permission may have changed while the camera or QR scanner was open.
+      const proof = await visit.confirmSubmission(verification);
+      if (!proof) return;
+      respuestasJson.verification = room ? { ...proof, location: null } : proof;
       const hasObservation = respuestasJson.resumen.total_observadas > 0;
       const formStartedAt = new Date(startedAtMs).toISOString();
       const firstInteractionAt = firstInteractionAtMsRef.current
