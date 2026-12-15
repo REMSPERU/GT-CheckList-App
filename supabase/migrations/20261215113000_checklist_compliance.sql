@@ -58,8 +58,12 @@ begin
   ), calendar as (
     -- Include both edges of a 31-day execution range even for a one-day report.
     select s.id, d.day, s.start_date, s.stride, s.execution_range_days,
+      -- The legacy monthly helper is restricted to service_role. Date + full
+      -- months clamps the original anchor to the last day of a shorter month.
       case when s.frequency='MENSUAL' then
-        public.get_checklist_target_date_for_month(s.start_date,d.day) end month_target
+        (extract(year from d.day)::int-extract(year from s.start_date)::int)*12
+        + extract(month from d.day)::int-extract(month from s.start_date)::int
+      end month_offset
     from schedules s
     cross join lateral generate_series(-30, p_to-p_from+30) n
     cross join lateral (select p_from+n as day) d
@@ -73,8 +77,9 @@ begin
     -- Monthly anchors clamp to month end. The newest anchor wins if two windows overlap.
     select id, day, execution_range_days,
       case when stride is not null then day-mod(day-start_date,stride)
-        when day>=month_target then month_target
-        else public.get_checklist_target_date_for_month(start_date,(day-interval '1 month')::date)
+        when day>=(start_date+make_interval(months=>month_offset))::date
+          then (start_date+make_interval(months=>month_offset))::date
+        else (start_date+make_interval(months=>month_offset-1))::date
       end period_start
     from calendar
   ), windows as materialized (
