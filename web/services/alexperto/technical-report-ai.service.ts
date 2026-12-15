@@ -220,14 +220,6 @@ async function callOpenRouter(
       startedAt,
       result,
     );
-    console.info('Technical report AI attempt completed', {
-      model,
-      responseFormat,
-      durationMs: Date.now() - startedAt,
-      inputTokens: result.inputTokens,
-      outputTokens: result.outputTokens,
-      responseCharacters: result.responseCharacters,
-    });
     return result;
   } catch (error) {
     const normalized =
@@ -243,15 +235,6 @@ async function callOpenRouter(
       undefined,
       normalized,
     );
-    console.info('Technical report AI attempt failed', {
-      model,
-      responseFormat,
-      durationMs: Date.now() - startedAt,
-      code:
-        normalized instanceof AnalysisError
-          ? normalized.code
-          : 'ANALYSIS_FAILED',
-    });
     throw normalized;
   } finally {
     clearTimeout(timeout);
@@ -266,7 +249,6 @@ async function analyzeWithFallback(
   executionId: string,
 ) {
   const models = [...new Set([config.model, ...config.fallbackModels])];
-  console.info('Technical report AI models queued', { models });
 
   async function analyzeModel(model: string) {
     try {

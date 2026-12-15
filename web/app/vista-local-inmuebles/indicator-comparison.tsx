@@ -22,10 +22,6 @@ export function IndicatorComparison() {
           <Snowflake size={18} aria-hidden="true" />
           Climatización (HVAC)
         </legend>
-        <p className="mt-1 mb-2 text-sm leading-relaxed text-slate-600">
-          Simulación. Por ahora la operatividad del inmueble equivale a la de
-          climatización.
-        </p>
         <div className="flex max-w-2xl items-center gap-4">
           <input
             aria-label="Porcentaje de climatización"

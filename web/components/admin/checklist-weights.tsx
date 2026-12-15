@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import dynamic from 'next/dynamic';
+import type { ChecklistAsset } from '@/lib/checklist-components';
+import { AssetWeights, type AssetBudget } from './asset-weights';
 import { getSupabaseClient } from '@/lib/supabase-browser';
 
 interface Category {
@@ -33,47 +34,40 @@ function indicator(rows: Category[], values: Inputs) {
   return total > 0 ? (points / total).toFixed(1) + '%' : 'Sin evaluación';
 }
 
-const HvacSimulation = dynamic(() => import('./hvac-simulation'));
-
 export default function ChecklistWeights({
   propertyId,
-  propertyName,
+  assets,
 }: {
   propertyId: string;
-  propertyName: string;
+  assets: ChecklistAsset[];
 }) {
-  const [simulate, setSimulate] = useState(false);
-  const [opened, setOpened] = useState(false);
-  return (
-    <div className="grid min-w-0 grid-cols-1 gap-4">
-      <div className="flex flex-wrap gap-1">
-        {['Ponderaciones del inmueble', 'Simular HVAC'].map((label, i) => (
-          <button
-            type="button"
-            key={label}
-            aria-pressed={simulate === Boolean(i)}
-            className="rounded-lg px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-100 aria-pressed:bg-emerald-950 aria-pressed:text-white"
-            onClick={() => {
-              if (i) setOpened(true);
-              setSimulate(Boolean(i));
-            }}>
-            {label}
-          </button>
-        ))}
-      </div>
-      <div hidden={simulate}>
-        <PropertyWeights key={propertyId} propertyId={propertyId} />
-      </div>
-      <div hidden={!simulate}>
-        {opened && (
-          <HvacSimulation
-            key={propertyId}
-            propertyId={propertyId}
-            propertyName={propertyName}
-          />
-        )}
-      </div>
-    </div>
+  const [budget, setBudget] = useState<AssetBudget | null | undefined>();
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      const { data, error } = await getSupabaseClient()
+        .from('checklist_weights')
+        .select('families,factors,version')
+        .eq('property_id', propertyId)
+        .maybeSingle();
+      if (error) throw error;
+      if (active) setBudget(data?.families ? data : null);
+    }
+    void load().catch(() => {
+      if (active) setError(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [propertyId]);
+  if (error)
+    return <p role="alert">No se pudieron cargar las ponderaciones.</p>;
+  if (budget === undefined) return <p role="status">Cargando ponderaciones…</p>;
+  return budget ? (
+    <AssetWeights budget={budget} propertyId={propertyId} assets={assets} />
+  ) : (
+    <PropertyWeights propertyId={propertyId} />
   );
 }
 
@@ -185,9 +179,7 @@ function PropertyWeights({ propertyId }: { propertyId: string }) {
       <div>
         <h2 className="text-lg font-bold">Operatividad del inmueble</h2>
         <p className="mt-1 text-slate-600">
-          {!configured && 'Actualmente se promedia climatización. '}Reparte el
-          100% entre las categorías. Cada activo evaluado pesa lo mismo dentro
-          de su categoría. Se excluyen los equipos en espera y sin evaluación.
+          {configured ? 'Peso por categoría' : 'Promedio de climatización'}
         </p>
       </div>
       {Array.from(groups, ([id, list]) => (
@@ -249,7 +241,7 @@ function PropertyWeights({ propertyId }: { propertyId: string }) {
           <strong className={valid ? 'text-emerald-800' : 'text-amber-800'}>
             Asignado {total / 100}% de 100%
           </strong>
-          {valid && <p>Operatividad prevista · {indicator(rows, values)}</p>}
+          {valid && <p>Operatividad · {indicator(rows, values)}</p>}
           {valid && evaluatedWeight > 0 && evaluatedWeight < 99.9999 && (
             <p className="text-slate-600">
               Se calcula sobre el {Number(evaluatedWeight.toFixed(2))}% que

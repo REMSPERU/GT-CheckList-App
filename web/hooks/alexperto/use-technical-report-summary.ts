@@ -47,7 +47,7 @@ export function useTechnicalReportSummary(
         const response = await fetchWithAuth(
           endpoint(currentRequestId, currentDocumentId),
         );
-        if (!response.ok) throw new Error('No se pudo cargar el resumen IA.');
+        if (!response.ok) throw new Error('No se pudo cargar el resumen técnico.');
         etag.current = response.headers.get('etag');
         const payload =
           (await response.json()) as TechnicalReportSummaryResponse;
@@ -57,7 +57,7 @@ export function useTechnicalReportSummary(
           setError(
             loadError instanceof Error
               ? loadError.message
-              : 'No se pudo cargar el resumen IA.',
+              : 'No se pudo cargar el resumen técnico.',
           );
       } finally {
         if (!cancelled) setIsLoading(false);

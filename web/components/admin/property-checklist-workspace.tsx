@@ -111,7 +111,7 @@ export function PropertyChecklistWorkspace({
         <ChecklistWeights
           key={property.id}
           propertyId={property.id}
-          propertyName={property.name}
+          assets={assets}
         />
       ) : activeSection === 'excepciones' ? (
         <PropertyChecklistExceptions
