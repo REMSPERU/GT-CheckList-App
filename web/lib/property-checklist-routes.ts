@@ -41,3 +41,30 @@ export function propertyChecklistResponseHref(
 ) {
   return `/admin/inmuebles/${propertyId}/checklists/${responseId}?returnTo=${encodeURIComponent(returnTo)}`;
 }
+
+export function reportAssetHref(assetId: string, returnTo: string) {
+  return (
+    '/admin/equipos/' + assetId + '?returnTo=' + encodeURIComponent(returnTo)
+  );
+}
+
+/** Only accept report routes for the current asset's property or the global report. */
+export function assetReportReturn(
+  returnTo: string | null,
+  propertyId?: string | null,
+) {
+  if (!returnTo || returnTo.includes('#')) return null;
+  if (propertyId && returnTo === operationHref(propertyId))
+    return { href: returnTo, label: 'Volver a Operatividad' };
+  const [pathname, query] = returnTo.split('?', 2);
+  const params = new URLSearchParams(query);
+  if (
+    pathname === '/admin/checklist/cumplimiento' ||
+    (propertyId &&
+      pathname === '/admin/inmuebles/' + propertyId &&
+      params.get('tab') === 'checklists' &&
+      params.get('checklistSection') === 'cumplimiento')
+  )
+    return { href: returnTo, label: 'Volver a Cumplimiento' };
+  return null;
+}

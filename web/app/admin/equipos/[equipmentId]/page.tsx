@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
+import { assetReportReturn } from '@/lib/property-checklist-routes';
 import { getSupabaseClient } from '@/lib/supabase-browser';
 import { getAdminEquipmentById } from '@/services/admin/equipments.service';
 import type { AdminEquipmentDetailRow } from '@/types/admin';
@@ -16,11 +17,13 @@ export default function AdminEquipmentDetailPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Reconstruct the back href from the encoded query params passed by the list page
+  const report = assetReportReturn(
+    searchParams.get('returnTo'),
+    equipment?.id_property,
+  );
   const rawBack = searchParams.get('back');
-  const backHref = rawBack
-    ? `/admin/equipos?${decodeURIComponent(rawBack)}`
-    : '/admin/equipos';
+  const backHref =
+    report?.href ?? (rawBack ? `/admin/equipos?${rawBack}` : '/admin/equipos');
 
   useEffect(() => {
     let isMounted = true;
@@ -67,6 +70,7 @@ export default function AdminEquipmentDetailPage() {
       isLoading={isLoading}
       errorMessage={errorMessage}
       backHref={backHref}
+      backText={report?.label}
     />
   );
 }

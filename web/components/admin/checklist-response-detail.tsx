@@ -43,7 +43,7 @@ function AdminChecklistResponseDetailContent() {
     /^\/admin\/inmuebles\/([\da-f-]{36})\?tab=checklists(?:&(?:checklistPage=\d+|checklistSection=extraordinarios|checklistSection=cumplimiento(?:&[^#]*)?))?$/i,
   );
   const assetReturn = returnToParam?.match(
-    /^\/admin\/(?:equipos\/[\da-f-]{36}(?:\?back=[^#]*)?|inmuebles\/[\da-f-]{36}\/especialidad\/[\da-f-]{36}\?equipmentId=[\da-f-]{36})$/i,
+    /^\/admin\/(?:equipos\/[\da-f-]{36}(?:\?(?:back|returnTo)=[^#]*)?|inmuebles\/[\da-f-]{36}\/especialidad\/[\da-f-]{36}\?equipmentId=[\da-f-]{36})$/i,
   );
   const returnHref = propertyId
     ? propertyReturn?.[1] === propertyId && returnToParam

@@ -9,7 +9,10 @@ import {
   type HvacUnit,
   type HvacPlan,
 } from '@/lib/hvac-services';
-import { operationHref } from '@/lib/property-checklist-routes';
+import {
+  operationHref,
+  reportAssetHref,
+} from '@/lib/property-checklist-routes';
 import { percent } from './property-metrics';
 
 const ratio = (n: number | null) =>
@@ -152,7 +155,10 @@ export default function ServiceReport({
                           className="flex flex-wrap justify-between gap-2 border-t border-slate-200 py-2 text-xs">
                           <Link
                             className="font-semibold text-emerald-900 hover:underline"
-                            href={'/admin/equipos/' + u.id}>
+                            href={reportAssetHref(
+                              u.id,
+                              operationHref(propertyId),
+                            )}>
                             {u.code}
                           </Link>
                           <span

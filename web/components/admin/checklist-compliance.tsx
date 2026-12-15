@@ -15,7 +15,7 @@ import { AdminPagination } from '@/components/admin/admin-pagination';
 import { SelectField } from '@/components/ui/select-field';
 import { getSupabaseClient } from '@/lib/supabase-browser';
 import { categoryName, componentLabel } from '@/lib/checklist-components';
-import { propertyChecklistResponseHref } from '@/lib/property-checklist-routes';
+import { propertyChecklistResponseHref, reportAssetHref } from '@/lib/property-checklist-routes';
 import {
   complianceStatuses,
   getChecklistCompliance,
@@ -705,7 +705,7 @@ function Results({
                     <td>
                       <Link
                         className="whitespace-nowrap font-bold text-emerald-800 hover:underline"
-                        href={'/admin/equipos/' + item.root_id}>
+                        href={reportAssetHref(item.root_id, returnTo)}>
                         {item.code || 'Ver activo'}
                       </Link>
                       <span className="block text-xs text-slate-500">
