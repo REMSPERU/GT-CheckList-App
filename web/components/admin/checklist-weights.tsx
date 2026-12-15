@@ -25,7 +25,8 @@ function indicator(rows: Category[], values: Inputs) {
     points = 0;
   for (const row of rows) {
     if (row.score === null) continue;
-    const weight = Number(values[row.type_id] || 0);
+    const weight =
+      (Number(values[row.type_id] || 0) * row.assessed) / row.assets;
     total += weight;
     points += weight * row.score;
   }
@@ -131,8 +132,10 @@ function PropertyWeights({ propertyId }: { propertyId: string }) {
     (a, v) => a + Math.round(v * 100),
     0,
   );
-  const evaluatedWeight = rows.reduce(
-    (sum, row) => sum + (row.score === null ? 0 : weights[row.type_id]),
+  const coverage = rows.reduce(
+    (sum, row) =>
+      sum +
+      (row.assets ? (weights[row.type_id] * row.assessed) / row.assets : 0),
     0,
   );
   const valid =
@@ -205,8 +208,8 @@ function PropertyWeights({ propertyId }: { propertyId: string }) {
                       Number(
                         (
                           (100 * weights[row.type_id]) /
-                          evaluatedWeight /
-                          row.assessed
+                          coverage /
+                          row.assets
                         ).toFixed(3),
                       ) +
                       '% por activo'}
@@ -241,11 +244,10 @@ function PropertyWeights({ propertyId }: { propertyId: string }) {
           <strong className={valid ? 'text-emerald-800' : 'text-amber-800'}>
             Asignado {total / 100}% de 100%
           </strong>
-          {valid && <p>Operatividad · {indicator(rows, values)}</p>}
-          {valid && evaluatedWeight > 0 && evaluatedWeight < 99.9999 && (
-            <p className="text-slate-600">
-              Se calcula sobre el {Number(evaluatedWeight.toFixed(2))}% que
-              tiene evaluación.
+          {valid && (
+            <p className="text-slate-700">
+              Operatividad evaluada · {indicator(rows, values)}
+              {' · '}Cobertura del peso · {Number(coverage.toFixed(2))}%
             </p>
           )}
         </div>

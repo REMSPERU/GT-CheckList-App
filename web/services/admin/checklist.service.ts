@@ -704,8 +704,8 @@ function mapChecklistResponse(
     verification: item.respuestas_json?.verification
       ? { ...item.respuestas_json.verification, location: null }
       : undefined,
-    estado_operatividad:
-      (item.respuestas_json as any)?.resumen?.estado_operatividad ?? null,
+    estado_operatividad: item.respuestas_json?.resumen?.estado_operatividad ?? null,
+    stand_by_verificado: item.respuestas_json?.resumen?.stand_by_verificado === true,
   };
 }
 

@@ -43,7 +43,7 @@ function AdminChecklistResponseDetailContent() {
     /^\/admin\/inmuebles\/([\da-f-]{36})\?tab=checklists(?:&(?:checklistPage=\d+|checklistSection=extraordinarios|checklistSection=cumplimiento(?:&[^#]*)?))?$/i,
   );
   const assetReturn = returnToParam?.match(
-    /^\/admin\/(?:equipos\/[\da-f-]{36}(?:\?back=[^#]*)?|inmuebles\/[\da-f-]{36}\/especialidad\/[\da-f-]{36}\?equipmentId=[\da-f-]{36})$/i,
+    /^\/admin\/(?:equipos\/[\da-f-]{36}(?:\?(?:back|returnTo)=[^#]*)?|inmuebles\/[\da-f-]{36}\/especialidad\/[\da-f-]{36}\?equipmentId=[\da-f-]{36})$/i,
   );
   const returnHref = propertyId
     ? propertyReturn?.[1] === propertyId && returnToParam
@@ -171,7 +171,9 @@ function AdminChecklistResponseDetailContent() {
                   ? 'text-amber-600'
                   : 'text-emerald-800'
               }`}>
-              {weightedScore.percent === null
+              {response.estado_operatividad === 'stand_by'
+                ? <span className="text-lg">{response.stand_by_verificado ? 'Stand by verificado' : 'Stand by sin verificar'}</span>
+                : weightedScore.percent === null
                 ? 'No aplica'
                 : `${formatWeight(weightedScore.percent)}%`}
             </span>

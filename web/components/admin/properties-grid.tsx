@@ -4,7 +4,7 @@ import { Building2, MapPin } from 'lucide-react';
 
 import type { AdminPropertyRow } from '@/types/admin';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { OperabilityIndicator } from '@/components/admin/operability-indicator';
+import { PropertyMetrics } from './property-metrics';
 import type { PropertyHvacOperability } from '@/services/admin/properties.service';
 
 interface PropertiesGridProps {
@@ -147,16 +147,8 @@ function PropertyCard({
       </div>
 
       {/* Content section */}
-      <div className="relative -mt-8 flex flex-1 flex-col items-center gap-3 px-5 pb-4 text-center sm:px-6">
-        <OperabilityIndicator
-          percentage={operability?.percent ?? null}
-          variant="ring"
-        />
-        {operability && operability.hvac_assets > 0 && (
-          <span className="text-xs text-slate-500">
-            {operability.assessed_assets} de {operability.hvac_assets} activos evaluados
-          </span>
-        )}
+      <div className="relative -mt-4 flex flex-1 flex-col items-center gap-3 px-4 pb-4 text-center">
+        <PropertyMetrics metrics={operability} compact />
         <div className="grid w-full min-w-0 gap-1">
           <h3 className="m-0 min-w-0 break-words text-pretty text-xl font-semibold leading-tight tracking-tight text-[#0b2d25] transition-colors group-hover:text-emerald-800">
             {property.name}

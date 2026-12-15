@@ -319,6 +319,7 @@ export interface AdminChecklistResponseRow {
   generalPhotos: AdminChecklistPhotoRef[];
   answers: AdminChecklistAnswerItem[];
   estado_operatividad?: string | null;
+  stand_by_verificado?: boolean;
 }
 
 export interface AdminPropertyRow {

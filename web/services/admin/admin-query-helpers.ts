@@ -43,6 +43,7 @@ export interface ChecklistQuestionQueryRow {
 }
 
 export interface ChecklistAnswersJson {
+  resumen?: { estado_operatividad?: string | null; stand_by_verificado?: boolean };
   verification?: import('@/types/checklist-verification').ChecklistVerification;
   respuestas?: import('@/types/admin').AdminChecklistAnswerItem[];
 }
