@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { getSupabaseClient } from '@/lib/supabase-browser';
 
 interface Category {
@@ -32,11 +33,47 @@ function indicator(rows: Category[], values: Inputs) {
   return total > 0 ? (points / total).toFixed(1) + '%' : 'Sin evaluación';
 }
 
+const HvacSimulation = dynamic(() => import('./hvac-simulation'));
+
 export default function ChecklistWeights({
   propertyId,
+  propertyName,
 }: {
   propertyId: string;
+  propertyName: string;
 }) {
+  const [simulate, setSimulate] = useState(false);
+  const [opened, setOpened] = useState(false);
+  return (
+    <div className="grid min-w-0 grid-cols-1 gap-4">
+      <div className="flex flex-wrap gap-1">
+        {['Ponderaciones del inmueble', 'Simular HVAC'].map((label, i) => (
+          <button
+            type="button"
+            key={label}
+            aria-pressed={simulate === Boolean(i)}
+            className="rounded-lg px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-100 aria-pressed:bg-emerald-950 aria-pressed:text-white"
+            onClick={() => {
+              if (i) setOpened(true);
+              setSimulate(Boolean(i));
+            }}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <div hidden={simulate}>
+        <PropertyWeights propertyId={propertyId} />
+      </div>
+      <div hidden={!simulate}>
+        {opened && (
+          <HvacSimulation propertyId={propertyId} propertyName={propertyName} />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function PropertyWeights({ propertyId }: { propertyId: string }) {
   const [rows, setRows] = useState<Category[] | null>(null);
   const [values, setValues] = useState<Inputs>({});
   const [version, setVersion] = useState(0);
