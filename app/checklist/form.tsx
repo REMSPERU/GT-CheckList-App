@@ -104,6 +104,7 @@ interface ChecklistAnswersJson {
     puntaje_obtenido: number | null;
     ponderado_total: number;
     estado_operatividad: EquipmentOperationalStatus;
+    stand_by_verificado?: boolean;
     comentario_operatividad: string | null;
   };
 }
@@ -269,6 +270,7 @@ function buildChecklistAnswersJson(
   uploadedQuestionPhotos: Record<string, StoredPhotoRef[]>,
   operationalStatus: EquipmentOperationalStatus,
   operationalComment: string,
+  standbyVerified: boolean,
 ): ChecklistAnswersJson {
   const questionMap = new Map(questions.map(item => [item.id, item]));
   const trimmedOperationalComment = operationalComment.trim();
@@ -342,6 +344,9 @@ function buildChecklistAnswersJson(
       puntaje_obtenido: puntajeObtenido,
       ponderado_total: ponderadoTotal,
       estado_operatividad: operationalStatus,
+      ...(operationalStatus === 'stand_by'
+        ? { stand_by_verificado: standbyVerified }
+        : {}),
       comentario_operatividad: trimmedOperationalComment || null,
     },
   };
@@ -539,6 +544,7 @@ function ChecklistFormScreenContent({
   >({});
   const [operationalStatus, setOperationalStatus] =
     useState<EquipmentOperationalStatus>('operativo');
+  const [standbyVerified, setStandbyVerified] = useState(false);
   const [operationalComment, setOperationalComment] = useState('');
   const [errors, setErrors] = useState<AnswerErrors>({});
   const [generalPhotoUris, setGeneralPhotoUris] = useState<string[]>([]);
@@ -772,6 +778,10 @@ function ChecklistFormScreenContent({
           if (!isMounted) return;
           setGeneralPhotoUris(draft.generalPhotoUris);
           setOperationalStatus(draft.operationalStatus);
+          setStandbyVerified(
+            draft.operationalStatus === 'stand_by' &&
+              draft.standbyVerified === true,
+          );
           setOperationalComment(draft.operationalComment);
         }
         setAnswers(draft?.answers ?? nextAnswers);
@@ -1021,6 +1031,7 @@ function ChecklistFormScreenContent({
         generalPhotoUris,
         operationalStatus,
         operationalComment,
+        standbyVerified,
       };
       const target = cameraTarget.current;
       await storeCameraDraft(cameraDraftKey, questions, { ...draft, target });
@@ -1069,6 +1080,7 @@ function ChecklistFormScreenContent({
     generalPhotoUris,
     operationalStatus,
     operationalComment,
+    standbyVerified,
     signedInUserId,
   ]);
 
@@ -1079,6 +1091,7 @@ function ChecklistFormScreenContent({
         generalPhotoUris,
         operationalStatus,
         operationalComment,
+        standbyVerified,
       }),
     [
       cameraDraftKey,
@@ -1087,6 +1100,7 @@ function ChecklistFormScreenContent({
       generalPhotoUris,
       operationalStatus,
       operationalComment,
+      standbyVerified,
     ],
   );
 
@@ -1133,6 +1147,7 @@ function ChecklistFormScreenContent({
   const handleOperationalStatusChange = useCallback(
     (nextStatus: EquipmentOperationalStatus) => {
       registerInteraction();
+      if (nextStatus !== 'stand_by') setStandbyVerified(false);
       setOperationalStatus(nextStatus);
       setErrors({});
       setGeneralPhotoError('');
@@ -1698,6 +1713,7 @@ function ChecklistFormScreenContent({
         uploadedQuestionPhotos,
         operationalStatus,
         operationalComment,
+        standbyVerified,
       );
       const findingIds = providerFindings
         .filter(finding => finding.asset_id === params.equipoId)
@@ -1800,6 +1816,7 @@ function ChecklistFormScreenContent({
     generalPhotoUris,
     operationalStatus,
     operationalComment,
+    standbyVerified,
     params.buildingName,
     params.buildingId,
     params.equipoCodigo,
@@ -1992,6 +2009,30 @@ function ChecklistFormScreenContent({
               })}
             </View>
 
+            {operationalStatus === 'stand_by' && (
+              <Pressable
+                accessibilityRole="checkbox"
+                accessibilityState={{
+                  checked: standbyVerified,
+                  disabled: isSaving,
+                }}
+                disabled={isSaving}
+                onPress={() => {
+                  registerInteraction();
+                  setStandbyVerified(value => !value);
+                }}
+                style={styles.reserveCheck}>
+                <Ionicons
+                  name={standbyVerified ? 'checkbox' : 'square-outline'}
+                  color={standbyVerified ? '#0891B2' : '#64748B'}
+                  size={23}
+                />
+                <Text style={styles.reserveLabel}>
+                  Verifiqué que el equipo puede entrar en servicio
+                </Text>
+              </Pressable>
+            )}
+
             {operationalStatus === 'inoperativo' ? (
               <View style={styles.operationalCommentWrap}>
                 <Text style={styles.generalPhotoTitle}>
@@ -2066,8 +2107,10 @@ function ChecklistFormScreenContent({
       handleOperationalStatusChange,
       isSaving,
       operationalComment,
+      standbyVerified,
       operationalStatus,
       providerFindings,
+      registerInteraction,
       renderGeneralPhoto,
       room,
     ],
@@ -2374,6 +2417,20 @@ const styles = StyleSheet.create({
     borderColor: '#CBD5E1',
     padding: 14,
     marginBottom: 12,
+  },
+  reserveCheck: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 48,
+    gap: 10,
+    marginTop: 8,
+  },
+  reserveLabel: {
+    flex: 1,
+    fontSize: 14,
+    lineHeight: 20,
+    color: '#334155',
+    fontWeight: '600',
   },
   operationalStatusOptions: {
     flexDirection: 'row',
