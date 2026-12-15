@@ -776,14 +776,14 @@ function ChecklistFormScreenContent({
             await storeCameraDraft(cameraDraftKey, rows, draft);
           }
           if (!isMounted) return;
-          setGeneralPhotoUris(draft.generalPhotoUris);
-          setOperationalStatus(draft.operationalStatus);
-          setStandbyVerified(
-            draft.operationalStatus === 'stand_by' &&
-              draft.standbyVerified === true,
-          );
-          setOperationalComment(draft.operationalComment);
         }
+        setGeneralPhotoUris(draft?.generalPhotoUris ?? []);
+        setOperationalStatus(draft?.operationalStatus ?? 'operativo');
+        setStandbyVerified(
+          draft?.operationalStatus === 'stand_by' &&
+            draft.standbyVerified === true,
+        );
+        setOperationalComment(draft?.operationalComment ?? '');
         setAnswers(draft?.answers ?? nextAnswers);
       } catch (error) {
         if (!isMounted) return;
