@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { applicableWeightPercentages } from '@/utils/checklist-score';
 import { questionLabel } from '@/lib/checklist-components';
 import { ComponentPanels } from './checklist-component-picker';
 import { useAdminSession } from '@/hooks/auth/use-admin-session';
@@ -162,10 +163,7 @@ export function AssetQuestionOptions({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const applicable = questions.filter(q => !excluded.includes(q.id));
-  const possible = applicable.reduce(
-    (sum, q) => sum + Number(q.weight || 0),
-    0,
-  );
+  const percentages = applicableWeightPercentages(applicable);
   async function setApplies(questionId: string, applies: boolean) {
     setSaving(true);
     setError('');
@@ -215,12 +213,9 @@ export function AssetQuestionOptions({
               }
             />
             <span className="flex-1">{questionLabel(question.text)}</span>
-            {possible > 0 && !excluded.includes(question.id) && (
+            {percentages.has(question.id) && (
               <span className="tabular-nums font-semibold text-emerald-800">
-                {Number(
-                  ((Number(question.weight || 0) * 100) / possible).toFixed(2),
-                )}
-                %
+                {percentages.get(question.id)}%
               </span>
             )}
           </label>

@@ -21,6 +21,7 @@ import type {
   AdminChecklistResponseRow,
 } from '@/types/admin';
 import {
+  applicableWeightPercentages,
   formatWeight,
   getAnswerWeight,
   getChecklistWeightedScore,
@@ -138,6 +139,13 @@ function AdminChecklistResponseDetailContent() {
   }
 
   const weightedScore = getChecklistWeightedScore(response);
+  // The submission is the historical snapshot. UI filters must not change its weights.
+  const percentages = applicableWeightPercentages(
+    response.answers.map(answer => ({
+      id: answer.pregunta_id,
+      weight: getAnswerWeight(answer),
+    })),
+  );
 
   return (
     <main className="grid gap-5 px-8 pb-11 pt-7 max-[640px]:px-[18px]">
@@ -160,10 +168,6 @@ function AdminChecklistResponseDetailContent() {
               {weightedScore.percent === null
                 ? 'No aplica'
                 : `${formatWeight(weightedScore.percent)}%`}
-            </span>
-            <span className="text-xs font-semibold text-slate-500">
-              ({formatWeight(weightedScore.earned)} de{' '}
-              {formatWeight(weightedScore.total)} puntos)
             </span>
           </div>
           <div className="grid grid-cols-4 gap-2 pt-1 text-center">
@@ -371,7 +375,11 @@ function AdminChecklistResponseDetailContent() {
                   </h3>
                 )}
                 {rows.map(answer => (
-                  <AnswerCard answer={answer} key={answer.pregunta_id} />
+                  <AnswerCard
+                    answer={answer}
+                    key={answer.pregunta_id}
+                    percentage={percentages.get(answer.pregunta_id)}
+                  />
                 ))}
               </section>
             ))
@@ -461,10 +469,15 @@ function FilterButton({ active, children, onClick }: FilterButtonProps) {
   );
 }
 
-function AnswerCard({ answer }: { answer: AdminChecklistAnswerItem }) {
+function AnswerCard({
+  answer,
+  percentage,
+}: {
+  answer: AdminChecklistAnswerItem;
+  percentage: number | undefined;
+}) {
   const isObserved = answer.status_ok === false;
   const isUnanswered = answer.status_ok === null;
-  const weight = getAnswerWeight(answer);
 
   return (
     <article
@@ -492,9 +505,8 @@ function AnswerCard({ answer }: { answer: AdminChecklistAnswerItem }) {
             ? 'Sin respuesta'
             : isObserved
               ? 'Hallazgo'
-              : 'Conforme'}{' '}
-          · {formatWeight(weight)}
-          {answer.weight_unit === 'fraction' ? '%' : ' pts'}
+              : 'Conforme'}
+          {percentage !== undefined && ` · ${percentage}%`}
         </span>
       </div>
 
