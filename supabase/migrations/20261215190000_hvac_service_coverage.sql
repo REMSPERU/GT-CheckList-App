@@ -1,6 +1,15 @@
 -- The plant topology is provisioned privately per property. Physical TR and
 -- demand are independent of later edits to relative scoring factors.
-alter table public.checklist_weights add column hvac jsonb;
+create table public.checklist_hvac_requirements (
+  property_id uuid primary key references public.checklist_weights(property_id) on delete cascade,
+  plan jsonb not null
+);
+alter table public.checklist_hvac_requirements enable row level security;
+revoke all on public.checklist_hvac_requirements from public,anon,authenticated;
+grant select on public.checklist_hvac_requirements to authenticated;
+create policy hvac_admin_read on public.checklist_hvac_requirements for select to authenticated
+  using ((select public.get_user_role())='SUPERADMIN' and
+    exists(select from public.properties p where p.id=property_id));
 
 create or replace view public.checklist_category_scores with (security_invoker=true) as
 with assets as (
@@ -106,8 +115,9 @@ returns table(property_id uuid, percent numeric, assessed_assets integer, hvac_a
 language sql stable security invoker set search_path='' as $$
   with configured as materialized (
     select w.property_id,w.weights,w.families is not null by_asset,w.version,
-      case when public.get_user_role()='SUPERADMIN' then w.hvac end as plan
+      h.plan
     from public.checklist_weights w
+    left join public.checklist_hvac_requirements h on h.property_id=w.property_id
     where (w.weights<>'{}'::jsonb or w.families is not null)
       and (p_property is null or w.property_id=p_property)
   ), categories as (
@@ -119,7 +129,9 @@ language sql stable security invoker set search_path='' as $$
   where (p_property is null or d.property_id=p_property)
     and not exists(select from configured w where w.property_id=d.property_id)
   union all
-  select c.property_id,round(sum(score*weight)/nullif(sum(weight) filter(where score is not null),0),1),
+  -- Only the assessed fraction of a category can contribute to either metric.
+  select c.property_id,round(sum(score*weight*assessed/nullif(assets,0))/
+    nullif(sum(weight*assessed/nullif(assets,0)),0),1),
     sum(assessed)::int,sum(assets)::int,round(sum(weight*assessed/nullif(assets,0)),2),'category',null::jsonb
   from categories c where c.weight>0 group by c.property_id
   union all
@@ -156,7 +168,8 @@ begin
   if public.get_user_role() is distinct from 'SUPERADMIN' then raise insufficient_privilege; end if;
   select * into w from public.checklist_weights where property_id=p_property for update;
   if not found or w.version is distinct from p_version then raise serialization_failure; end if;
-  if w.factors is null or jsonb_typeof(p_hvac) is distinct from 'object'
+  if not exists(select from public.properties where id=p_property and is_active)
+     or w.factors is null or jsonb_typeof(p_hvac) is distinct from 'object'
      or jsonb_typeof(p_hvac->'confirmed') is distinct from 'boolean'
      or jsonb_typeof(p_hvac->'demand') is distinct from 'object'
      or jsonb_typeof(p_hvac->'plant') is distinct from 'object'
@@ -192,7 +205,9 @@ begin
       select from jsonb_each(p_hvac->'plant') a where a.value->>'stage'=stage
     ))
   then raise invalid_parameter_value; end if;
-  update public.checklist_weights set hvac=p_hvac,version=version+1 where property_id=p_property;
+  update public.checklist_hvac_requirements set plan=p_hvac where property_id=p_property;
+  if not found then raise invalid_parameter_value; end if;
+  update public.checklist_weights set version=version+1 where property_id=p_property;
   return p_version+1;
 end;
 $$;

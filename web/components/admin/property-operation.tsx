@@ -36,7 +36,10 @@ export default function PropertyOperation({
   const [report, setReport] = useState<Overview>();
   const [retry, setRetry] = useState(0);
   const [error, setError] = useState(false);
-  const configured = canManage && !!report?.snapshot?.hvac;
+  const [hasPlant, setHasPlant] = useState(false);
+  const configured =
+    canManage &&
+    (section === 'ponderaciones' ? hasPlant : !!report?.snapshot?.hvac);
   const active =
     canManage && section === 'ponderaciones'
       ? 'ponderaciones'
@@ -51,6 +54,20 @@ export default function PropertyOperation({
       pending = true;
       try {
         const db = getSupabaseClient();
+        if (canManage && section === 'ponderaciones') {
+          // The weight editor fetches the readings itself. Only check whether to show the plant link.
+          const { data, error } = await db
+            .from('checklist_hvac_requirements')
+            .select('property_id')
+            .eq('property_id', propertyId)
+            .maybeSingle();
+          if (error) throw error;
+          if (!stopped) {
+            setHasPlant(!!data);
+            setError(false);
+          }
+          return;
+        }
         const [metrics] = await listPropertyHvacOperability(db, propertyId);
         if (!stopped) {
           setReport({
