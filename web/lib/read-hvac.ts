@@ -47,8 +47,10 @@ function field(sheet: Worksheet, cell: string) {
   if (value === null) return '';
   throw new Error('Se esperaba un dato en ' + sheet.name + ' · ' + cell + '.');
 }
-function numberAt(sheet: Worksheet, cell: string) {
+function numberAt(sheet: Worksheet, cell: string, editable = false) {
   const v = sheet.getCell(cell).value;
+  // Editable blanks must keep the result pending until the user enters a value.
+  if (editable && (v === null || v === '')) return Number.NaN;
   if (typeof v !== 'number' || !Number.isFinite(v) || v < 0)
     throw new Error('Revisa el valor de ' + sheet.name + ' · ' + cell + '.');
   return v;
@@ -63,7 +65,8 @@ export async function readHvac(
 ): Promise<Scenario> {
   if (file.size > 1024 * 1024 || !file.name.toLowerCase().endsWith('.xlsx'))
     throw new Error('Selecciona un archivo .xlsx de hasta 1 MB.');
-  const { Workbook } = await import('exceljs');
+  const excel = await import('exceljs');
+  const { Workbook } = excel.default || excel;
   const book = new Workbook();
   try {
     await book.xlsx.load(await file.arrayBuffer());
@@ -87,7 +90,7 @@ export async function readHvac(
     throw new Error('El inmueble del Excel no coincide con el seleccionado.');
   const weights = names.map((_, i) => ({
     name: field(base, 'A' + (5 + i)),
-    percent: Number((numberAt(base, 'B' + (5 + i)) * 100).toFixed(8)),
+    percent: Number((numberAt(base, 'B' + (5 + i), true) * 100).toFixed(8)),
   }));
   if (!names.every(name => weights.some(w => w.name === name)))
     throw new Error('Revisa los nombres de las familias en Pesos base.');
@@ -106,7 +109,7 @@ export async function readHvac(
     stages.push({
       name,
       unit: unit === 'TR' ? 'TR' : 'equipos',
-      demand: name.includes(' · ') ? numberAt(base, 'C' + i) : null,
+      demand: name.includes(' · ') ? numberAt(base, 'C' + i, true) : null,
     });
   }
   const units: Unit[] = [];

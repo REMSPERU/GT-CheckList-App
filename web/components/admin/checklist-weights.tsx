@@ -62,11 +62,15 @@ export default function ChecklistWeights({
         ))}
       </div>
       <div hidden={simulate}>
-        <PropertyWeights propertyId={propertyId} />
+        <PropertyWeights key={propertyId} propertyId={propertyId} />
       </div>
       <div hidden={!simulate}>
         {opened && (
-          <HvacSimulation propertyId={propertyId} propertyName={propertyName} />
+          <HvacSimulation
+            key={propertyId}
+            propertyId={propertyId}
+            propertyName={propertyName}
+          />
         )}
       </div>
     </div>
