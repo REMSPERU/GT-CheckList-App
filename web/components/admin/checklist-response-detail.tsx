@@ -171,7 +171,9 @@ function AdminChecklistResponseDetailContent() {
                   ? 'text-amber-600'
                   : 'text-emerald-800'
               }`}>
-              {weightedScore.percent === null
+              {response.estado_operatividad === 'stand_by'
+                ? <span className="text-lg">{response.stand_by_verificado ? 'Stand by verificado' : 'Stand by sin verificar'}</span>
+                : weightedScore.percent === null
                 ? 'No aplica'
                 : `${formatWeight(weightedScore.percent)}%`}
             </span>

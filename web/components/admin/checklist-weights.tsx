@@ -135,6 +135,12 @@ function PropertyWeights({ propertyId }: { propertyId: string }) {
     (sum, row) => sum + (row.score === null ? 0 : weights[row.type_id]),
     0,
   );
+  const coverage = rows.reduce(
+    (sum, row) =>
+      sum +
+      (row.assets ? (weights[row.type_id] * row.assessed) / row.assets : 0),
+    0,
+  );
   const valid =
     total === 10000 &&
     Object.values(weights).every(
@@ -241,11 +247,10 @@ function PropertyWeights({ propertyId }: { propertyId: string }) {
           <strong className={valid ? 'text-emerald-800' : 'text-amber-800'}>
             Asignado {total / 100}% de 100%
           </strong>
-          {valid && <p>Operatividad · {indicator(rows, values)}</p>}
-          {valid && evaluatedWeight > 0 && evaluatedWeight < 99.9999 && (
-            <p className="text-slate-600">
-              Se calcula sobre el {Number(evaluatedWeight.toFixed(2))}% que
-              tiene evaluación.
+          {valid && (
+            <p className="text-slate-700">
+              Operatividad evaluada · {indicator(rows, values)}
+              {' · '}Cobertura del peso · {Number(coverage.toFixed(2))}%
             </p>
           )}
         </div>

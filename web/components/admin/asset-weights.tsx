@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown, Plus, Search } from 'lucide-react';
 import type { ChecklistAsset } from '@/lib/checklist-components';
+import { PropertyMetrics } from './property-metrics';
 import { getSupabaseClient } from '@/lib/supabase-browser';
 
 interface Factor {
@@ -187,40 +188,25 @@ export function AssetWeights({
   }
   return (
     <section className="grid min-w-0 gap-4 text-sm text-slate-800">
-      <header
-        className={card + ' flex flex-wrap items-center gap-x-10 gap-y-4 p-5'}>
-        <div>
-          <h2 className="text-sm font-semibold">Operatividad del inmueble</h2>
-          <strong className="text-3xl tabular-nums text-emerald-900">
-            {stale ? '—' : pct(current)}
-          </strong>
-        </div>
-        {!stale && readings.length > 0 && (
-          <div className="min-w-44 flex-1">
-            <div className="flex flex-wrap justify-between gap-1 text-xs text-slate-600">
-              <span>
-                {assessed.length} de{' '}
-                {readings.filter(r => (r.weight ?? 0) > 0).length} activos
-                evaluados
-              </span>
-              <span>{pct(evaluated)} del peso</span>
-            </div>
-            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
-              <div
-                className="h-full bg-emerald-600"
-                style={{ width: Math.min(100, evaluated) + '%' }}
-              />
-            </div>
-          </div>
-        )}
-        {stale && (
-          <button
-            className="font-bold text-emerald-800"
-            onClick={() => setReload(n => n + 1)}>
-            Reintentar consulta
-          </button>
-        )}
-      </header>
+      {!stale && readings.length > 0 && (
+        <PropertyMetrics
+          metrics={{
+            property_id: propertyId,
+            basis: 'weight',
+            percent: current,
+            coverage: evaluated,
+            assessed_assets: assessed.length,
+            hvac_assets: readings.filter(r => (r.weight ?? 0) > 0).length,
+          }}
+        />
+      )}
+      {stale && (
+        <button
+          className="font-bold text-emerald-800"
+          onClick={() => setReload(n => n + 1)}>
+          Reintentar consulta
+        </button>
+      )}
       <div className={card + ' min-w-0 overflow-hidden'}>
         <div className="flex flex-wrap items-center justify-between gap-3 p-4">
           <h3 className="font-bold">Ponderaciones por activo</h3>

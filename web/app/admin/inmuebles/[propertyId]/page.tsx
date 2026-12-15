@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { categoryName } from '@/lib/checklist-components';
 import { useParams, useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { SearchInput } from '@/components/ui/search-input';
-import { PropertyChecklistWorkspace } from '@/components/admin/property-checklist-workspace';
+import dynamic from 'next/dynamic';
+import { useAdminSession } from '@/hooks/auth/use-admin-session';
 import {
   ArrowLeft,
   MapPin,
@@ -216,6 +217,11 @@ async function fetchAllPropertyEquipos(
   return allEquipos;
 }
 
+const PropertyChecklistWorkspace = dynamic(() =>
+  import('@/components/admin/property-checklist-workspace').then(module => module.PropertyChecklistWorkspace),
+);
+const PropertyOperation = dynamic(() => import('@/components/admin/property-operation'));
+
 function PropertyDetailContent() {
   const params = useParams<{ propertyId: string }>();
   const router = useRouter();
@@ -223,10 +229,16 @@ function PropertyDetailContent() {
   const searchParams = useSearchParams();
 
   const requestedTab = searchParams.get('tab');
+  const { user } = useAdminSession();
+  const canManage = !!user?.is_active && user.role === 'SUPERADMIN';
+  const legacyWeights = requestedTab === 'checklists' &&
+    searchParams.get('checklistSection') === 'ponderaciones';
   const activeTab =
-    requestedTab === 'checklists' || requestedTab === 'info'
-      ? requestedTab
-      : 'systems';
+    requestedTab === 'operatividad' || (canManage && legacyWeights)
+      ? 'operatividad'
+      : requestedTab === 'checklists' || requestedTab === 'info'
+        ? requestedTab
+        : 'systems';
   const requestedPage = Number(searchParams.get('checklistPage'));
   const checklistPage =
     Number.isSafeInteger(requestedPage) && requestedPage > 0
@@ -235,7 +247,7 @@ function PropertyDetailContent() {
 
   // Helper to update search params
   const setQueryParams = (newParams: Record<string, string | null>) => {
-    const nextParams = new URLSearchParams(searchParams.toString());
+    const nextParams = new URLSearchParams(newParams.tab ? undefined : searchParams.toString());
     Object.entries(newParams).forEach(([key, value]) => {
       if (value === null) {
         nextParams.delete(key);
@@ -851,59 +863,33 @@ function PropertyDetailContent() {
       </section>
 
       {/* Tabs Control */}
-      <nav
-        aria-label="Secciones del inmueble"
-        className="grid grid-cols-3 border-b border-slate-200/80 sm:flex">
-        <button
-          type="button"
-          aria-pressed={activeTab === 'systems'}
-          onClick={() => {
-            setQueryParams({ tab: 'systems' });
-            setIsEditing(false);
-          }}
-          className={`flex items-center justify-center gap-2 border-b-2 px-3 py-3 sm:px-5 text-sm font-bold transition-all -mb-[2px] ${
-            activeTab === 'systems'
-              ? 'border-emerald-800 text-emerald-800'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}>
-          <span>Activos</span>
-          <span
-            className={`rounded-full px-2 py-0.5 text-[10px] font-black shadow-sm ${
-              activeTab === 'systems'
-                ? 'bg-emerald-100 text-emerald-800'
-                : 'bg-slate-100 text-slate-600'
+      <nav aria-label="Secciones del inmueble"
+        className="flex flex-wrap gap-x-1 border-b border-slate-200">
+        {[
+          ['systems', 'Activos'],
+          ['operatividad', 'Operatividad'],
+          ['checklists', 'Checklists'],
+          ['info', 'Información general'],
+        ].map(([tab, label]) => (
+          <button
+            key={tab}
+            type="button"
+            aria-pressed={activeTab === tab}
+            onClick={() => {
+              setQueryParams({ tab });
+              setIsEditing(false);
+            }}
+            className={`flex items-center gap-2 border-b-2 px-3 py-3 text-sm font-bold transition-colors sm:px-5 ${
+              activeTab === tab
+                ? 'border-emerald-800 text-emerald-800'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}>
-            {roots.length}
-          </span>
-        </button>
-        <button
-          type="button"
-          aria-pressed={activeTab === 'checklists'}
-          onClick={() => {
-            setQueryParams({ tab: 'checklists' });
-            setIsEditing(false);
-          }}
-          className={`flex items-center justify-center border-b-2 px-3 py-3 sm:px-5 text-sm font-bold transition-all -mb-[2px] ${
-            activeTab === 'checklists'
-              ? 'border-emerald-800 text-emerald-800'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}>
-          Checklists
-        </button>
-        <button
-          type="button"
-          aria-pressed={activeTab === 'info'}
-          onClick={() => {
-            setQueryParams({ tab: 'info' });
-            setIsEditing(false);
-          }}
-          className={`flex items-center justify-center gap-2 border-b-2 px-3 py-3 sm:px-5 text-sm font-bold transition-all -mb-[2px] ${
-            activeTab === 'info'
-              ? 'border-emerald-800 text-emerald-800'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}>
-          <span>Información general</span>
-        </button>
+            {label}
+            {tab === 'systems' && (
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">{roots.length}</span>
+            )}
+          </button>
+        ))}
       </nav>
 
       {/* Tab Panels */}
@@ -1022,6 +1008,14 @@ function PropertyDetailContent() {
             </div>
           )}
         </section>
+      ) : activeTab === 'operatividad' ? (
+        <PropertyOperation
+          key={property.id + ':' + (legacyWeights ? 'ponderaciones' : searchParams.get('section'))}
+          propertyId={property.id}
+          assets={equipos}
+          canManage={canManage}
+          section={legacyWeights ? 'ponderaciones' : searchParams.get('section')}
+        />
       ) : activeTab === 'checklists' ? (
         <PropertyChecklistWorkspace
           key={property.id}
