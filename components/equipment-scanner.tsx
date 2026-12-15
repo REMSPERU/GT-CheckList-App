@@ -34,7 +34,7 @@ export function EquipmentScanner({
   expected?: string;
 }) {
   const { user } = useAuth();
-  const { hasAssignedPropertyScope, isTechnician } = useUserRole();
+  const { hasAssignedPropertyScope, canSubmitChecklists } = useUserRole();
   const router = useRouter();
   const { width } = useWindowDimensions();
   const scanSize = Math.min(Math.max(width - 64, 240), 320);
@@ -198,7 +198,7 @@ export function EquipmentScanner({
           }
         }
         setIsResolving(false);
-        if (isTechnician && user) {
+        if (canSubmitChecklists && user) {
           rememberChecklistScan({
             userId: user.id,
             propertyId: launchData.buildingId,
@@ -236,7 +236,7 @@ export function EquipmentScanner({
       isResolving,
       reactivateScannerSoon,
       hasAssignedPropertyScope,
-      isTechnician,
+      canSubmitChecklists,
       user,
       resolveChecklistLaunchData,
       verify,
