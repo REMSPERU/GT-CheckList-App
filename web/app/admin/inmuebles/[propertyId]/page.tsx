@@ -164,6 +164,7 @@ function SystemIcon({
 }
 
 interface DBEquipo {
+  checklist_parent_id: string | null;
   id: string;
   id_equipamento: string | null;
   codigo: string | null;
@@ -191,7 +192,8 @@ async function fetchAllPropertyEquipos(
 
     const { data, error } = await supabase
       .from('equipos')
-      .select('id, id_equipamento, codigo, ubicacion, detalle_ubicacion, estatus')
+      .select('id, id_equipamento, codigo, ubicacion, detalle_ubicacion, estatus, checklist_parent_id')
+      .order('id')
       .eq('id_property', propertyId)
       .range(from, to);
 
@@ -1021,7 +1023,7 @@ function PropertyDetailContent() {
           key={property.id}
           property={property}
           equipmentTypes={equipmentTypes}
-          inventoryTypeIds={new Set(equipos.map(asset => asset.id_equipamento))}
+          assets={equipos}
           requestedSection={searchParams.get('checklistSection')}
           page={checklistPage}
           onPageChange={page =>

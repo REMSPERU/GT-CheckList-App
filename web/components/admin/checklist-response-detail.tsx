@@ -10,6 +10,7 @@ import {
   CHECKLIST_LOCATION_REASONS,
 } from '@/types/checklist-verification';
 import { Alert } from '@/components/ui/alert';
+import { answerSections } from '@/lib/checklist-components';
 import { propertyChecklistHref } from '@/lib/property-checklist-routes';
 import { getSupabaseClient } from '@/lib/supabase-browser';
 import { getAdminProperty } from '@/services/admin/properties.service';
@@ -362,8 +363,17 @@ function AdminChecklistResponseDetailContent() {
               No hay respuestas para este filtro.
             </div>
           ) : (
-            filteredAnswers.map(answer => (
-              <AnswerCard answer={answer} key={answer.pregunta_id} />
+            answerSections(filteredAnswers).map(({ title, rows }) => (
+              <section key={title} className="grid gap-3">
+                {title && (
+                  <h3 className="m-0 text-base font-bold text-emerald-900">
+                    {title}
+                  </h3>
+                )}
+                {rows.map(answer => (
+                  <AnswerCard answer={answer} key={answer.pregunta_id} />
+                ))}
+              </section>
             ))
           )}
         </div>

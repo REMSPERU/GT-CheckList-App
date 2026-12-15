@@ -3,6 +3,7 @@
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 
+import type { ChecklistAsset } from '@/lib/checklist-components';
 import { PropertyChecklists } from '@/components/admin/property-checklists';
 import { useAdminSession } from '@/hooks/auth/use-admin-session';
 import {
@@ -38,7 +39,7 @@ const ExtraordinaryChecklists = dynamic(() =>
 interface PropertyChecklistWorkspaceProps {
   property: AdminPropertyRow;
   equipmentTypes: AdminEquipmentTypeRow[];
-  inventoryTypeIds: ReadonlySet<string | null>;
+  assets: ChecklistAsset[];
   requestedSection: string | null;
   page: number;
   onPageChange: (page: number) => void;
@@ -47,7 +48,7 @@ interface PropertyChecklistWorkspaceProps {
 export function PropertyChecklistWorkspace({
   property,
   equipmentTypes,
-  inventoryTypeIds,
+  assets,
   requestedSection,
   page,
   onPageChange,
@@ -94,10 +95,8 @@ export function PropertyChecklistWorkspace({
         <ChecklistPropertyTemplateEditor
           propertyId={property.id}
           propertyLabel={property.name}
-          equipmentTypes={equipmentTypes.map(type => ({
-            value: type.id,
-            label: `${type.systemName} · ${type.nombre}`,
-          }))}
+          assets={assets}
+          equipmentTypes={equipmentTypes}
         />
       ) : activeSection === 'entornos' ? (
         <ChecklistRooms
@@ -111,9 +110,8 @@ export function PropertyChecklistWorkspace({
         <PropertyChecklistExceptions
           key={property.id}
           propertyId={property.id}
-          equipmentTypes={equipmentTypes.filter(type =>
-            inventoryTypeIds.has(type.id),
-          )}
+          assets={assets}
+          equipmentTypes={equipmentTypes}
         />
       ) : activeSection === 'programaciones' ? (
         <AdminChecklistContent routeTab="schedule" property={property} />

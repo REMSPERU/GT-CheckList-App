@@ -8,6 +8,8 @@ import { getGemaPermissions } from '../../../types/gema-role';
 
 import { AdminPagination } from '@/components/admin/admin-pagination';
 import { propertyChecklistHref } from '@/lib/property-checklist-routes';
+import { ComponentButtons } from './checklist-component-picker';
+import { SPLIT_TYPES, componentLabel } from '@/lib/checklist-components';
 import { ChecklistQuestionGroups } from '@/components/admin/checklist-question-groups';
 import { ChecklistQrAlerts } from '@/components/admin/checklist-qr-alerts';
 import { ChecklistResponsesTable } from '@/components/admin/checklist-responses-table';
@@ -144,11 +146,37 @@ export function AdminChecklistContent({ routeTab, property }: AdminChecklistCont
     { value: '', label: 'Todos los activos' },
     ...checklist.equipmentTypes.map(item => ({
       value: item.id,
-      label: `${item.systemName} · ${item.nombre}${
+      label: `${item.systemId ? item.systemName + ' · ' : ''}${item.nombre}${
         item.frecuencia ? ` · ${item.frecuencia}` : ''
       }`,
     })),
   ];
+  const splitParents = checklist.equipmentTypes.filter(
+    type =>
+      !SPLIT_TYPES.includes(type.id) &&
+      /split/i.test(type.nombre + ' ' + type.abreviatura),
+  );
+  const splitComponents = checklist.equipmentTypes.filter(type =>
+    SPLIT_TYPES.includes(type.id),
+  );
+  const selectedType = checklist.selectedQuestionEquipmentType;
+  const showSplitOptions =
+    splitComponents.length > 0 &&
+    (splitParents.some(type => type.id === selectedType) ||
+      SPLIT_TYPES.includes(selectedType));
+  const selectQuestionType = (id: string) => {
+    if (
+      id === selectedType ||
+      checklist.creatingQuestion ||
+      checklist.savingQuestionId
+    ) return;
+    setQuestionSearch('');
+    setNewQuestionText('');
+    setNewQuestionOrder('1');
+    setNewQuestionWeight('1');
+    setNewQuestionIsActive(true);
+    checklist.handleQuestionEquipmentTypeChange(id);
+  };
   const buildingOptions = [
     { value: '', label: 'Todos los inmuebles' },
     ...checklist.responseFilterOptions.buildings,
@@ -399,8 +427,14 @@ export function AdminChecklistContent({ routeTab, property }: AdminChecklistCont
               Tipo de activo
               <SearchableSelectField
                 value={checklist.selectedQuestionEquipmentType}
+                disabled={checklist.creatingQuestion || !!checklist.savingQuestionId}
                 options={equipmentOptions}
-                onChange={checklist.handleQuestionEquipmentTypeChange}
+                onChange={id => {
+                  const parent = splitParents.some(type => type.id === id);
+                  selectQuestionType(
+                    parent && splitComponents.length ? splitComponents[0].id : id,
+                  );
+                }}
                 placeholder="Seleccionar tipo de activo"
                 ariaLabel="Filtrar preguntas por tipo de activo"
               />
@@ -429,6 +463,25 @@ export function AdminChecklistContent({ routeTab, property }: AdminChecklistCont
               </button>
             </div>
           </div>
+          {showSplitOptions && (
+            <ComponentButtons
+              selected={selectedType}
+              disabled={checklist.creatingQuestion || !!checklist.savingQuestionId}
+              items={[
+                ...splitComponents.map(type => ({
+                  id: type.id,
+                  label: componentLabel(type.nombre),
+                })),
+                ...splitParents.map(type => ({
+                  id: type.id,
+                  label: splitParents.length === 1
+                    ? 'Sin subcomponentes'
+                    : `${type.nombre} sin subcomponentes`,
+                })),
+              ]}
+              onSelect={selectQuestionType}
+            />
+          )}
           <section className="grid gap-3 rounded-[22px] border border-emerald-900/15 bg-[linear-gradient(120deg,#f0fdf4,#ffffff)] p-4 shadow-[0_12px_32px_rgba(15,23,42,0.06)]">
             <div>
               <p className="m-0 text-xs font-black uppercase tracking-[0.16em] text-emerald-800">

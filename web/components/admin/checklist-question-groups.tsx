@@ -1,3 +1,5 @@
+import { ChecklistQuestionField } from './checklist-question-field';
+import { componentQuestion, SPLIT_TYPES } from '@/lib/checklist-components';
 import type { AdminChecklistQuestionRow } from '@/types/admin';
 import type { QuestionGroup } from '@/hooks/admin/use-admin-checklist';
 
@@ -67,9 +69,19 @@ export function ChecklistQuestionGroups({
                 aria-expanded={expandedGroups[group.key] === true}>
                 <div>
                   <span className="mb-1.5 inline-block text-xs font-black uppercase tracking-[0.16em] text-emerald-800">
-                    {group.systemName}
+                    {SPLIT_TYPES.includes(group.key)
+                      ? 'Subcomponente'
+                      : group.systemName}
                   </span>
-                  <h3 className="m-0 text-[#0c1720]">{group.equipmentName}</h3>
+                  <h3 className="m-0 text-[#0c1720]">
+                    {group.equipmentName}
+                    {/split/i.test(group.equipmentName) &&
+                      !SPLIT_TYPES.includes(group.key) &&
+                      group.questions.some(
+                        q => componentQuestion(q.pregunta).title,
+                      ) &&
+                      ' · Sin subcomponentes'}
+                  </h3>
                 </div>
                 <div className="grid gap-2">
                   <div className="flex items-center justify-between gap-3 text-sm font-black text-emerald-900">
@@ -110,18 +122,14 @@ export function ChecklistQuestionGroups({
                         {question.orden ?? '-'}
                       </div>
                       <div>
-                        <label className="grid gap-1.5 text-sm font-semibold text-slate-700">
-                          Pregunta
-                          <input
-                            className="min-h-10 rounded-[10px] border border-slate-300 px-3 text-sm text-slate-900 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
-                            value={question.pregunta}
-                            onChange={event =>
-                              onUpdateQuestion(question.id, {
-                                pregunta: event.target.value,
-                              })
-                            }
-                          />
-                        </label>
+                        <ChecklistQuestionField
+                          label="Pregunta"
+                          inputClass="min-h-10 rounded-[10px] border border-slate-300 px-3 text-sm text-slate-900 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+                          value={question.pregunta}
+                          onChange={pregunta =>
+                            onUpdateQuestion(question.id, { pregunta })
+                          }
+                        />
                         <div className="mt-3 flex flex-wrap items-end gap-2.5">
                           <label className="grid gap-1.5 text-sm font-semibold">
                             Orden
@@ -179,7 +187,10 @@ export function ChecklistQuestionGroups({
                           <button
                             className="m-0 h-[34px] w-auto rounded-[10px] bg-teal-100 px-3 text-[0.84rem] font-bold text-teal-950 hover:bg-teal-200 disabled:cursor-not-allowed disabled:opacity-60"
                             type="button"
-                            disabled={savingQuestionId === question.id}
+                            disabled={
+                              savingQuestionId === question.id ||
+                              !componentQuestion(question.pregunta).text.trim()
+                            }
                             onClick={() => onSaveQuestion(question)}>
                             {savingQuestionId === question.id
                               ? 'Guardando'

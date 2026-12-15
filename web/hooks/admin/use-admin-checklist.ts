@@ -119,8 +119,7 @@ export function useAdminChecklist(
     [],
   );
   const [selectedEquipmentType, setSelectedEquipmentType] = useState('');
-  const [selectedQuestionEquipmentType, setSelectedQuestionEquipmentType] =
-    useState('');
+  const selectedQuestionEquipmentType = searchParams.get('questionEqType') ?? '';
   const [questions, setQuestions] = useState<AdminChecklistQuestionRow[]>([]);
   const [responses, setResponses] = useState<AdminChecklistResponseRow[]>([]);
   const [schedules, setSchedules] = useState<AdminChecklistScheduleRow[]>([]);
@@ -203,11 +202,6 @@ export function useAdminChecklist(
       setSelectedEquipmentType(eqType);
     }
 
-    const questionEqType = searchParams.get('questionEqType') || '';
-    if (questionEqType !== selectedQuestionEquipmentType) {
-      setSelectedQuestionEquipmentType(questionEqType);
-    }
-
     const rawPageVal = Number(searchParams.get('page') || '1');
     const pageVal =
       Number.isInteger(rawPageVal) && rawPageVal > 0 ? rawPageVal : 1;
@@ -238,7 +232,6 @@ export function useAdminChecklist(
     searchParams,
     selectedBuildingName,
     selectedEquipmentType,
-    selectedQuestionEquipmentType,
   ]);
 
   // Synchronize debounced search text back to URL
@@ -379,6 +372,7 @@ export function useAdminChecklist(
         const supabase = getSupabaseClient();
 
         if (activeTab === 'questions') {
+          setQuestions([]);
           const questionResult = await listAdminChecklistQuestions(
             supabase,
             selectedQuestionEquipmentType || undefined,
@@ -443,7 +437,7 @@ export function useAdminChecklist(
     const groups = new Map<string, QuestionGroup>();
 
     questions.forEach(question => {
-      const key = `${question.systemName}::${question.equipmentName}`;
+      const key = question.equipamento_id;
       const current = groups.get(key) ?? {
         key,
         systemName: question.systemName,
@@ -592,7 +586,8 @@ export function useAdminChecklist(
   }
 
   function handleQuestionEquipmentTypeChange(value: string) {
-    setSelectedQuestionEquipmentType(value);
+    if (value === selectedQuestionEquipmentType) return;
+    setQuestions([]);
     setExpandedQuestionGroups({});
     setSuccessMessage(null);
     updateUrlParams({ questionEqType: value });

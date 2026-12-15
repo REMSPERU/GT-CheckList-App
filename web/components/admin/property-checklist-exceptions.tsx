@@ -2,7 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import { getSupabaseClient } from '@/lib/supabase-browser';
-import type { AdminEquipmentTypeRow } from '@/types/admin';
+import {
+  PropertyChecklistPicker,
+  type PropertyPickerProps,
+} from './checklist-component-picker';
+import {
+  questionLabel,
+  type ChecklistTarget,
+} from '@/lib/checklist-components';
 import {
   AssetQuestionOptions,
   loadAssetQuestions,
@@ -18,41 +25,31 @@ interface Asset {
 export function PropertyChecklistExceptions({
   propertyId,
   equipmentTypes,
-}: {
-  propertyId: string;
-  equipmentTypes: AdminEquipmentTypeRow[];
-}) {
-  const [typeId, setTypeId] = useState('');
+  assets,
+}: PropertyPickerProps & { propertyId: string }) {
   return (
     <section className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-5">
-      <label className="grid gap-1 text-sm font-semibold">
-        Tipo de activo
-        <select
-          className="min-h-10 rounded-lg border border-slate-300 px-3"
-          value={typeId}
-          onChange={e => setTypeId(e.target.value)}>
-          <option value="">Selecciona un tipo de activo</option>
-          {equipmentTypes.map(t => (
-            <option key={t.id} value={t.id}>
-              {t.systemName} · {t.nombre}
-            </option>
-          ))}
-        </select>
-      </label>
-      {typeId && (
-        <AssetList key={typeId} propertyId={propertyId} typeId={typeId} />
-      )}
+      <h2 className="m-0 text-base font-bold text-slate-900">
+        Excepciones por activo
+      </h2>
+      <PropertyChecklistPicker
+        key={propertyId}
+        assets={assets}
+        equipmentTypes={equipmentTypes}>
+        {target => <AssetList propertyId={propertyId} target={target} />}
+      </PropertyChecklistPicker>
     </section>
   );
 }
 
 function AssetList({
   propertyId,
-  typeId,
+  target,
 }: {
   propertyId: string;
-  typeId: string;
+  target: ChecklistTarget;
 }) {
+  const typeId = target.id;
   const [assets, setAssets] = useState<Asset[]>([]);
   const [questions, setQuestions] = useState<AssetQuestion[] | null>(null);
   const [search, setSearch] = useState('');
@@ -109,11 +106,14 @@ function AssetList({
       </div>
     );
   if (!questions) return <p role="status">Cargando activos…</p>;
-  if (!assets.length) return <p>No hay activos de este tipo en el inmueble.</p>;
+  const scoped = assets.filter(asset => target.assets.has(asset.id));
+  if (!scoped.length) return <p>No hay activos de este tipo en el inmueble.</p>;
   if (!questions.length)
     return <p>Este tipo de activo aún no tiene preguntas asignadas.</p>;
-  const filtered = assets.filter(asset =>
-    (asset.codigo || '').toLowerCase().includes(search.trim().toLowerCase()),
+  const filtered = scoped.filter(asset =>
+    [asset.codigo, target.assets.get(asset.id)].some(code =>
+      (code || '').toLowerCase().includes(search.trim().toLowerCase()),
+    ),
   );
   return (
     <>
@@ -141,12 +141,17 @@ function AssetList({
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <strong>{asset.codigo || 'Sin código'}</strong>
+                  {target.assets.get(asset.id) && (
+                    <p className="text-xs text-slate-500">
+                      Activo principal · {target.assets.get(asset.id)}
+                    </p>
+                  )}
                   {excluded.length ? (
                     <div className="mt-1 text-sm text-slate-700">
                       <span className="font-semibold">No aplican</span>
                       <ul>
                         {excluded.map(q => (
-                          <li key={q.id}>{q.text}</li>
+                          <li key={q.id}>{questionLabel(q.text)}</li>
                         ))}
                       </ul>
                     </div>

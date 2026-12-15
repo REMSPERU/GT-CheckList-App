@@ -186,29 +186,23 @@ export async function listAdminChecklistQuestions(
     equipmentTypes.map(item => [item.id, item]),
   );
 
-  let query = supabase
-    .from('preguntas_equipamento')
-    .select(
-      `
-        id,
-        equipamento_id,
-        pregunta,
-        orden,
-        activa,
-        ponderado,
-        updated_at
-      `,
-    )
-    .order('orden', { ascending: true });
-
-  if (equipamentoId) {
-    query = query.eq('equipamento_id', equipamentoId);
+  const rows: ChecklistQuestionQueryRow[] = [];
+  const pageSize = 500;
+  // Components have their own question sets. Don't truncate them in the full catalog.
+  for (let from = 0; ; from += pageSize) {
+    let query = supabase
+      .from('preguntas_equipamento')
+      .select('id, equipamento_id, pregunta, orden, activa, ponderado, updated_at')
+      .order('orden')
+      .order('id');
+    if (equipamentoId) query = query.eq('equipamento_id', equipamentoId);
+    const { data, error } = await query.range(from, from + pageSize - 1);
+    if (error) throw error;
+    rows.push(...(data ?? []));
+    if (!data || data.length < pageSize) break;
   }
 
-  const { data, error } = await query.limit(500);
-  if (error) throw error;
-
-  return ((data ?? []) as ChecklistQuestionQueryRow[]).map(item => {
+  return rows.map(item => {
     const equipmentType = equipmentTypesById.get(item.equipamento_id);
 
     return {
