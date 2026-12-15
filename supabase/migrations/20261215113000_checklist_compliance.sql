@@ -38,7 +38,8 @@ begin
     join public.equipamentos target on target.id=e.id_equipamento
     join public.equipamentos t on t.id=root.id_equipamento
     join public.sistemas sys on sys.id=t.id_sistema and sys.activo is not false
-    where cs.is_active and cs.start_date <= p_to and (cs.end_date is null or cs.end_date >= p_from)
+    where cs.is_active and (p_property is null or p.id=p_property)
+      and cs.start_date <= p_to and (cs.end_date is null or cs.end_date >= p_from)
       and upper(coalesce(e.estatus,'')) <> 'INACTIVO' and upper(coalesce(root.estatus,'')) <> 'INACTIVO'
       and not exists (
         select from public.equipos child where child.checklist_parent_id=e.id
@@ -46,8 +47,7 @@ begin
           and upper(coalesce(child.estatus,'')) <> 'INACTIVO'
       )
   ), selected as materialized (
-    select * from targets where (p_property is null or property_id=p_property)
-      and (p_system is null or system_id=p_system)
+    select * from targets where p_system is null or system_id=p_system
   ), schedules as (
     select cs.*, coalesce(nullif(cs.timezone,''),'America/Lima') tz,
       case cs.frequency when 'DIARIA' then 1 when 'INTERDIARIA' then 2
@@ -141,8 +141,7 @@ begin
       (select id as value, name label from public.properties where is_active) x),
     'systems',(select jsonb_agg(x order by x.label) from
       (select id as value,nombre label from public.sistemas s where s.activo and
-        (s.id=p_system or exists (select from targets t where t.system_id=s.id
-          and (p_property is null or t.property_id=p_property)))) x),
+        (s.id=p_system or exists (select from targets t where t.system_id=s.id))) x),
     'groups',(select jsonb_agg(t order by t.overdue desc,t.pending desc,t.property_name,t.specialty) from totals t),
     'days',(select jsonb_agg(d order by d.day) from daily d),
     'count',(select count(*) from filtered),
