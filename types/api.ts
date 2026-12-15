@@ -145,6 +145,11 @@ export interface EquipamentoResponse {
   frecuencia?: string | null;
   id_sistema?: string | null;
   equipos_count?: number;
+  scheduleTargets?: {
+    id: string;
+    nombre: string;
+    frecuencia: string | null;
+  }[];
 }
 
 export interface SistemaChecklistResponse {

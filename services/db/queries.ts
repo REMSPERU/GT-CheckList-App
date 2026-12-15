@@ -1,6 +1,6 @@
 import { dbPromise, ensureInitialized, withLock } from './connection';
 import type { QREquipmentRouteParams } from '@/types/qr-equipment';
-import { getChecklistLocalDate } from '@/utils/checklist-local-date';
+export { getChecklistSystemsByProperty } from './checklist-catalog';
 
 // --- READ METHODS FOR UI ---
 
@@ -170,109 +170,6 @@ export async function getEquipamentosByProperty(propertyId: string) {
   return rows;
 }
 
-export async function getChecklistSystemsByProperty(
-  propertyId: string,
-  scheduledOnly = false,
-  tasksOnly = false,
-) {
-  await ensureInitialized();
-  const db = await dbPromise;
-  const today = getChecklistLocalDate();
-  const rows = (await db.getAllAsync(
-    `
-        -- The next screen opens the entire type. Only inherit a system when
-        -- every active asset of that type belongs to the same system.
-        WITH grouped AS (
-          SELECT e.id, e.nombre, e.abreviatura, e.frecuencia,
-            COALESCE(NULLIF(e.id_sistema, ''),
-              CASE WHEN COUNT(parent_type.id_sistema) = COUNT(*)
-                    AND MIN(parent_type.id_sistema) = MAX(parent_type.id_sistema)
-                   THEN MIN(parent_type.id_sistema) END
-            ) AS system_id,
-            COUNT(*) AS equipos_count
-          FROM local_equipos eq
-          JOIN local_equipamentos e ON e.id = eq.id_equipamento
-          LEFT JOIN local_equipos parent ON parent.id = eq.checklist_parent_id
-            AND parent.id_property = eq.id_property
-          LEFT JOIN local_equipamentos parent_type ON parent_type.id = parent.id_equipamento
-          WHERE eq.id_property = ?
-            AND (eq.estatus IS NULL OR eq.estatus != ?)
-            AND (? = 0 OR NOT EXISTS (
-              SELECT 1 FROM local_equipos component
-              WHERE component.checklist_parent_id = eq.id
-                AND upper(coalesce(component.estatus, '')) <> 'INACTIVO'
-            ))
-            AND (? = 0 OR EXISTS (
-              SELECT 1 FROM local_checklist_schedules cs
-              WHERE cs.property_id = eq.id_property
-                AND cs.equipamento_id = eq.id_equipamento
-                AND cs.is_active = 1
-                AND cs.start_date <= ?
-                AND (cs.end_date IS NULL OR cs.end_date >= ?)
-            ))
-          GROUP BY e.id
-        )
-        SELECT
-          COALESCE(s.id, 'sin-sistema') as sistema_id,
-          COALESCE(s.nombre, 'SIN SISTEMA') as sistema_nombre,
-          COALESCE(s.activo, 1) as sistema_activo,
-          e.id as equipamento_id,
-          e.nombre as equipamento_nombre,
-          e.abreviatura as equipamento_abreviatura,
-          e.frecuencia as equipamento_frecuencia,
-          e.system_id AS id_sistema,
-          e.equipos_count
-        FROM grouped e
-        LEFT JOIN local_sistemas s ON s.id = e.system_id
-        ORDER BY sistema_nombre ASC, e.nombre ASC
-      `,
-    [propertyId, 'INACTIVO', Number(tasksOnly), Number(scheduledOnly), today, today],
-  )) as any[];
-
-  const groups = new Map<
-    string,
-    {
-      id: string;
-      nombre: string;
-      activo: boolean;
-      equipamentos: {
-        id: string;
-        nombre: string;
-        abreviatura: string;
-        frecuencia?: string | null;
-        id_sistema?: string | null;
-        equipos_count: number;
-      }[];
-      equipos_count: number;
-    }
-  >();
-
-  for (const row of rows) {
-    const sistemaId = String(row.sistema_id);
-    const current = groups.get(sistemaId) ?? {
-      id: sistemaId,
-      nombre: String(row.sistema_nombre),
-      activo: row.sistema_activo === 1,
-      equipamentos: [],
-      equipos_count: 0,
-    };
-    const equiposCount = Number(row.equipos_count || 0);
-
-    current.equipamentos.push({
-      id: String(row.equipamento_id),
-      nombre: String(row.equipamento_nombre),
-      abreviatura: String(row.equipamento_abreviatura || ''),
-      frecuencia: row.equipamento_frecuencia || null,
-      id_sistema: row.id_sistema || null,
-      equipos_count: equiposCount,
-    });
-    current.equipos_count += equiposCount;
-    groups.set(sistemaId, current);
-  }
-
-  return Array.from(groups.values());
-}
-
 export async function getElectricalPanelsByProperty(
   propertyId: string,
   filters?: {
@@ -370,6 +267,7 @@ export async function getEquipmentByProperty(
     config?: boolean | null;
     locations?: string[];
     equipamentoId?: string;
+    rootsOnly?: boolean;
   },
 ) {
   await ensureInitialized();
@@ -377,7 +275,8 @@ export async function getEquipmentByProperty(
     const db = await dbPromise;
 
     let query =
-      'SELECT * FROM local_equipos WHERE id_property = ? AND (estatus IS NULL OR estatus != ?)';
+      'SELECT * FROM local_equipos WHERE id_property = ? AND (estatus IS NULL OR UPPER(estatus) != ?)';
+    if (filters?.rootsOnly) query += ' AND checklist_parent_id IS NULL';
     const params: any[] = [propertyId, 'INACTIVO'];
 
     if (filters?.equipamentoId) {
