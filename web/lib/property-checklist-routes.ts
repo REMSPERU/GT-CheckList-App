@@ -1,5 +1,6 @@
 export const PROPERTY_CHECKLIST_SECTIONS = [
   { id: 'historial', label: 'Historial' },
+  { id: 'cumplimiento', label: 'Cumplimiento' },
   { id: 'plantillas', label: 'Plantillas' },
   { id: 'excepciones', label: 'Excepciones' },
   { id: 'entornos', label: 'Entornos' },

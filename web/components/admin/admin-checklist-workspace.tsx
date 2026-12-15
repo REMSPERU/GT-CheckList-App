@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useAdminSession } from '@/hooks/auth/use-admin-session';
 import { getGemaPermissions } from '../../../types/gema-role';
@@ -38,7 +39,10 @@ import type {
   AdminPropertyRow,
 } from '@/types/admin';
 
+const ChecklistCompliance = dynamic(() => import('./checklist-compliance'));
+
 const TAB_QUERY_PARAMS: Record<AdminChecklistTab, string[]> = {
+  compliance: [],
   responses: ['eqType', 'page', 'search', 'building', 'status'],
   questions: ['questionEqType'],
   schedule: [],
@@ -46,6 +50,7 @@ const TAB_QUERY_PARAMS: Record<AdminChecklistTab, string[]> = {
 };
 
 const SECTION_ROUTES: Record<AdminChecklistTab, string> = {
+  compliance: '/admin/checklist/cumplimiento',
   responses: '/admin/checklist/respuestas',
   questions: '/admin/checklist/preguntas',
   schedule: '/admin/checklist/programaciones',
@@ -331,7 +336,7 @@ export function AdminChecklistContent({ routeTab, property, assets }: AdminCheck
   }, [isScheduleEditorOpen]);
 
   return (
-    <div className={property ? 'grid min-w-0 gap-4' : 'grid gap-5 px-6 py-6 lg:px-8'}>
+    <div className={property ? 'grid min-w-0 gap-4' : 'grid min-w-0 grid-cols-1 gap-5 px-6 py-6 lg:px-8'}>
       {!isScheduleEditorOpen ? (
         <>
           <Alert>{checklist.errorMessage}</Alert>
@@ -339,13 +344,21 @@ export function AdminChecklistContent({ routeTab, property, assets }: AdminCheck
         </>
       ) : null}
 
-      {!property ? <section className="grid grid-cols-4 gap-1.5 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xs max-[900px]:grid-cols-2 max-[640px]:grid-cols-1">
+      {!property ? <section className="grid grid-cols-5 gap-1.5 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xs max-[900px]:grid-cols-2 max-[640px]:grid-cols-1">
         <SectionLink
           active={activeTab === 'responses'}
           href={SECTION_ROUTES.responses}
           onNavigate={() => setActiveTab('responses')}>
           Respuestas recibidas
         </SectionLink>
+        {canScheduleChecklists && (
+          <SectionLink
+            active={activeTab === 'compliance'}
+            href={SECTION_ROUTES.compliance}
+            onNavigate={() => setActiveTab('compliance')}>
+            Cumplimiento
+          </SectionLink>
+        )}
         {user && user.role !== 'TECNICO' && user.role !== 'AUDITOR' ? <SectionLink
           active={activeTab === 'questions'}
           href={SECTION_ROUTES.questions}
@@ -368,7 +381,9 @@ export function AdminChecklistContent({ routeTab, property, assets }: AdminCheck
         </> : null}
       </section> : null}
 
-      {activeTab === 'responses' ? (
+      {activeTab === 'compliance' ? (
+        user?.is_active && canScheduleChecklists ? <ChecklistCompliance /> : null
+      ) : activeTab === 'responses' ? (
         <section className="grid gap-4">
           <ChecklistQrAlerts />
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">

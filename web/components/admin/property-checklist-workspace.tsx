@@ -13,6 +13,7 @@ import {
 import type { AdminEquipmentTypeRow, AdminPropertyRow } from '@/types/admin';
 import { getGemaPermissions } from '../../../types/gema-role';
 
+const ChecklistCompliance = dynamic(() => import('./checklist-compliance'));
 const ChecklistRooms = dynamic(() => import('./checklist-rooms'));
 const ChecklistWeights = dynamic(() => import('./checklist-weights'));
 const ChecklistPropertyTemplateEditor = dynamic(() =>
@@ -59,7 +60,7 @@ export function PropertyChecklistWorkspace({
   ).canScheduleChecklists;
   const sections = PROPERTY_CHECKLIST_SECTIONS.filter(
     section =>
-      !['excepciones', 'entornos', 'ponderaciones'].includes(section.id) ||
+      !['cumplimiento', 'excepciones', 'entornos', 'ponderaciones'].includes(section.id) ||
       (user?.is_active && user.role === 'SUPERADMIN'),
   );
   const activeSection = canManage
@@ -91,7 +92,9 @@ export function PropertyChecklistWorkspace({
           })}
         </nav>
       ) : null}
-      {activeSection === 'plantillas' ? (
+      {activeSection === 'cumplimiento' ? (
+        <ChecklistCompliance key={property.id} propertyId={property.id} />
+      ) : activeSection === 'plantillas' ? (
         <ChecklistPropertyTemplateEditor
           propertyId={property.id}
           propertyLabel={property.name}
