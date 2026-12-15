@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import type { HvacSnapshot } from '@/lib/hvac-services';
 import type { AdminPropertyRow } from '@/types/admin';
 
 type AdminPropertyStatusFilter = 'active' | 'inactive' | 'all';
@@ -9,12 +10,18 @@ export interface PropertyHvacOperability {
   percent: number | null;
   assessed_assets: number;
   hvac_assets: number;
+  coverage: number | null;
+  basis: 'weight' | 'assets' | 'category';
+  snapshot?: HvacSnapshot | null;
 }
 
 export async function listPropertyHvacOperability(
   supabase: SupabaseClient,
+  propertyId?: string,
 ): Promise<PropertyHvacOperability[]> {
-  const { data, error } = await supabase.rpc('get_gema_property_hvac_operability');
+  const { data, error } = await supabase.rpc('get_gema_property_indicators', {
+    p_property: propertyId ?? null,
+  });
   if (error) throw error;
   return (data ?? []) as PropertyHvacOperability[];
 }
