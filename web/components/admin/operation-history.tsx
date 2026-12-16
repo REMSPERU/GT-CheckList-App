@@ -169,6 +169,25 @@ function percentFor(units: HvacUnit[]) {
   return percent(total ? points / total : null);
 }
 
+function GroupCoverage({ items }: { items: HvacUnit[] }) {
+  const eligible = items.filter(u => (u.weight ?? 0) > 0);
+  const assessed = eligible.filter(u => u.score !== null);
+  const weight = (units: HvacUnit[]) =>
+    units.reduce((total, u) => total + (u.weight ?? 0), 0);
+  return (
+    <span className="mt-1 block text-xs text-slate-600 tabular-nums">
+      {eligible.length ? (
+        <>
+          {assessed.length} de {eligible.length} evaluados · Peso evaluado{' '}
+          {percent(weight(assessed))} de {percent(weight(eligible))}
+        </>
+      ) : (
+        'Sin peso asignado'
+      )}
+    </span>
+  );
+}
+
 export function ClosedGroups({ units }: { units: HvacUnit[] }) {
   if (!units.length) return null;
   const groups = new Map<string, HvacUnit[]>();
@@ -192,10 +211,7 @@ export function ClosedGroups({ units }: { units: HvacUnit[] }) {
                 {percentFor(items)}
               </strong>
               {title}
-              <span className="ml-2 text-xs text-slate-500">
-                Peso{' '}
-                {percent(items.reduce((sum, u) => sum + (u.weight ?? 0), 0))}
-              </span>
+              <GroupCoverage items={items} />
             </summary>
             <div className="mt-2 divide-y divide-slate-200 rounded-lg bg-slate-50 px-3 text-xs">
               {items.map(u => (

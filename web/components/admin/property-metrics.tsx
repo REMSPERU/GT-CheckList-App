@@ -71,17 +71,23 @@ export function PropertyMetrics({
         ))}
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
-        <span>
-          {snapshot?.day && <>Cierre del {formatDate(snapshot.day)} · </>}
-          {count
-            ? metrics?.assessed_assets +
-              ' de ' +
-              count +
-              (count === 1 ? ' activo evaluado' : ' activos evaluados')
-            : snapshot?.day
-              ? 'Sin evaluación'
-              : 'Pendiente del primer cierre'}
-        </span>
+        {snapshot?.day && <span>Cierre del {formatDate(snapshot.day)} · </span>}
+        {count && metrics ? (
+          <span>
+            {metrics.assessed_assets} de {count}{' '}
+            {count === 1 ? 'activo evaluado' : 'activos evaluados'}{' '}
+            <strong className="whitespace-nowrap text-slate-700">
+              ({percent((100 * metrics.assessed_assets) / count)})
+            </strong>
+          </span>
+        ) : (
+          <span>
+            {snapshot?.day ? 'Sin evaluación' : 'Pendiente del primer cierre'}
+          </span>
+        )}
+        {snapshot?.pending && (
+          <span className="font-semibold text-amber-900">Cierre pendiente</span>
+        )}
         {snapshot &&
           snapshot.revision > 1 &&
           (compact || !snapshot.correction) && (
