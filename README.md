@@ -9,6 +9,7 @@ conexion y sincronizacion automatica con backend cuando vuelve internet.
 ## Tabla de contenidos
 
 - [Descripcion funcional](#descripcion-funcional)
+- [Operatividad, ponderaciones y cierres diarios](docs/operatividad.md)
 - [Stack tecnologico](#stack-tecnologico)
 - [Arquitectura offline-first](#arquitectura-offline-first)
 - [Requisitos](#requisitos)
