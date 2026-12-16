@@ -15,6 +15,46 @@ const migration = name =>
       'utf8',
     ),
   );
+// Run the same synthetic set against the previous RPC and the daily close.
+// These counts illustrate Leuro's reference weights, not actual submissions.
+async function checkCoverageParity() {
+  await db.exec(`begin;
+    delete from equipos;
+    create temporary table reference_assets as
+    with families(family,n,done,base) as (values
+      ('Chillers',4,4,22),('Bombas HVAC',18,18,10),('Torres',5,5,9),
+      ('Presurización',5,0,15),('CO',4,0,9),('Inyección',4,0,6),
+      ('Fan coils',77,60,5),('Splits',11,0,4),('Jet fans',7,0,4),('Ablandadores',2,2,3))
+    select gen_random_uuid() asset_id,family,base,i<=done evaluated,
+      case when family='Chillers' then case when i=4 then 126 else 460 end else 1 end factor
+    from families cross join lateral generate_series(1,n) i;
+    insert into equipos(id,id_property,id_equipamento,codigo)
+      select asset_id,'${prop}','${id(20)}',family from reference_assets;
+    insert into checklist_weights(property_id,weights,families,factors)
+      select '${prop}','{}',jsonb_object_agg(family,base)||'{"UMA":7,"Extracción general":6}'::jsonb,
+        jsonb_object_agg(asset_id,jsonb_build_object('family',family,'factor',factor)) from reference_assets;
+    insert into checklist_response(equipo_id,equipamento_id,respuestas_json,submitted_at,created_at,frequency,period_start)
+      select asset_id,'${id(20)}','{"resumen":{"estado_operatividad":"operativo","puntaje_obtenido":100,"ponderado_total":100}}',
+        now()-interval '1 day',now()-interval '1 day','SEMANAL',(now() at time zone 'America/Lima')::date-2
+      from reference_assets where evaluated;
+  `);
+  const metric = () =>
+    first(`select * from get_gema_property_indicators('${prop}')`);
+  const previous = await metric();
+  await migration('20261216120000_operability_distribution');
+  await migration('20261216121000_operability_daily');
+  await db.exec('truncate operation_calendar; select run_operation_close()');
+  for (const row of [previous, await metric()]) {
+    assert.equal(row.assessed_assets, 89);
+    assert.equal(row.hvac_assets, 137);
+    assert.equal(
+      ((100 * row.assessed_assets) / row.hvac_assets).toFixed(2),
+      '64.96',
+    );
+    assert.equal(Number(row.coverage), 55.05);
+  }
+  await db.exec('rollback');
+}
 async function test() {
   await db.exec(`
 create role anon;
@@ -54,6 +94,7 @@ insert into checklist_schedules(property_id,equipamento_id,frequency,start_date)
   await migration('20261214161000_checklist_weights');
   await migration('20261215170000_property_asset_weights');
   await migration('20261215190000_hvac_service_coverage');
+  await checkCoverageParity();
   await sql(`insert into checklist_weights(property_id,weights,families,factors)
  values ('${prop}','{}','{"Bombas HVAC":60,"Splits":40}',
  '{"${id(30)}":{"family":"Bombas HVAC","factor":460},"${id(32)}":{"family":"Splits","factor":126}}')`);
@@ -86,6 +127,20 @@ insert into checklist_schedules(property_id,equipamento_id,frequency,start_date)
     ).ok,
     true,
   );
+  // Verify Lima midnight without relying on the PostgreSQL session time zone.
+  await db.exec("set timezone='Asia/Tokyo'");
+  const midnight = await first(`select
+    operation_work_day('2026-12-13 04:59:59.999999+00')::text before_cut,
+    operation_work_day('2026-12-13 05:00:00+00')::text at_cut,
+    operation_period('2025-02-28','2025-01-31','MENSUAL')::text february,
+    operation_period('2026-01-01','2025-12-17','QUINCENAL')::text next_year`);
+  assert.deepEqual(midnight, {
+    before_cut: '2026-12-11',
+    at_cut: '2026-12-12',
+    february: '2025-02-28',
+    next_year: '2026-01-01',
+  });
+  await db.exec("set timezone='UTC'");
   const day = "(now() at time zone 'America/Lima')::date";
   const read = async (asset, type, status, pts, ago, period, at = 12) => {
     return first(`insert into checklist_response(equipo_id,equipamento_id,respuestas_json,submitted_at,created_at,frequency,period_start)
@@ -121,7 +176,10 @@ insert into checklist_schedules(property_id,equipamento_id,frequency,start_date)
   await sql(`select operation_close(${day}-6)`);
   await sql(`select operation_close(${day}-3)`);
   await sql(`select operation_close(${day}-2)`);
+  // While a job is pending, continue showing the most recent dated result.
+  assert.equal((await latest()).snapshot.pending, true);
   await run();
+  assert.equal((await latest()).snapshot.pending, false);
   const accumulated =
     await sql(`select result->>'assessed' n,result->>'coverage' w,result->>'percent' pct
     from operation_closures where property_id='${id(2)}' order by work_day`);
@@ -177,6 +235,66 @@ insert into checklist_schedules(property_id,equipamento_id,frequency,start_date)
     `select operation_result('{"one":{"root":"1","weight":100,"reading":{"score":90}},"two":{"root":"1","weight":100,"reading":{"score":20}}}') result`,
   );
   assert.equal(answer.result.percent, 55);
+  // Simulated downtime. An edit at 00:00 must not reweight yesterday.
+  await db.exec(`
+    truncate operation_queue,operation_closures,operation_calendar;
+    insert into operation_calendar values (${day}-4);
+    alter table checklist_response disable trigger user;
+    delete from checklist_response;
+    insert into checklist_response(equipo_id,equipamento_id,respuestas_json,submitted_at,created_at,frequency,period_start)
+    select e.id,e.id_equipamento,'{"resumen":{"estado_operatividad":"stand_by"}}',
+      cutoff-delta,cutoff-interval '1 microsecond','SEMANAL',${day}-2
+    from equipos e join (values('E-33',interval '1 microsecond'),('E-30',interval '0 seconds')) x(code,delta) on e.codigo=x.code
+    cross join (select ${day}::timestamp at time zone 'America/Lima' cutoff) t;
+    alter table checklist_response enable trigger user;
+  `);
+  await set({}, 5);
+  await run();
+  const caught =
+    await sql(`select revision,config_version, result->>'assessed' assessed,result->>'percent' score,leaves
+    from operation_closures where property_id='${prop}' order by work_day`);
+  assert.equal(caught.length, 3);
+  assert.ok(caught.every(r => r.revision === 1 && r.config_version === 5));
+  assert.equal(caught[2].leaves[id(30)].reading, null);
+  assert.equal(caught[2].leaves[id(33)].reading.status, 'stand_by');
+  assert.equal(caught[2].assessed, '1');
+  assert.equal(Number(caught[2].score), 100);
+  assert.equal(caught[1].score, null);
+  // A registration at midnight never changes the previous day.
+  await db.exec(`insert into checklist_response(equipo_id,equipamento_id,respuestas_json,submitted_at,frequency,period_start)
+    select '${id(33)}','${id(22)}','{"resumen":{"estado_operatividad":"inoperativo"}}',
+    ${day}::timestamp at time zone 'America/Lima','SEMANAL',${day}-2`);
+  await run();
+  assert.equal((await latest()).snapshot.revision, 1);
+  // A 23:59:59 observation uploaded at exactly midnight must generate
+  // a correction, not silently appear in the original or be lost on retry.
+  await db.exec(`
+    truncate operation_calendar,operation_closures,operation_queue;
+    insert into operation_calendar values(${day}-2);
+    alter table checklist_response disable trigger user;
+    with arrival as (
+      insert into checklist_response(equipo_id,equipamento_id,respuestas_json,submitted_at,created_at,frequency,period_start)
+      select '${id(30)}','${id(20)}','{"resumen":{"estado_operatividad":"inoperativo"}}',
+        cut-interval '1 second',cut,'SEMANAL',${day}-2
+      from (select ${day}::timestamp at time zone 'America/Lima' cut) x returning id,created_at
+    ) insert into operation_queue select id,created_at from arrival;
+    alter table checklist_response enable trigger user;
+  `);
+  await run();
+  await run();
+  const versions = await sql(
+    `select revision, result->>'percent' score,correction from operation_closures where property_id='${prop}' order by revision`,
+  );
+  assert.deepEqual(
+    versions.map(r => Number(r.score)),
+    [100, 80],
+  );
+  assert.equal(versions[1].correction.reason, 'late_sync');
+  assert.equal(
+    Date.parse(versions[1].correction.received) -
+      Date.parse(versions[1].correction.submitted),
+    1000,
+  );
   await db.exec("set gema.role='TECNICO';set role authenticated");
   assert.equal((await latest()).snapshot.units.length, 0);
   assert.equal(

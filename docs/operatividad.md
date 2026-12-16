@@ -10,10 +10,10 @@ En la web, **Inmuebles → Inmueble seleccionado → Operatividad** muestra el �
 | --- | --- |
 | Operatividad evaluada | Suma de los puntajes multiplicados por su peso, dividida entre la suma de los pesos evaluados. Sin evaluaciones se muestra «—». |
 | Peso evaluado | Porcentaje del peso total del inmueble que tiene resultado válido en el período. Con activos ponderados y ninguna evaluación vale 0 %. |
-| Activos evaluados | Cantidad de equipos físicos con resultado y peso positivo sobre el total con peso positivo. Cada equipo se cuenta una sola vez. |
+| Activos evaluados | Cantidad de equipos físicos con resultado y peso positivo sobre el total con peso positivo. Cada equipo se cuenta una sola vez. Junto al conteo aparece su porcentaje por cantidad. Por ejemplo, 89 de 137 equivale al 64,96 % de los activos. |
 | Cumplimiento | Cuenta las tareas programadas, incluso las pendientes. Mantiene las estadísticas de entregas a tiempo, fuera de plazo, pendientes y vencidas. Un activo puede tener varias tareas. |
 
-Si dos equipos pesan 80 % y 20 % y solo se evaluó el segundo con una nota de 90 %, la operatividad evaluada es **90 %**, el peso evaluado es **20 %** y hay **1 de 2** activos evaluados. Los 80 puntos de peso restantes están pendientes. El aporte conocido es 18 puntos sobre el total del inmueble. Los pendientes no se califican como fallas.
+Si dos equipos pesan 80 % y 20 % y solo se evaluó el segundo con una nota de 90 %, la operatividad evaluada es **90 %**, el peso evaluado es **20 %** y hay **1 de 2** activos evaluados. Los 80 puntos de peso restantes están pendientes. El aporte conocido es 18 puntos sobre el total del inmueble. Los pendientes no se califican como fallas. El desglose por categoría indica cuántos activos se evaluaron y cuánto peso suman dentro del inmueble.
 
 ## Distribución del peso
 
@@ -57,6 +57,6 @@ Si un técnico registra el 12 a las 23:50 y sincroniza el 13 a las 00:10, se rev
 
 ## Verificación técnica
 
-Las migraciones del 16 de diciembre separan la distribución, el cierre y la tarea programada. El primer cierre se genera en la siguiente medianoche. La tarea de pg_cron se ejecuta cada minuto para revisar sincronizaciones y reintentar un cierre pendiente, con una sola ejecución simultánea y un único original por día. El histórico comienza al activar la función.
+Las migraciones del 16 de diciembre separan la distribución, el cierre y la tarea programada. El primer cierre se genera en la siguiente medianoche. La tarea de pg_cron se ejecuta cada minuto para revisar sincronizaciones y reintentar un cierre pendiente, con una sola ejecución simultánea y un único original por día. Si se retrasa, la web conserva la última fecha disponible y señala el cierre pendiente. Se recuperan los días faltantes en orden. Si antes de esa recuperación se cambia el inventario, una programación o un peso, primero se cierran los días pendientes con la configuración anterior. El histórico comienza al activar la función.
 
 La prueba local `node scripts/qa/operability-daily.cjs` necesita `@electric-sql/pglite` disponible en Node. Crea una base temporal sin credenciales. Ejercita los cálculos, los cambios de semana, las revisiones y los permisos. La activación de pg_cron se comprueba por separado en el entorno de destino.

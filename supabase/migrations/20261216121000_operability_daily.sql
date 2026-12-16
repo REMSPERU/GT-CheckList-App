@@ -32,8 +32,14 @@ create table public.operation_queue(
   received_at timestamptz not null
 );
 create table public.operation_calendar(work_day date primary key);
+
+-- A timestamp at exactly 00:00 belongs to the new day, in any session timezone.
+create function public.operation_work_day(at_instant timestamptz) returns date
+language sql immutable strict set search_path='' as $$
+  select (at_instant at time zone 'America/Lima')::date-1
+$$;
 -- Do not fabricate a historical result from a configuration installed at midday.
-insert into public.operation_calendar values ((now() at time zone 'America/Lima')::date-1);
+insert into public.operation_calendar values (public.operation_work_day(statement_timestamp()));
 alter table public.operation_closures enable row level security;
 alter table public.operation_queue enable row level security;
 alter table public.operation_calendar enable row level security;
@@ -113,7 +119,7 @@ create function public.operation_close(d date) returns void
 language plpgsql security definer set search_path='' as $$
 declare cutoff timestamptz := (d+1)::timestamp at time zone 'America/Lima';
 begin
-  if cutoff>now() or d is null then raise invalid_parameter_value; end if;
+  if cutoff>statement_timestamp() or d is null then raise invalid_parameter_value; end if;
   insert into public.operation_calendar values(d) on conflict do nothing;
   if not found then return; end if;
 
@@ -166,11 +172,13 @@ declare
   reading jsonb:=public.operation_reading(r);
 begin
   for prior in
-    select distinct on (c.property_id,c.work_day) c.*
-    from public.operation_closures c
-    where c.work_day >= (r.submitted_at at time zone 'America/Lima')::date
-      and c.work_day < r.period_start+31 and c.leaves ? k
-    order by c.property_id,c.work_day,c.revision desc
+    select most_recent.* from (
+      select distinct on (c.property_id,c.work_day) c.*
+      from public.operation_closures c
+      where c.work_day >= (r.submitted_at at time zone 'America/Lima')::date
+        and c.work_day < r.period_start+31
+      order by c.property_id,c.work_day,c.revision desc
+    ) most_recent where most_recent.leaves ? k
   loop
     leaf:=prior.leaves->k;
     if (leaf->>'period')::date is distinct from r.period_start
@@ -192,14 +200,48 @@ end $$;
 create index operation_closures_date on public.operation_closures(work_day,property_id,revision desc);
 create index operation_queue_receipt on public.operation_queue(received_at,response_id);
 
+-- If the scheduler was paused, fill each day in sequence. The calendar key
+-- serializes a competing admin write and cron without duplicating a closure.
+create function public.operation_finish_due() returns void
+language plpgsql security definer set search_path='' as $$
+declare
+  last_due date:=public.operation_work_day(statement_timestamp());
+  next_day date;
+begin
+  select coalesce(max(work_day)+1,last_due) into next_day from public.operation_calendar;
+  while next_day<=last_due loop
+    perform public.operation_close(next_day);
+    next_day:=next_day+1;
+  end loop;
+end $$;
+
+-- A configuration change immediately after midnight must not retroactively
+-- change yesterday's inventory, schedule, weights or demand while cron starts.
+create function public.operation_before_change() returns trigger
+language plpgsql security definer set search_path='' as $$
+begin
+  perform public.operation_finish_due();
+  return null;
+end $$;
+do $triggers$
+declare source text;
+begin
+  foreach source in array array['checklist_weights','checklist_hvac_requirements',
+    'checklist_schedules','equipos','equipamentos','sistemas','properties']
+  loop
+    execute format('create trigger operation_before_change before insert or update or delete
+      on public.%I for each statement execute function public.operation_before_change()',source);
+  end loop;
+end $triggers$;
+
 create function public.run_operation_close() returns void
 language plpgsql security definer set search_path='' as $$
 declare
-  d date:=(now() at time zone 'America/Lima')::date;
+  d date:=public.operation_work_day(statement_timestamp())+1;
   r public.checklist_response%rowtype;
 begin
   if not pg_try_advisory_xact_lock(122016,1) then return; end if;
-  perform public.operation_close(d-1);
+  perform public.operation_finish_due();
   -- Delete only entries visible to this transaction. A concurrent submission
   -- cannot disappear between reading a closure and replaying the queue.
   for r in
@@ -219,6 +261,7 @@ end $$;
 revoke all on function public.operation_stamp_receipt(),public.operation_enqueue(),
   public.operation_period(date,date,text),public.operation_reading(public.checklist_response),
   public.operation_result(jsonb),public.operation_close(date),public.operation_reconcile(public.checklist_response),
+  public.operation_finish_due(),public.operation_before_change(),
   public.run_operation_close() from public,anon,authenticated;
 
 -- Only aggregate results are public to users with access to the property.
@@ -228,17 +271,23 @@ returns table(property_id uuid, percent numeric, assessed_assets integer, hvac_a
               coverage numeric, basis text, snapshot jsonb)
 language sql stable security definer set search_path='' as $$
   with current_result as (
-    select distinct on (c.property_id) c.* from public.operation_closures c
-    join public.properties p on p.id=c.property_id and p.is_active
-    where (p_property is null or c.property_id=p_property)
-      and c.work_day=(now() at time zone 'America/Lima')::date-1
+    -- One backwards lookup in the primary key per visible property. Avoid
+    -- sorting the entire history (including frozen leaf maps) every minute.
+    select latest.* from public.properties p
+    cross join lateral (
+      select c.property_id,c.work_day,c.revision,c.result,c.config_version,c.recorded_at,c.plan,c.correction
+      from public.operation_closures c where c.property_id=p.id
+        and c.work_day<=public.operation_work_day(statement_timestamp())
+      order by c.work_day desc,c.revision desc limit 1
+    ) latest
+    where p.is_active and (p_property is null or p.id=p_property)
       and (select public.get_user_role()) in ('SUPERADMIN','SUPERVISOR','AUDITOR','TECNICO')
-      and public.can_read_property(c.property_id)
-    order by c.property_id,c.revision desc
+      and public.can_read_property(p.id)
   )
   select c.property_id,(c.result->>'percent')::numeric,(c.result->>'assessed')::int,
     (c.result->>'assets')::int,(c.result->>'coverage')::numeric,'weight'::text,
     jsonb_build_object('day',c.work_day,'revision',c.revision,'version',c.config_version,
+      'pending',c.work_day<public.operation_work_day(statement_timestamp()),
       'at',c.recorded_at,'hvac',null,'units','[]'::jsonb)
     || case when p_property is not null and (select public.get_user_role())='SUPERADMIN'
        then jsonb_build_object('hvac',c.plan,'units',c.result->'units','correction',c.correction)
