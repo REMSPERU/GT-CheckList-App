@@ -1,4 +1,4 @@
-import { hvacReport } from '@/lib/hvac-services';
+import { formatDate } from '@/utils/date';
 import type { PropertyHvacOperability } from '@/services/admin/properties.service';
 
 const number = new Intl.NumberFormat('es-PE', { maximumFractionDigits: 2 });
@@ -14,10 +14,6 @@ export function PropertyMetrics({
   compact?: boolean;
 }) {
   const snapshot = metrics?.snapshot;
-  const service =
-    compact && snapshot?.hvac
-      ? hvacReport(snapshot.hvac, snapshot.units).score
-      : null;
   const quality = metrics?.percent;
   const coverage = metrics?.coverage;
   const count = metrics?.hvac_assets ?? 0;
@@ -34,9 +30,7 @@ export function PropertyMetrics({
     },
     {
       label:
-        metrics?.basis === 'assets'
-          ? 'Cobertura de activos'
-          : 'Cobertura del peso',
+        metrics?.basis === 'assets' ? 'Cobertura de activos' : 'Peso evaluado',
       value: coverage,
       color: 'bg-sky-600',
     },
@@ -76,16 +70,26 @@ export function PropertyMetrics({
           </div>
         ))}
       </div>
-      <p className="mb-0 mt-2 text-xs text-slate-500">
-        {count
-          ? metrics?.assessed_assets + ' de ' + count + ' activos evaluados'
-          : 'Sin datos de evaluación'}
-      </p>
-      {service !== null && (
-        <p className="mb-0 mt-1 text-xs font-semibold text-emerald-900">
-          Disponibilidad HVAC · {percent(service)}
-        </p>
-      )}
+      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+        <span>
+          {snapshot?.day && <>Cierre del {formatDate(snapshot.day)} · </>}
+          {count
+            ? metrics?.assessed_assets +
+              ' de ' +
+              count +
+              (count === 1 ? ' activo evaluado' : ' activos evaluados')
+            : snapshot?.day
+              ? 'Sin evaluación'
+              : 'Pendiente del primer cierre'}
+        </span>
+        {snapshot &&
+          snapshot.revision > 1 &&
+          (compact || !snapshot.correction) && (
+            <span className="ml-2 rounded-md bg-amber-50 px-2 py-1 font-semibold text-amber-900">
+              Recalculado
+            </span>
+          )}
+      </div>
     </section>
   );
 }

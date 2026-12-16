@@ -30,7 +30,6 @@ export default function ServiceReport({
   units: HvacUnit[];
 }) {
   const result = hvacReport(plan, units);
-  const unverified = units.filter(u => u.state === 'unverified').length;
   const pending = result.rows.filter(r => r.coverage === null).length;
   return (
     <>
@@ -55,9 +54,6 @@ export default function ServiceReport({
               <p className="mt-1 text-xs text-slate-600">
                 {result.rows.length - pending} de {result.rows.length} servicios
                 evaluados
-                {unverified > 0
-                  ? ' · ' + unverified + ' en stand by sin verificar'
-                  : ''}
               </p>
             )}
           </div>

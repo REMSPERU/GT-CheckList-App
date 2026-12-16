@@ -1,9 +1,19 @@
+export interface Correction {
+  reason: 'late_sync';
+  response: string;
+  code: string | null;
+  submitted: string;
+  received: string;
+  previous: number | null;
+}
 export interface HvacUnit {
+  system_name?: string;
+  group_name?: string;
   id: string;
   code: string | null;
   family: string;
   weight: number | null;
-  state: 'running' | 'reserve' | 'down' | 'missing' | 'unverified';
+  state: 'running' | 'reserve' | 'down' | 'missing';
   score: number | null;
 }
 export interface PlantUnit {
@@ -16,6 +26,10 @@ export interface HvacPlan {
   plant: Record<string, PlantUnit>;
 }
 export interface HvacSnapshot {
+  day: string;
+  at: string;
+  revision: number;
+  correction?: Correction | null;
   version: number;
   hvac: HvacPlan | null;
   units: HvacUnit[];
@@ -23,10 +37,9 @@ export interface HvacSnapshot {
 
 export const unitLabels = {
   running: 'En marcha',
-  reserve: 'Stand by verificado',
+  reserve: 'Stand by',
   down: 'Inoperativo',
   missing: 'Sin verificación',
-  unverified: 'Stand by sin verificar',
 };
 const main = ['Centrífugo', 'Tornillo'];
 const auxiliary = 'Data';

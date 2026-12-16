@@ -1,281 +1,261 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import type { ChecklistAsset } from '@/lib/checklist-components';
-import { AssetWeights, type AssetBudget } from './asset-weights';
+import { useState } from 'react';
+import { ChevronDown, LockKeyhole, Search } from 'lucide-react';
 import { getSupabaseClient } from '@/lib/supabase-browser';
+import {
+  assetShares,
+  distribution,
+  type Settings,
+} from '@/lib/operation-weights';
+import { percent } from './property-metrics';
 
-interface Category {
-  type_id: string;
-  system_name: string;
-  system_id: string;
-  category: string;
-  assets: number;
-  assessed: number;
-  score: number | null;
-}
-type Inputs = Record<string, string>;
-interface Configuration {
-  weights: Record<string, number>;
-  version: number;
-}
-
-function indicator(rows: Category[], values: Inputs) {
-  let total = 0,
-    points = 0;
-  for (const row of rows) {
-    if (row.score === null) continue;
-    const weight =
-      (Number(values[row.type_id] || 0) * row.assessed) / row.assets;
-    total += weight;
-    points += weight * row.score;
-  }
-  if (!rows.some(row => Number(values[row.type_id]) > 0))
-    return 'Sin peso asignado';
-  return total > 0 ? (points / total).toFixed(1) + '%' : 'Sin evaluación';
-}
+type Levels = Record<string, number>;
+const precision = new Intl.NumberFormat('es-PE', { maximumFractionDigits: 4 });
 
 export default function ChecklistWeights({
   propertyId,
-  assets,
+  settings,
 }: {
   propertyId: string;
-  assets: ChecklistAsset[];
+  settings: Settings;
 }) {
-  const [budget, setBudget] = useState<AssetBudget | null | undefined>();
-  const [error, setError] = useState(false);
-  useEffect(() => {
-    let active = true;
-    async function load() {
-      const { data, error } = await getSupabaseClient()
-        .from('checklist_weights')
-        .select('families,factors,version')
-        .eq('property_id', propertyId)
-        .maybeSingle();
-      if (error) throw error;
-      if (active) setBudget(data?.families ? data : null);
-    }
-    void load().catch(() => {
-      if (active) setError(true);
-    });
-    return () => {
-      active = false;
-    };
-  }, [propertyId]);
-  if (error)
-    return <p role="alert">No se pudieron cargar las ponderaciones.</p>;
-  if (budget === undefined) return <p role="status">Cargando ponderaciones…</p>;
-  return budget ? (
-    <AssetWeights budget={budget} propertyId={propertyId} assets={assets} />
-  ) : (
-    <PropertyWeights propertyId={propertyId} />
-  );
-}
-
-function PropertyWeights({ propertyId }: { propertyId: string }) {
-  const [rows, setRows] = useState<Category[] | null>(null);
-  const [values, setValues] = useState<Inputs>({});
-  const [version, setVersion] = useState(0);
-  const [configured, setConfigured] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(settings);
+  const [draft, setDraft] = useState<Levels>(settings.levels);
+  const [query, setQuery] = useState('');
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
-  useEffect(() => {
-    let mounted = true;
-    const db = getSupabaseClient();
-    async function load() {
-      const [scores, config] = await Promise.all([
-        db
-          .from('checklist_category_scores')
-          .select('*')
-          .eq('property_id', propertyId)
-          .order('system_name')
-          .order('category'),
-        db
-          .from('checklist_weights')
-          .select('weights,version')
-          .eq('property_id', propertyId)
-          .maybeSingle<Configuration>(),
-      ]);
-      if (scores.error || config.error) throw scores.error || config.error;
-      if (!mounted) return;
-      const weights = config.data?.weights ?? {};
-      setRows(scores.data);
-      setConfigured(Object.keys(weights).length > 0);
-      setValues(
-        Object.fromEntries(
-          Object.entries(weights).map(([k, v]) => [k, String(v)]),
-        ),
-      );
-      setVersion(config.data?.version ?? 0);
-    }
-    void load().catch(() => {
-      if (mounted) setError('No se pudieron cargar las ponderaciones.');
-    });
-    return () => {
-      mounted = false;
-    };
-  }, [propertyId]);
+  const [busy, setBusy] = useState(false);
+  const systems = distribution(settings.assets, draft);
+  const term = query.trim().toLowerCase();
+  const dirty = draft !== saved.levels;
+  const visible = systems
+    .map(s => ({
+      ...s,
+      groups: s.groups.filter(g => {
+        const a = g.units[0];
+        return (
+          !term ||
+          [a.system, a.group, ...g.units.map(u => u.code)].some(v =>
+            v?.toLowerCase().includes(term),
+          )
+        );
+      }),
+    }))
+    .filter(s => s.groups.length);
 
-  if (!rows) return <p role="status">{error || 'Cargando categorías…'}</p>;
-  if (!rows.length)
-    return <p>No hay categorías con activos en este inmueble.</p>;
-  const groups = new Map<string, Category[]>();
-  const weights: Record<string, number> = {};
-  for (const row of rows) {
-    const group = groups.get(row.system_id) ?? [];
-    group.push(row);
-    groups.set(row.system_id, group);
-    weights[row.type_id] = Number(values[row.type_id] || 0);
+  function edit(next: Levels) {
+    setDraft(next);
+    setMessage('');
+    setError('');
   }
-  const total = Object.values(weights).reduce(
-    (a, v) => a + Math.round(v * 100),
-    0,
-  );
-  const coverage = rows.reduce(
-    (sum, row) =>
-      sum +
-      (row.assets ? (weights[row.type_id] * row.assessed) / row.assets : 0),
-    0,
-  );
-  const valid =
-    total === 10000 &&
-    Object.values(weights).every(
-      v => v >= 0 && v <= 100 && Number(v.toFixed(2)) === v,
+  function field(key: string, label: string) {
+    return (
+      <label className="flex items-center gap-1.5 text-sm font-medium text-slate-500">
+        <input
+          className="w-24 rounded-lg border border-slate-300 bg-white px-2 py-2 text-right tabular-nums text-slate-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-100"
+          type="number"
+          min={0}
+          max={100}
+          step="0.01"
+          placeholder="—"
+          aria-label={'Peso de ' + label}
+          disabled={busy}
+          value={draft[key] ?? ''}
+          onChange={e => {
+            const next = { ...draft };
+            if (e.target.value === '') delete next[key];
+            else next[key] = e.target.valueAsNumber;
+            edit(next);
+          }}
+        />{' '}
+        %
+      </label>
     );
-  async function save(reset: boolean) {
-    if (busy || (!reset && !valid)) return;
+  }
+  async function save() {
+    if (busy || !dirty) return;
+    const keys = systems.flatMap(s => [s.id, ...s.groups.map(g => g.key)]);
+    const levels = Object.fromEntries(
+      keys.filter(k => draft[k] != null).map(k => [k, draft[k]]),
+    );
     if (
-      reset &&
-      !window.confirm('¿Volver al cálculo por defecto de climatización?')
-    )
+      Object.values(levels).some(
+        n =>
+          !Number.isFinite(n) || n < 0 || n > 100 || Number(n.toFixed(2)) !== n,
+      )
+    ) {
+      setError('Usa pesos de 0 a 100 con hasta dos decimales.');
       return;
+    }
     setBusy(true);
     setError('');
-    setMessage('');
     try {
       const { data, error } = await getSupabaseClient().rpc(
-        'set_checklist_weights',
-        {
-          p_property: propertyId,
-          p_version: version,
-          p_weights: reset ? {} : weights,
-        },
+        'set_operation_weights',
+        { p_property: propertyId, p_version: saved.version, p_levels: levels },
       );
-      if (error) throw error;
-      setVersion(data);
-      setConfigured(!reset);
-      if (reset) setValues({});
-      setMessage(
-        reset
-          ? 'Se restableció el cálculo de climatización.'
-          : 'Ponderaciones guardadas.',
-      );
+      if (error?.code === '40001') {
+        setError(
+          'Las ponderaciones cambiaron. Recarga la página antes de editar.',
+        );
+        return;
+      }
+      if (error || typeof data !== 'number') throw error;
+      setSaved({ ...saved, levels, version: data });
+      setDraft(levels);
+      setMessage('Guardado para el próximo cierre.');
     } catch {
-      setError('No se pudo guardar. Recarga la página y revisa los pesos.');
+      setError('No se pudieron guardar las ponderaciones.');
     } finally {
       setBusy(false);
     }
   }
+  if (!systems.length) return <p>Sin activos disponibles.</p>;
   return (
-    <section className="grid gap-5 rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-800">
-      <div>
-        <h2 className="text-lg font-bold">Operatividad del inmueble</h2>
-        <p className="mt-1 text-slate-600">
-          {configured ? 'Peso por categoría' : 'Promedio de climatización'}
-        </p>
-      </div>
-      {Array.from(groups, ([id, list]) => (
-        <fieldset key={id} disabled={busy} className="min-w-0">
-          <legend className="mb-2 w-full rounded-lg bg-slate-50 px-3 py-2 font-bold">
-            {list[0].system_name}
-            <span className="float-right text-emerald-800">
-              {indicator(list, values)}
+    <section className="grid min-w-0 gap-4 text-sm text-slate-800">
+      <div className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-bold text-emerald-950">Peso por activo</h2>
+            <p className="text-xs text-slate-600">
+              Cada activo tiene peso 1 dentro de su grupo.
+            </p>
+          </div>
+          <div
+            role="group"
+            aria-label="Distribución por activo"
+            className="flex rounded-xl bg-slate-100 p-1 font-semibold">
+            <span className="rounded-lg bg-emerald-950 px-3 py-2 text-white">
+              Equitativa
             </span>
-          </legend>
-          {list.map(row => (
-            <label
-              key={row.type_id}
-              className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-2 py-3">
-              <span className="min-w-24 flex-1">
-                <strong>{row.category}</strong>
-                <span className="block text-xs text-slate-500">
-                  {row.assessed} de {row.assets} evaluados
-                  {valid &&
-                    row.assessed > 0 &&
-                    weights[row.type_id] > 0 &&
-                    ' · ' +
-                      Number(
-                        (
-                          (100 * weights[row.type_id]) /
-                          coverage /
-                          row.assets
-                        ).toFixed(3),
-                      ) +
-                      '% por activo'}
-                </span>
-              </span>
-              <span className="tabular-nums">
-                {row.score === null ? '—' : Number(row.score).toFixed(1) + '%'}
-              </span>
-              <span>
-                <input
-                  className="w-20 rounded-lg border border-slate-300 px-2 py-2 text-right tabular-nums"
-                  aria-label={'Peso de ' + row.category}
-                  type="number"
-                  min="0"
-                  max="100"
-                  step="0.01"
-                  placeholder="0"
-                  value={values[row.type_id] ?? ''}
-                  onChange={e => {
-                    setMessage('');
-                    setValues({ ...values, [row.type_id]: e.target.value });
-                  }}
-                />{' '}
-                %
-              </span>
-            </label>
-          ))}
-        </fieldset>
-      ))}
-      <div className="flex flex-wrap items-center gap-4">
-        <div className="mr-auto" aria-live="polite">
-          <strong className={valid ? 'text-emerald-800' : 'text-amber-800'}>
-            Asignado {total / 100}% de 100%
-          </strong>
-          {valid && (
-            <p className="text-slate-700">
-              Operatividad evaluada · {indicator(rows, values)}
-              {' · '}Cobertura del peso · {Number(coverage.toFixed(2))}%
+            <button
+              disabled
+              className="flex items-center gap-1.5 px-3 py-2 text-slate-500">
+              <LockKeyhole size={14} />
+              Personalizada
+            </button>
+          </div>
+        </div>
+        <label className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 focus-within:border-emerald-600">
+          <Search size={17} className="text-slate-500" />
+          <input
+            className="w-full outline-none"
+            type="search"
+            placeholder="Buscar categoría o activo"
+            aria-label="Buscar categoría o activo"
+            value={query}
+            onChange={e => setQuery(e.target.value)}
+          />
+        </label>
+      </div>
+      {!visible.length && <p>Sin resultados.</p>}
+      {visible.map(s => {
+        const name = s.groups[0].units[0].system;
+        return (
+          <section
+            key={s.id}
+            className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-emerald-50 px-4 py-3">
+              <h3 className="font-bold text-emerald-950">{name}</h3>
+              <div className="flex items-center gap-3">
+                {field(s.id, name)}
+                <strong className="w-24 text-right tabular-nums text-emerald-900">
+                  {percent(s.share * 100)}
+                </strong>
+              </div>
+            </header>
+            <div className="flex justify-end gap-3 px-4 py-2 text-right text-xs text-slate-500">
+              <span>Peso asignado</span>
+              <span className="w-24">En el inmueble</span>
+            </div>
+            {s.groups.map(({ key, units, share }) => {
+              const title = units[0].group;
+              const portion = s.share * share * 100;
+              const parts = assetShares(units.map(a => a.id));
+              return (
+                <div
+                  key={key}
+                  className="grid grid-cols-[1fr_auto] items-start border-t border-slate-100 px-4 py-3 max-sm:grid-cols-1">
+                  <details className="group col-span-full min-w-0 sm:row-start-1">
+                    <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 sm:pr-60">
+                      <ChevronDown
+                        className="shrink-0 group-open:rotate-180"
+                        size={16}
+                      />
+                      <span>
+                        <strong>{title}</strong>
+                        <span className="block text-xs text-slate-500">
+                          {units.length}{' '}
+                          {units.length === 1 ? 'activo' : 'activos'} ·{' '}
+                          {percent(100 * share)} de la categoría
+                        </span>
+                      </span>
+                    </summary>
+                    <div className="mt-3 divide-y divide-slate-200 rounded-xl bg-slate-50 px-3 text-xs">
+                      {units
+                        .filter(
+                          u =>
+                            !term ||
+                            [name, title, u.code].some(v =>
+                              v?.toLowerCase().includes(term),
+                            ),
+                        )
+                        .map(u => (
+                          <div
+                            key={u.id}
+                            className="flex justify-between gap-2 py-2 tabular-nums">
+                            <span>{u.code || 'Sin código'}</span>
+                            <strong>
+                              {precision.format(portion * parts[u.id])} %
+                            </strong>
+                          </div>
+                        ))}
+                    </div>
+                  </details>
+                  <div className="z-10 flex items-center justify-end gap-3 max-sm:mt-2 sm:col-start-2 sm:row-start-1">
+                    {field(key, name + ' · ' + title)}
+                    <strong className="w-24 text-right tabular-nums text-emerald-900">
+                      {percent(portion)}
+                    </strong>
+                  </div>
+                </div>
+              );
+            })}
+          </section>
+        );
+      })}
+      <footer className="sticky bottom-2 z-20 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="mr-auto">
+          {error && (
+            <p role="alert" className="text-red-700">
+              {error}
             </p>
           )}
+          {message && (
+            <p role="status" className="text-emerald-800">
+              {message}
+            </p>
+          )}
+          {!systems.some(s => s.share > 0) && (
+            <p className="text-amber-800">Sin peso para el próximo cierre.</p>
+          )}
         </div>
-        {configured && (
+        {dirty && (
           <button
             disabled={busy}
-            onClick={() => void save(true)}
-            className="font-bold text-slate-600">
-            Restablecer
+            onClick={() => edit(saved.levels)}
+            className="font-semibold text-slate-600">
+            Descartar
           </button>
         )}
         <button
-          disabled={!valid || busy}
-          onClick={() => void save(false)}
-          className="rounded-lg bg-emerald-950 px-4 py-2.5 font-bold text-white disabled:opacity-50">
-          Guardar ponderaciones
+          className="rounded-lg bg-emerald-950 px-4 py-2.5 font-bold text-white disabled:opacity-50"
+          disabled={busy || !dirty}
+          onClick={() => void save()}>
+          {busy ? 'Guardando…' : 'Guardar ponderaciones'}
         </button>
-      </div>
-      {error && (
-        <p role="alert" className="text-red-700">
-          {error}
-        </p>
-      )}
-      {message && (
-        <p role="status" className="text-emerald-800">
-          {message}
-        </p>
-      )}
+      </footer>
     </section>
   );
 }

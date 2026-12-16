@@ -320,6 +320,7 @@ export interface AdminChecklistResponseRow {
   answers: AdminChecklistAnswerItem[];
   estado_operatividad?: string | null;
   stand_by_verificado?: boolean;
+  received_at?: string | null;
 }
 
 export interface AdminPropertyRow {

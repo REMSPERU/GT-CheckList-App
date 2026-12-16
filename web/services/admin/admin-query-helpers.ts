@@ -57,6 +57,7 @@ export interface ChecklistResponseQueryRow {
     last_name: string | null;
   } | null;
   submitted_at: string | null;
+  created_at?: string | null;
   form_started_at: string | null;
   first_interaction_at: string | null;
   duration_seconds: number | null;
