@@ -2,7 +2,7 @@
 
 Acuerdos de Gestión Técnica · 16 de diciembre de 2026
 
-En la web, **Inmuebles → Inmueble seleccionado → Operatividad** muestra el último cierre. En **Ponderaciones** se configuran los pesos del próximo cierre. **Checklists → Cumplimiento** sigue el trabajo programado durante el día.
+La tarjeta de **Inmuebles** muestra la operatividad y el porcentaje de activos evaluados por cantidad. Si hay resultados y aún faltan activos, indica «Evaluación parcial». En **Inmuebles → Inmueble seleccionado → Operatividad** se consulta también el peso evaluado y su desglose por categoría. En **Ponderaciones** se configuran los pesos del próximo cierre. **Checklists → Cumplimiento** sigue el trabajo programado durante el día.
 
 ## Qué representa cada cifra
 

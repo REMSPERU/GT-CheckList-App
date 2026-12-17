@@ -15,11 +15,14 @@ export function PropertyMetrics({
 }) {
   const snapshot = metrics?.snapshot;
   const quality = metrics?.percent;
-  const coverage = metrics?.coverage;
-  const count = metrics?.hvac_assets ?? 0;
+  const total = metrics?.hvac_assets ?? 0;
+  const assessed = metrics?.assessed_assets ?? 0;
+  const pending = total - assessed;
+  const partial = assessed > 0 && pending > 0;
+  const showWeight = !compact && metrics?.basis !== 'assets';
   const bars = [
     {
-      label: 'Operatividad evaluada',
+      label: 'Operatividad',
       value: quality,
       color:
         quality != null && quality < 75
@@ -29,32 +32,46 @@ export function PropertyMetrics({
           : 'bg-emerald-600',
     },
     {
-      label:
-        metrics?.basis === 'assets' ? 'Cobertura de activos' : 'Peso evaluado',
-      value: coverage,
+      label: 'Activos evaluados',
+      value: total > 0 ? (100 * assessed) / total : null,
       color: 'bg-sky-600',
     },
   ];
+  if (showWeight) {
+    bars.push({
+      label: 'Peso evaluado',
+      value: metrics?.coverage ?? null,
+      color: 'bg-slate-500',
+    });
+  }
+
   return (
     <section
       aria-label="Indicadores del inmueble"
       className={
         'w-full rounded-xl border border-slate-200 bg-white text-left shadow-sm ' +
-        (compact ? 'px-3 py-2.5' : 'px-5 py-4')
+        (compact ? 'px-3 py-3' : 'px-5 py-4')
       }>
-      <div className={'grid grid-cols-2 ' + (compact ? 'gap-4' : 'gap-6')}>
+      <div
+        className={
+          compact
+            ? 'grid grid-cols-2 gap-3'
+            : showWeight
+              ? 'grid gap-4 sm:grid-cols-3 sm:gap-6'
+              : 'grid gap-4 sm:grid-cols-2 sm:gap-6'
+        }>
         {bars.map(b => (
           <div key={b.label} className="flex min-w-0 flex-col">
             <span
               className={
-                (compact ? 'text-[11px]' : 'text-sm') +
+                (compact ? 'text-xs' : 'text-sm') +
                 ' flex-1 font-semibold leading-snug text-slate-600'
               }>
               {b.label}
             </span>
             <strong
               className={
-                (compact ? 'text-lg' : 'text-2xl') +
+                (compact ? 'text-xl' : 'text-2xl') +
                 ' mt-1 tabular-nums tracking-tight text-emerald-950'
               }>
               {percent(b.value)}
@@ -64,34 +81,57 @@ export function PropertyMetrics({
               className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100">
               <div
                 className={'h-full rounded-full ' + b.color}
-                style={{ width: Math.min(100, b.value ?? 0) + '%' }}
+                style={{
+                  width: Math.min(100, Math.max(0, b.value ?? 0)) + '%',
+                }}
               />
             </div>
           </div>
         ))}
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
-        {snapshot?.day && <span>Cierre del {formatDate(snapshot.day)} · </span>}
-        {count && metrics ? (
+      {total > 0 && (
+        <div
+          className={
+            'mt-3 flex min-h-6 flex-wrap items-center text-xs tabular-nums ' +
+            (compact ? 'justify-between gap-1.5' : 'gap-x-3 gap-y-1')
+          }>
+          {partial ? (
+            <span className="rounded-md bg-amber-50 px-1.5 py-1 text-[11px] font-semibold text-amber-900">
+              Evaluación parcial
+            </span>
+          ) : (
+            <span className="font-medium text-slate-600">
+              {assessed ? 'Evaluación completa' : 'Sin evaluación'}
+            </span>
+          )}
+          <span className="font-semibold text-slate-700">
+            {assessed} de {total}
+            {!compact &&
+              (total === 1 ? ' activo evaluado' : ' activos evaluados')}
+          </span>
+        </div>
+      )}
+      <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+        {pending > 0 && (
           <span>
-            {metrics.assessed_assets} de {count}{' '}
-            {count === 1 ? 'activo evaluado' : 'activos evaluados'}{' '}
-            <strong className="whitespace-nowrap text-slate-700">
-              ({percent((100 * metrics.assessed_assets) / count)})
-            </strong>
+            {pending} {pending === 1 ? 'pendiente' : 'pendientes'}
+          </span>
+        )}
+        {snapshot?.day ? (
+          <span>
+            {pending > 0 && '· '}Cierre del {formatDate(snapshot.day)}
           </span>
         ) : (
-          <span>
-            {snapshot?.day ? 'Sin evaluación' : 'Pendiente del primer cierre'}
-          </span>
+          !total && <span>Pendiente del primer cierre</span>
         )}
         {snapshot?.pending && (
           <span className="font-semibold text-amber-900">Cierre pendiente</span>
         )}
-        {snapshot &&
+        {!compact &&
+          snapshot &&
           snapshot.revision > 1 &&
-          (compact || !snapshot.correction) && (
-            <span className="ml-2 rounded-md bg-amber-50 px-2 py-1 font-semibold text-amber-900">
+          !snapshot.correction && (
+            <span className="rounded-md bg-amber-50 px-2 py-1 font-semibold text-amber-900">
               Recalculado
             </span>
           )}
