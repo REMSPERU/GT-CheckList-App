@@ -3,7 +3,9 @@
 import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import type { ChecklistAsset } from '@/lib/checklist-components';
+import { plantMembers, type Settings } from '@/lib/operation-weights';
+import { OperationHistory } from './operation-history';
+import { OperationBreakdown } from './operation-breakdown';
 import type { HvacSnapshot } from '@/lib/hvac-services';
 import { operationHref } from '@/lib/property-checklist-routes';
 import { getSupabaseClient } from '@/lib/supabase-browser';
@@ -17,6 +19,15 @@ const ChecklistWeights = dynamic(() => import('./checklist-weights'));
 const ServiceReport = dynamic(() => import('./hvac-service-report'));
 const PlantSettings = dynamic(() => import('./hvac-requirements'));
 
+function serviceUnits(units: HvacSnapshot['units']) {
+  const members = units.filter(u => u.family);
+  const total = members.reduce((sum, u) => sum + (u.weight ?? 0), 0);
+  return members.map(u => ({
+    ...u,
+    weight: total ? ((u.weight ?? 0) * 100) / total : null,
+  }));
+}
+
 interface Overview {
   metrics?: PropertyHvacOperability;
   snapshot: HvacSnapshot | null;
@@ -24,28 +35,22 @@ interface Overview {
 
 export default function PropertyOperation({
   propertyId,
-  assets,
   section,
   canManage,
 }: {
   propertyId: string;
-  assets: ChecklistAsset[];
   section: string | null;
   canManage: boolean;
 }) {
   const [report, setReport] = useState<Overview>();
   const [retry, setRetry] = useState(0);
   const [error, setError] = useState(false);
-  const [hasPlant, setHasPlant] = useState(false);
-  const configured =
-    canManage &&
-    (section === 'ponderaciones' ? hasPlant : !!report?.snapshot?.hvac);
+  const [settings, setSettings] = useState<Settings>();
+  const configured = canManage && !!(settings?.hvac || report?.snapshot?.hvac);
   const active =
-    canManage && section === 'ponderaciones'
-      ? 'ponderaciones'
-      : canManage && section === 'respaldo' && configured
-        ? 'respaldo'
-        : 'resumen';
+    canManage && (section === 'ponderaciones' || section === 'respaldo')
+      ? section
+      : 'resumen';
   useEffect(() => {
     let stopped = false,
       pending = false;
@@ -54,16 +59,13 @@ export default function PropertyOperation({
       pending = true;
       try {
         const db = getSupabaseClient();
-        if (canManage && section === 'ponderaciones') {
-          // The weight editor fetches the readings itself. Only check whether to show the plant link.
-          const { data, error } = await db
-            .from('checklist_hvac_requirements')
-            .select('property_id')
-            .eq('property_id', propertyId)
-            .maybeSingle();
-          if (error) throw error;
+        if (active !== 'resumen') {
+          const { data, error } = await db.rpc('get_operation_settings', {
+            p_property: propertyId,
+          });
+          if (error || !data) throw error;
           if (!stopped) {
-            setHasPlant(!!data);
+            setSettings(data);
             setError(false);
           }
           return;
@@ -86,7 +88,7 @@ export default function PropertyOperation({
     const visible = () => {
       if (document.visibilityState === 'visible') void refresh();
     };
-    if (section === 'respaldo' || section === 'ponderaciones')
+    if (active !== 'resumen')
       return () => {
         stopped = true;
       };
@@ -97,7 +99,7 @@ export default function PropertyOperation({
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', visible);
     };
-  }, [propertyId, canManage, section, retry]);
+  }, [propertyId, canManage, active, retry]);
   const links = [
     { id: 'resumen', label: 'Resumen' },
     { id: 'ponderaciones', label: 'Ponderaciones' },
@@ -133,26 +135,42 @@ export default function PropertyOperation({
           </button>
         </p>
       )}
-      {active === 'ponderaciones' ? (
-        <ChecklistWeights propertyId={propertyId} assets={assets} />
+      {active !== 'resumen' ? (
+        !settings ? (
+          !error && <p role="status">Cargando configuración…</p>
+        ) : active === 'ponderaciones' ? (
+          <ChecklistWeights propertyId={propertyId} settings={settings} />
+        ) : settings.hvac ? (
+          <PlantSettings
+            propertyId={propertyId}
+            initial={settings.hvac}
+            units={plantMembers(settings.assets)}
+            version={settings.version}
+            onSaved={() => setRetry(n => n + 1)}
+          />
+        ) : (
+          <p>Sin configuración de respaldo.</p>
+        )
       ) : !report ? (
         !error && <p role="status">Cargando operatividad…</p>
-      ) : active === 'respaldo' && report.snapshot?.hvac ? (
-        <PlantSettings
-          propertyId={propertyId}
-          initial={report.snapshot.hvac}
-          units={report.snapshot.units}
-          version={report.snapshot.version}
-          onSaved={() => setRetry(n => n + 1)}
-        />
       ) : (
         <>
           <PropertyMetrics metrics={report.metrics} />
+          {report.snapshot && (
+            <OperationBreakdown units={report.snapshot.units} />
+          )}
+          {canManage && (
+            <OperationHistory
+              propertyId={propertyId}
+              snapshot={report.snapshot}
+              percentNow={report.metrics?.percent ?? null}
+            />
+          )}
           {canManage && report.snapshot?.hvac && (
             <ServiceReport
               propertyId={propertyId}
               plan={report.snapshot.hvac}
-              units={report.snapshot.units}
+              units={serviceUnits(report.snapshot.units)}
             />
           )}
         </>

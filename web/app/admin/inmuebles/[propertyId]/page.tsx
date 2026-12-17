@@ -1012,7 +1012,6 @@ function PropertyDetailContent() {
         <PropertyOperation
           key={property.id + ':' + (legacyWeights ? 'ponderaciones' : searchParams.get('section'))}
           propertyId={property.id}
-          assets={equipos}
           canManage={canManage}
           section={legacyWeights ? 'ponderaciones' : searchParams.get('section')}
         />

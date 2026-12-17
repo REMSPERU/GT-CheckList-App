@@ -1,0 +1,68 @@
+# Operatividad del inmueble
+
+Acuerdos de Gestión Técnica · 16 de diciembre de 2026
+
+**Inmuebles** se ordena inicialmente de mayor a menor operatividad. Los inmuebles sin resultado aparecen al final. Cada tarjeta muestra la operatividad y el porcentaje de activos evaluados por cantidad. Si hay resultados y aún faltan activos, indica «Evaluación parcial». En **Inmuebles → Inmueble seleccionado → Operatividad** se consulta también el peso evaluado y su desglose por categoría. En **Ponderaciones** se configuran los pesos del próximo cierre. **Checklists → Cumplimiento** sigue el trabajo programado durante el día.
+
+## Cómo leer el detalle
+
+En **Operatividad por categoría**, la columna **Evaluados** cuenta activos con peso positivo y resultado. **Operatividad** es el promedio ponderado de esos activos dentro de la categoría. **Puntos perdidos** indica cuánto le falta al inmueble para llegar al 100 % por el resultado de esa categoría. Al desplegarla se ven los equipos que más puntos restan, su estado y su nota.
+
+Por ejemplo, si una bomba obtiene 80 % y representa el 10 % del peso evaluado, resta 2 puntos al inmueble. Para cada activo se calcula `(100 − nota) × peso del activo / peso evaluado del inmueble`. Los pendientes no restan puntos. Una categoría sin resultados muestra «Sin evaluar». El orden y las sumas usan valores sin redondear.
+
+## Qué representa cada cifra
+
+| Indicador | Cálculo |
+| --- | --- |
+| Operatividad evaluada | Suma de los puntajes multiplicados por su peso, dividida entre la suma de los pesos evaluados. Sin evaluaciones se muestra «—». |
+| Peso evaluado | Porcentaje del peso total del inmueble que tiene resultado válido en el período. Con activos ponderados y ninguna evaluación vale 0 %. |
+| Activos evaluados | Cantidad de equipos físicos con resultado y peso positivo sobre el total con peso positivo. Cada equipo se cuenta una sola vez. Junto al conteo aparece su porcentaje por cantidad. Por ejemplo, 89 de 137 equivale al 64,96 % de los activos. |
+| Cumplimiento | Cuenta las tareas programadas, incluso las pendientes. Mantiene las estadísticas de entregas a tiempo, fuera de plazo, pendientes y vencidas. Un activo puede tener varias tareas. |
+
+Si dos equipos pesan 80 % y 20 % y solo se evaluó el segundo con una nota de 90 %, la operatividad evaluada es **90 %**, el peso evaluado es **20 %** y hay **1 de 2** activos evaluados. Los 80 puntos de peso restantes están pendientes. El aporte conocido es 18 puntos sobre el total del inmueble. Los pendientes no se califican como fallas. El desglose por categoría indica cuántos activos se evaluaron y cuánto peso suman dentro del inmueble.
+
+## Distribución del peso
+
+1. El inmueble representa 100 %. Una categoría corresponde al sistema o especialidad del catálogo. Cada subcategoría corresponde al tipo de equipo o a una familia ya agrupada por GT.
+2. El superadministrador puede asignar porcentajes de categoría y subcategoría por inmueble. En cada nivel se divide cada porcentaje positivo por la suma de los positivos del mismo grupo. Ejemplo con 40, 30, 10 y un campo vacío, los pesos efectivos quedan en 50 %, 37,5 %, 12,5 % y 0 %.
+3. Si todos los campos están vacíos, el reparto es equitativo. Un cero explícito excluye esa entrada. Cuando solo hay ceros y vacíos se reparte entre los vacíos. Si se excluye todo, el grupo queda sin peso.
+4. Una categoría sin equipos activos queda fuera. La baja de un equipo redistribuye su peso y el alta lo incorpora a partir del siguiente cierre. Si el tipo del activo tiene una única familia GT identificable en ese inmueble, el activo nuevo la hereda. Si hay varias se usa su tipo hasta revisar la asignación.
+5. Cada activo tiene peso relativo **1**. Su peso en el inmueble es el peso efectivo de la categoría multiplicado por la proporción de la subcategoría y dividido entre sus activos. Un equipo sin evaluación conserva ese peso para medir la cobertura y queda fuera del promedio. Los pesos efectivos se redondean solo para presentación.
+6. Se mantienen los porcentajes y agrupaciones GT existentes. La capacidad física en TR se utiliza únicamente en el informe técnico de demanda. No modifica la distribución equitativa.
+7. La alternativa **Personalizada** queda bloqueada en la web y las funciones anteriores de escritura por activo quedan cerradas a los usuarios. La [configuración de referencia](operability.example.json) está desconectada. El cálculo de referencia en [assetShares](../web/lib/operation-weights.ts) admite factores positivos por ID. Activarla requeriría una nueva versión del cálculo de cierre y permisos de escritura.
+
+## Puntaje y estado
+
+| Situación | Resultado |
+| --- | --- |
+| Operativo | Peso de respuestas conformes dividido por el peso de preguntas aplicables. Al retirar una pregunta, el resto se normaliza proporcionalmente. |
+| Todas las preguntas excluidas o sin peso aplicable | Sin evaluación. |
+| Standby registrado | 100 %. Es un equipo de respaldo. Basta registrar el estado con las evidencias habituales, sin contestar las preguntas ni exigir otra confirmación. La ausencia de respuesta por sí sola nunca se interpreta como standby. |
+| Inoperativo | 0 % evaluado. Su peso sí reduce el promedio. |
+| Equipo dado de baja | Se excluye. |
+| Equipo con subcomponentes | Se promedian los componentes activos con peso 1 cada uno. Se omite la ficha padre. Si falta un resultado, el equipo queda pendiente, salvo que algún componente esté inoperativo. En ese caso todo el equipo vale 0 %. |
+| Pregunta con respuesta negativa | Descuenta su peso. La posibilidad de preguntas críticas queda como propuesta. |
+
+La existencia de una reserva no borra la falla de otro equipo. Con tres bombas iguales, una operativa al 100 %, una en standby y otra inoperativa, la nota de los equipos es **66,67 %**. Si bastan dos para atender la demanda, el servicio puede seguir cubierto al 100 %. Ese indicador técnico se mantiene separado.
+
+## Cierre diario y períodos
+
+- Rige la hora de Lima. A las 00:00 del 13 se cierra el 12 y ese resultado se muestra durante el 13. Un registro exactamente a las 00:00 ya pertenece al día nuevo.
+- Cada equipo o componente aporta su última respuesta ordinaria del período vigente al finalizar el día evaluado. Se respetan la programación y su fecha de inicio. La ventana para llenar el checklist puede ser más corta que su frecuencia.
+- En una semana, 15 de 30 registrados al tercer día y dos más el cuarto dan 17 de 30 al cierre del cuarto día. En la nueva semana se empieza de nuevo. Si el lunes se hacen dos, el martes se muestran los resultados de esos dos. Se conserva el historial anterior.
+- Se aplica el mismo principio a las frecuencias diaria, interdiaria, quincenal y mensual. Los meses cortos respetan el último día posible del mes. El cambio de período no habilita el llenado retroactivo.
+- Los checklists extraordinarios y las inspecciones del ambiente se registran por separado. La operatividad usa las programaciones ordinarias de equipos y componentes.
+
+## Sincronizaciones posteriores al cierre
+
+El detalle de la respuesta conserva la hora de **registro** en el dispositivo y la de **sincronización** en el servidor. El cierre también guarda la hora del cálculo, su versión de ponderaciones, el inventario, la composición y los resultados utilizados.
+
+Si un técnico registra el 12 a las 23:50 y sincroniza el 13 a las 00:10, se revisa el cierre del 12. Se agrega una revisión cuando la respuesta pasa a ser la última válida para ese cierre. Si se sincroniza varios días después, se revisan todos los cierres afectados del mismo período, hasta que una respuesta posterior la sustituya. El proceso conserva los pesos e integrantes originales. Reintentar el envío o recibir una respuesta más antigua que la ya utilizada no duplica el resultado.
+
+**Historial de cierres** muestra el original y las revisiones, con el motivo, el equipo, el vínculo a la respuesta, los horarios y el resultado. La consulta detallada está reservada al superadministrador. El resto de usuarios autorizados ve el indicador de recálculo del inmueble.
+
+## Verificación técnica
+
+Las migraciones del 16 de diciembre separan la distribución, el cierre y la tarea programada. El primer cierre se genera en la siguiente medianoche. La tarea de pg_cron se ejecuta cada minuto para revisar sincronizaciones y reintentar un cierre pendiente, con una sola ejecución simultánea y un único original por día. Si se retrasa, la web conserva la última fecha disponible y señala el cierre pendiente. Se recuperan los días faltantes en orden. Si antes de esa recuperación se cambia el inventario, una programación o un peso, primero se cierran los días pendientes con la configuración anterior. El histórico comienza al activar la función.
+
+La prueba local `node scripts/qa/operability-daily.cjs` necesita `@electric-sql/pglite` disponible en Node. Crea una base temporal sin credenciales. Ejercita los cálculos, los cambios de semana, las revisiones y los permisos. La activación de pg_cron se comprueba por separado en el entorno de destino.

@@ -26,7 +26,7 @@ import {
   getAnswerWeight,
   getChecklistWeightedScore,
 } from '@/utils/checklist-score';
-import { formatDateTime } from '@/utils/date';
+import { formatDateTime, limaTimestamp } from '@/utils/date';
 
 type AnswerFilter = 'all' | 'observed' | 'unanswered' | 'photos';
 
@@ -172,7 +172,7 @@ function AdminChecklistResponseDetailContent() {
                   : 'text-emerald-800'
               }`}>
               {response.estado_operatividad === 'stand_by'
-                ? <span className="text-lg">{response.stand_by_verificado ? 'Stand by verificado' : 'Stand by sin verificar'}</span>
+                ? <span className="text-lg">Stand by · 100 %</span>
                 : weightedScore.percent === null
                 ? 'No aplica'
                 : `${formatWeight(weightedScore.percent)}%`}
@@ -249,10 +249,18 @@ function AdminChecklistResponseDetailContent() {
             </div>
             <div className="flex flex-col">
               <span className="font-bold text-slate-500 uppercase tracking-wider text-[9px]">
-                Término
+                Registro (Lima)
               </span>
               <span className="font-semibold text-slate-700">
-                {formatDateTime(response.submitted_at)}
+                {limaTimestamp(response.submitted_at)}
+              </span>
+            </div>
+            <div className="flex flex-col">
+              <span className="font-bold text-slate-500 uppercase tracking-wider text-[9px]">
+                Sincronización (Lima)
+              </span>
+              <span className="font-semibold text-slate-700">
+                {limaTimestamp(response.received_at)}
               </span>
             </div>
             <div className="flex flex-col col-span-2">

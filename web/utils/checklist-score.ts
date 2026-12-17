@@ -48,7 +48,7 @@ export function getChecklistWeightedScore(
       total: 0,
       earned: 0,
       lost: 0,
-      percent: null,
+      percent: 100,
     };
   }
 
