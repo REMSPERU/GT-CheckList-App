@@ -19,7 +19,7 @@ export function PropertyMetrics({
   const assessed = metrics?.assessed_assets ?? 0;
   const pending = total - assessed;
   const partial = assessed > 0 && pending > 0;
-  const showWeight = !compact && metrics?.basis !== 'assets';
+  const showWeight = !compact && metrics?.basis === 'weight';
   const bars = [
     {
       label: 'Operatividad',
@@ -37,13 +37,6 @@ export function PropertyMetrics({
       color: 'bg-sky-600',
     },
   ];
-  if (showWeight) {
-    bars.push({
-      label: 'Peso evaluado',
-      value: metrics?.coverage ?? null,
-      color: 'bg-slate-500',
-    });
-  }
 
   return (
     <section
@@ -54,11 +47,7 @@ export function PropertyMetrics({
       }>
       <div
         className={
-          compact
-            ? 'grid grid-cols-2 gap-3'
-            : showWeight
-              ? 'grid gap-4 sm:grid-cols-3 sm:gap-6'
-              : 'grid gap-4 sm:grid-cols-2 sm:gap-6'
+          compact ? 'grid grid-cols-2 gap-3' : 'grid grid-cols-2 gap-4 sm:gap-6'
         }>
         {bars.map(b => (
           <div key={b.label} className="flex min-w-0 flex-col">
@@ -106,10 +95,27 @@ export function PropertyMetrics({
           )}
           <span className="font-semibold text-slate-700">
             {assessed} de {total}
-            {!compact &&
-              (total === 1 ? ' activo evaluado' : ' activos evaluados')}
+            {!compact && (total === 1 ? ' activo' : ' activos')}
           </span>
         </div>
+      )}
+      {showWeight && assessed === 0 && metrics.coverage != null && (
+        <p className="mt-2 text-sm text-slate-600">
+          Peso evaluado {percent(metrics.coverage)}
+        </p>
+      )}
+      {showWeight && assessed > 0 && metrics.coverage != null && (
+        <p className="mt-2 text-sm text-slate-600">
+          <span className="sr-only">Peso evaluado. </span>
+          {assessed === 1
+            ? 'El activo evaluado representa'
+            : 'Los ' + assessed + ' activos evaluados representan'}{' '}
+          el{' '}
+          <strong className="text-emerald-950">
+            {percent(metrics.coverage)}
+          </strong>{' '}
+          del peso del inmueble.
+        </p>
       )}
       <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
         {pending > 0 && (

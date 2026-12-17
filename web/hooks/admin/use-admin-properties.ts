@@ -47,32 +47,24 @@ export function useAdminProperties() {
   const [items, setItems] = useState<AdminPropertyRow[]>([]);
   const [operability, setOperability] = useState<Record<string, PropertyHvacOperability>>({});
   const [operabilityUnavailable, setOperabilityUnavailable] = useState(false);
-  const [operabilityOrder, setOperabilityOrder] = useState('');
+  const [operabilityOrder, setOperabilityOrder] = useState('desc');
   const [search, setSearch] = useState(initialSearch);
-  const [status, setStatus] = useState<PropertyStatusFilter>(() =>
-    readStatusParam(searchParams.get('status')),
-  );
-  const [equipmentTypeId, setEquipmentTypeId] = useState(() => searchParams.get('eqType') || '');
+  const status = readStatusParam(searchParams.get('status'));
+  const equipmentTypeId = searchParams.get('eqType') || '';
   const [equipmentTypes, setEquipmentTypes] = useState<AdminEquipmentTypeRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [uploadingImageId, setUploadingImageId] = useState<string | null>(null);
   const debouncedSearch = useDebouncedValue(search, 250);
 
-  // Synchronize URL search params to React state (handles back/forward navigation)
+  // Only the editable search text needs a local copy while typing.
   useEffect(() => {
     const searchVal = searchParams.get('search') || '';
     if (searchVal !== lastKnownUrlSearchRef.current) {
       lastKnownUrlSearchRef.current = searchVal;
       setSearch(searchVal);
     }
-
-    const statusVal = readStatusParam(searchParams.get('status'));
-    if (statusVal !== status) setStatus(statusVal);
-
-    const eqTypeVal = searchParams.get('eqType') || '';
-    if (eqTypeVal !== equipmentTypeId) setEquipmentTypeId(eqTypeVal);
-  }, [searchParams, status, equipmentTypeId]);
+  }, [searchParams]);
 
   // Synchronize debounced search text back to URL
   useEffect(() => {
@@ -219,12 +211,10 @@ export function useAdminProperties() {
   };
 
   function handleStatusChange(nextStatus: PropertyStatusFilter) {
-    setStatus(nextStatus);
     updateUrlParams({ status: nextStatus === 'inactive' ? 'inactive' : null });
   }
 
   function handleEquipmentTypeChange(nextEquipmentTypeId: string) {
-    setEquipmentTypeId(nextEquipmentTypeId);
     updateUrlParams({ eqType: nextEquipmentTypeId || null });
   }
 

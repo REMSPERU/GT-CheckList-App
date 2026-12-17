@@ -2,7 +2,13 @@
 
 Acuerdos de Gestión Técnica · 16 de diciembre de 2026
 
-La tarjeta de **Inmuebles** muestra la operatividad y el porcentaje de activos evaluados por cantidad. Si hay resultados y aún faltan activos, indica «Evaluación parcial». En **Inmuebles → Inmueble seleccionado → Operatividad** se consulta también el peso evaluado y su desglose por categoría. En **Ponderaciones** se configuran los pesos del próximo cierre. **Checklists → Cumplimiento** sigue el trabajo programado durante el día.
+**Inmuebles** se ordena inicialmente de mayor a menor operatividad. Los inmuebles sin resultado aparecen al final. Cada tarjeta muestra la operatividad y el porcentaje de activos evaluados por cantidad. Si hay resultados y aún faltan activos, indica «Evaluación parcial». En **Inmuebles → Inmueble seleccionado → Operatividad** se consulta también el peso evaluado y su desglose por categoría. En **Ponderaciones** se configuran los pesos del próximo cierre. **Checklists → Cumplimiento** sigue el trabajo programado durante el día.
+
+## Cómo leer el detalle
+
+En **Operatividad por categoría**, la columna **Evaluados** cuenta activos con peso positivo y resultado. **Operatividad** es el promedio ponderado de esos activos dentro de la categoría. **Puntos perdidos** indica cuánto le falta al inmueble para llegar al 100 % por el resultado de esa categoría. Al desplegarla se ven los equipos que más puntos restan, su estado y su nota.
+
+Por ejemplo, si una bomba obtiene 80 % y representa el 10 % del peso evaluado, resta 2 puntos al inmueble. Para cada activo se calcula `(100 − nota) × peso del activo / peso evaluado del inmueble`. Los pendientes no restan puntos. Una categoría sin resultados muestra «Sin evaluar». El orden y las sumas usan valores sin redondear.
 
 ## Qué representa cada cifra
 

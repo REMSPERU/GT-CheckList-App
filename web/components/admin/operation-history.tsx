@@ -2,8 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import type { Correction, HvacSnapshot, HvacUnit } from '@/lib/hvac-services';
-import { unitLabels } from '@/lib/hvac-services';
+import type { Correction, HvacSnapshot } from '@/lib/hvac-services';
 import { operationHref } from '@/lib/property-checklist-routes';
 import { getSupabaseClient } from '@/lib/supabase-browser';
 import { formatDate, limaTimestamp } from '@/utils/date';
@@ -154,82 +153,6 @@ export function OperationHistory({
           </>
         )}
       </details>
-    </section>
-  );
-}
-
-function percentFor(units: HvacUnit[]) {
-  let total = 0,
-    points = 0;
-  for (const u of units)
-    if (u.score !== null && u.weight) {
-      total += u.weight;
-      points += u.weight * u.score;
-    }
-  return percent(total ? points / total : null);
-}
-
-function GroupCoverage({ items }: { items: HvacUnit[] }) {
-  const eligible = items.filter(u => (u.weight ?? 0) > 0);
-  const assessed = eligible.filter(u => u.score !== null);
-  const weight = (units: HvacUnit[]) =>
-    units.reduce((total, u) => total + (u.weight ?? 0), 0);
-  return (
-    <span className="mt-1 block text-xs text-slate-600 tabular-nums">
-      {eligible.length ? (
-        <>
-          {assessed.length} de {eligible.length} evaluados · Peso evaluado{' '}
-          {percent(weight(assessed))} de {percent(weight(eligible))}
-        </>
-      ) : (
-        'Sin peso asignado'
-      )}
-    </span>
-  );
-}
-
-export function ClosedGroups({ units }: { units: HvacUnit[] }) {
-  if (!units.length) return null;
-  const groups = new Map<string, HvacUnit[]>();
-  for (const unit of units) {
-    const key = unit.system_name + ' · ' + unit.group_name;
-    const items = groups.get(key) ?? [];
-    items.push(unit);
-    groups.set(key, items);
-  }
-  return (
-    <section className={surface}>
-      <h3 className="mb-3 font-bold text-emerald-950">
-        Resultado por categoría
-      </h3>
-      {Array.from(groups)
-        .sort(([a], [b]) => a.localeCompare(b, 'es'))
-        .map(([title, items]) => (
-          <details key={title} className="border-t border-slate-100 py-3">
-            <summary className="cursor-pointer">
-              <strong className="float-right tabular-nums text-emerald-950">
-                {percentFor(items)}
-              </strong>
-              {title}
-              <GroupCoverage items={items} />
-            </summary>
-            <div className="mt-2 divide-y divide-slate-200 rounded-lg bg-slate-50 px-3 text-xs">
-              {items.map(u => (
-                <div
-                  key={u.id}
-                  className="flex flex-wrap justify-between gap-2 py-2">
-                  <span>
-                    {u.code || 'Sin código'} · {unitLabels[u.state]}
-                  </span>
-                  <span className="tabular-nums">
-                    Peso {percent(u.weight)} ·{' '}
-                    <strong>{percent(u.score)}</strong>
-                  </span>
-                </div>
-              ))}
-            </div>
-          </details>
-        ))}
     </section>
   );
 }

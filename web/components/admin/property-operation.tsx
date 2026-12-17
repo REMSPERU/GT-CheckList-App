@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { plantMembers, type Settings } from '@/lib/operation-weights';
-import { OperationHistory, ClosedGroups } from './operation-history';
+import { OperationHistory } from './operation-history';
+import { OperationBreakdown } from './operation-breakdown';
 import type { HvacSnapshot } from '@/lib/hvac-services';
 import { operationHref } from '@/lib/property-checklist-routes';
 import { getSupabaseClient } from '@/lib/supabase-browser';
@@ -155,6 +156,9 @@ export default function PropertyOperation({
       ) : (
         <>
           <PropertyMetrics metrics={report.metrics} />
+          {report.snapshot && (
+            <OperationBreakdown units={report.snapshot.units} />
+          )}
           {canManage && (
             <OperationHistory
               propertyId={propertyId}
@@ -162,7 +166,6 @@ export default function PropertyOperation({
               percentNow={report.metrics?.percent ?? null}
             />
           )}
-          {report.snapshot && <ClosedGroups units={report.snapshot.units} />}
           {canManage && report.snapshot?.hvac && (
             <ServiceReport
               propertyId={propertyId}
