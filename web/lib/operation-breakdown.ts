@@ -39,7 +39,7 @@ export function operationBreakdown(units: HvacUnit[]) {
       0,
     );
     const weight = items.reduce((sum, i) => sum + i.weight, 0);
-    const points = items.reduce(
+    const weightedSum = items.reduce(
       (sum, i) => sum + i.weight * (i.unit.score ?? 0),
       0,
     );
@@ -50,7 +50,7 @@ export function operationBreakdown(units: HvacUnit[]) {
       total: members.filter(u => (u.weight ?? 0) > 0).length,
       assessed: items.filter(i => i.weight > 0).length,
       down: items.filter(i => i.weight > 0 && i.unit.state === 'down').length,
-      score: weight ? points / weight : null,
+      score: weight ? weightedSum / weight : null,
       loss: weight ? items.reduce((sum, i) => sum + (i.loss ?? 0), 0) : null,
       weight,
       totalWeight,

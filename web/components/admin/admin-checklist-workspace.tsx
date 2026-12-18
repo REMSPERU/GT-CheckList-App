@@ -531,7 +531,7 @@ export function AdminChecklistContent({ routeTab, property, assets }: AdminCheck
                 />
               </label>
               <label className="grid gap-1.5 text-sm font-bold text-slate-700">
-                Ponderado
+                Peso (%)
                 <input
                   className="min-h-11 rounded-[10px] border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
                   type="number"

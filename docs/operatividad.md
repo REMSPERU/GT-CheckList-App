@@ -6,32 +6,34 @@ Acuerdos de Gestión Técnica · 16 de diciembre de 2026
 
 ## Cómo leer el detalle
 
-En **Operatividad por categoría**, la columna **Evaluados** cuenta activos con peso positivo y resultado. **Operatividad** es el promedio ponderado de esos activos dentro de la categoría. **Puntos perdidos** indica cuánto le falta al inmueble para llegar al 100 % por el resultado de esa categoría. Al desplegarla se ven los equipos que más puntos restan, su estado y su nota.
+Los resultados de checklist, los pesos y el impacto sobre la operatividad se expresan siempre en porcentajes. Los recuentos de equipos se muestran por separado.
 
-Por ejemplo, si una bomba obtiene 80 % y representa el 10 % del peso evaluado, resta 2 puntos al inmueble. Para cada activo se calcula `(100 − nota) × peso del activo / peso evaluado del inmueble`. Los pendientes no restan puntos. Una categoría sin resultados muestra «Sin evaluar». El orden y las sumas usan valores sin redondear.
+En **Operatividad por categoría**, la columna **Evaluados** cuenta activos con peso positivo y resultado. **Operatividad** es el promedio ponderado de esos activos dentro de la categoría. **Impacto** muestra la reducción respecto del máximo del inmueble (100 %). Al desplegar una categoría se ven sus equipos, estado, resultado e impacto individual.
+
+Una bomba que alcanza el 80 % y representa el 10 % del peso evaluado tiene un impacto de −2 % en el inmueble. Si los demás equipos evaluados están al 100 %, el resultado del cierre es 98 %. El impacto de cada activo se calcula como `(resultado del activo − 100 %) × peso del activo / peso evaluado del inmueble`. Solo se consideran los equipos evaluados con peso positivo. Una categoría sin resultados muestra «Sin evaluar». El orden y las sumas usan valores sin redondear.
 
 ## Qué representa cada cifra
 
 | Indicador | Cálculo |
 | --- | --- |
-| Operatividad evaluada | Suma de los puntajes multiplicados por su peso, dividida entre la suma de los pesos evaluados. Sin evaluaciones se muestra «—». |
+| Operatividad evaluada | Suma de los porcentajes de operatividad de cada equipo multiplicados por su peso, dividida entre la suma de los pesos evaluados. Sin evaluaciones se muestra «—». |
 | Peso evaluado | Porcentaje del peso total del inmueble que tiene resultado válido en el período. Con activos ponderados y ninguna evaluación vale 0 %. |
 | Activos evaluados | Cantidad de equipos físicos con resultado y peso positivo sobre el total con peso positivo. Cada equipo se cuenta una sola vez. Junto al conteo aparece su porcentaje por cantidad. Por ejemplo, 89 de 137 equivale al 64,96 % de los activos. |
 | Cumplimiento | Cuenta las tareas programadas, incluso las pendientes. Mantiene las estadísticas de entregas a tiempo, fuera de plazo, pendientes y vencidas. Un activo puede tener varias tareas. |
 
-Si dos equipos pesan 80 % y 20 % y solo se evaluó el segundo con una nota de 90 %, la operatividad evaluada es **90 %**, el peso evaluado es **20 %** y hay **1 de 2** activos evaluados. Los 80 puntos de peso restantes están pendientes. El aporte conocido es 18 puntos sobre el total del inmueble. Los pendientes no se califican como fallas. El desglose por categoría indica cuántos activos se evaluaron y cuánto peso suman dentro del inmueble.
+Si dos equipos pesan 80 % y 20 % y solo se evaluó el segundo con un resultado del 90 %, la operatividad evaluada es **90 %**, el peso evaluado es **20 %** y hay **1 de 2** activos evaluados. Queda pendiente el 80 % del peso del inmueble. Los pendientes no se califican como fallas. El desglose por categoría indica cuántos activos se evaluaron y cuánto peso suman dentro del inmueble.
 
 ## Distribución del peso
 
 1. El inmueble representa 100 %. Una categoría corresponde al sistema o especialidad del catálogo. Cada subcategoría corresponde al tipo de equipo o a una familia ya agrupada por GT.
-2. El superadministrador puede asignar porcentajes de categoría y subcategoría por inmueble. En cada nivel se divide cada porcentaje positivo por la suma de los positivos del mismo grupo. Ejemplo con 40, 30, 10 y un campo vacío, los pesos efectivos quedan en 50 %, 37,5 %, 12,5 % y 0 %.
+2. El superadministrador puede asignar porcentajes de categoría y subcategoría por inmueble. En cada nivel se divide cada porcentaje positivo por la suma de los positivos del mismo grupo. Ejemplo con 40 %, 30 %, 10 % y un campo vacío, los pesos efectivos quedan en 50 %, 37,5 %, 12,5 % y 0 %.
 3. Si todos los campos están vacíos, el reparto es equitativo. Un cero explícito excluye esa entrada. Cuando solo hay ceros y vacíos se reparte entre los vacíos. Si se excluye todo, el grupo queda sin peso.
 4. Una categoría sin equipos activos queda fuera. La baja de un equipo redistribuye su peso y el alta lo incorpora a partir del siguiente cierre. Si el tipo del activo tiene una única familia GT identificable en ese inmueble, el activo nuevo la hereda. Si hay varias se usa su tipo hasta revisar la asignación.
-5. Cada activo tiene peso relativo **1**. Su peso en el inmueble es el peso efectivo de la categoría multiplicado por la proporción de la subcategoría y dividido entre sus activos. Un equipo sin evaluación conserva ese peso para medir la cobertura y queda fuera del promedio. Los pesos efectivos se redondean solo para presentación.
+5. Los activos de la misma subcategoría reciben el mismo porcentaje. Su peso en el inmueble es el peso efectivo de la categoría multiplicado por la proporción de la subcategoría y dividido entre sus activos. Un equipo sin evaluación conserva ese peso para medir la cobertura y queda fuera del promedio. Los pesos efectivos se redondean solo para presentación.
 6. Se mantienen los porcentajes y agrupaciones GT existentes. La capacidad física en TR se utiliza únicamente en el informe técnico de demanda. No modifica la distribución equitativa.
 7. La alternativa **Personalizada** queda bloqueada en la web y las funciones anteriores de escritura por activo quedan cerradas a los usuarios. La [configuración de referencia](operability.example.json) está desconectada. El cálculo de referencia en [assetShares](../web/lib/operation-weights.ts) admite factores positivos por ID. Activarla requeriría una nueva versión del cálculo de cierre y permisos de escritura.
 
-## Puntaje y estado
+## Resultado y estado
 
 | Situación | Resultado |
 | --- | --- |
@@ -40,10 +42,10 @@ Si dos equipos pesan 80 % y 20 % y solo se evaluó el segundo con una nota de 90
 | Standby registrado | 100 %. Es un equipo de respaldo. Basta registrar el estado con las evidencias habituales, sin contestar las preguntas ni exigir otra confirmación. La ausencia de respuesta por sí sola nunca se interpreta como standby. |
 | Inoperativo | 0 % evaluado. Su peso sí reduce el promedio. |
 | Equipo dado de baja | Se excluye. |
-| Equipo con subcomponentes | Se promedian los componentes activos con peso 1 cada uno. Se omite la ficha padre. Si falta un resultado, el equipo queda pendiente, salvo que algún componente esté inoperativo. En ese caso todo el equipo vale 0 %. |
+| Equipo con subcomponentes | Cada componente activo tiene el mismo peso en el promedio. Se omite la ficha padre. Si falta un resultado, el equipo queda pendiente, salvo que algún componente esté inoperativo. En ese caso todo el equipo vale 0 %. |
 | Pregunta con respuesta negativa | Descuenta su peso. La posibilidad de preguntas críticas queda como propuesta. |
 
-La existencia de una reserva no borra la falla de otro equipo. Con tres bombas iguales, una operativa al 100 %, una en standby y otra inoperativa, la nota de los equipos es **66,67 %**. Si bastan dos para atender la demanda, el servicio puede seguir cubierto al 100 %. Ese indicador técnico se mantiene separado.
+La existencia de una reserva no borra la falla de otro equipo. Con tres bombas iguales, una operativa al 100 %, una en standby y otra inoperativa, la operatividad de los equipos es **66,67 %**. Si bastan dos para atender la demanda, el servicio puede seguir cubierto al 100 %. Ese indicador técnico se mantiene separado.
 
 ## Cierre diario y períodos
 

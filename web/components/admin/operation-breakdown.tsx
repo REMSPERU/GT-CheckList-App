@@ -4,12 +4,13 @@ import { type HvacUnit, unitLabels } from '@/lib/hvac-services';
 import { operationBreakdown } from '@/lib/operation-breakdown';
 import { percent } from './property-metrics';
 
-const number = new Intl.NumberFormat('es-PE', { maximumFractionDigits: 2 });
 const columns =
   'items-center gap-x-3 gap-y-1 grid-cols-[minmax(0,1fr)_auto] @min-[35rem]:grid-cols-[minmax(0,1fr)_6rem_7rem_8rem]';
 
-function points(value: number) {
-  return value > 0 && value < 0.01 ? 'menos de 0.01' : number.format(value);
+function impactPercent(loss: number | null) {
+  if (loss == null) return '—';
+  if (loss === 0) return percent(0);
+  return loss < 0.01 ? '< 0.01 %' : '−' + percent(loss);
 }
 
 function Impact({ loss }: { loss: number | null }) {
@@ -19,13 +20,8 @@ function Impact({ loss }: { loss: number | null }) {
         'text-right tabular-nums ' +
         (loss ? 'font-semibold text-amber-800' : 'text-slate-500')
       }>
-      {loss == null
-        ? '—'
-        : loss === 0
-          ? '0 pts'
-          : loss < 0.01
-            ? '< 0.01 pts'
-            : number.format(loss) + (loss === 1 ? ' pt' : ' pts')}
+      <span className="sr-only">Impacto en el inmueble </span>
+      {impactPercent(loss)}
     </span>
   );
 }
@@ -46,12 +42,11 @@ export function OperationBreakdown({ units }: { units: HvacUnit[] }) {
           <p className="mt-1 text-sm text-slate-600">
             {affected ? (
               <>
+                {affected} {affected === 1 ? 'activo' : 'activos'} por debajo
+                del 100 % · Impacto total{' '}
                 <strong className="font-semibold text-slate-800">
-                  {affected}{' '}
-                  {affected === 1 ? 'activo resta' : 'activos restan'}{' '}
-                  {points(loss)} {loss === 1 ? 'punto' : 'puntos'}
-                </strong>{' '}
-                al resultado del inmueble.
+                  {impactPercent(loss)}
+                </strong>
               </>
             ) : (
               'Todos los activos evaluados alcanzaron el 100 %.'
@@ -70,7 +65,7 @@ export function OperationBreakdown({ units }: { units: HvacUnit[] }) {
         </span>
         <span>Evaluados</span>
         <span>Operatividad</span>
-        <span>Puntos perdidos</span>
+        <span>Impacto</span>
       </div>
       {groups.map(group => (
         <details key={group.key} className="group border-t border-slate-200">
@@ -125,12 +120,9 @@ export function OperationBreakdown({ units }: { units: HvacUnit[] }) {
               )}
             </span>
             <span className="text-right text-xs @min-[35rem]:text-sm">
-              <span className="sr-only">Puntos perdidos </span>
-              {group.loss ? (
-                <span className="text-amber-800 @min-[35rem]:hidden">
-                  Resta{' '}
-                </span>
-              ) : null}
+              <span aria-hidden className="@min-[35rem]:hidden">
+                Impacto{' '}
+              </span>
               <Impact loss={group.loss} />
             </span>
           </summary>

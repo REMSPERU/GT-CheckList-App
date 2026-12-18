@@ -805,7 +805,7 @@ export function useAdminChecklist(
         (typeof weight !== 'number' || !Number.isFinite(weight) || weight <= 0)
       ) {
         throw new Error(
-          'Las preguntas activas deben tener un ponderado mayor a cero.',
+          'El peso de cada pregunta activa debe ser mayor al 0 %.',
         );
       }
       const supabase = getSupabaseClient();

@@ -819,7 +819,7 @@ export async function updateAdminChecklistQuestion(
       parsedWeight <= 0)
   ) {
     throw new Error(
-      'Las preguntas activas deben tener un ponderado mayor a cero.',
+      'El peso de cada pregunta activa debe ser mayor al 0 %.',
     );
   }
 

@@ -85,7 +85,7 @@ export default function ChecklistWeights({
           !Number.isFinite(n) || n < 0 || n > 100 || Number(n.toFixed(2)) !== n,
       )
     ) {
-      setError('Usa pesos de 0 a 100 con hasta dos decimales.');
+      setError('Usa porcentajes del 0 % al 100 % con hasta dos decimales.');
       return;
     }
     setBusy(true);
@@ -119,7 +119,7 @@ export default function ChecklistWeights({
           <div>
             <h2 className="font-bold text-emerald-950">Peso por activo</h2>
             <p className="text-xs text-slate-600">
-              Cada activo tiene peso 1 dentro de su grupo.
+              Los activos del mismo grupo tienen el mismo peso.
             </p>
           </div>
           <div

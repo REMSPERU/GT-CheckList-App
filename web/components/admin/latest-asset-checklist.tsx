@@ -149,7 +149,7 @@ function Score({ response }: { response: AdminChecklistResponseRow }) {
   const { percent } = getChecklistWeightedScore(response);
   if (response.estado_operatividad === 'stand_by')
     return <strong>Stand by · 100 %</strong>;
-  if (percent === null) return <strong>Sin puntaje</strong>;
+  if (percent === null) return <strong>Sin resultado</strong>;
   return (
     <strong
       className={
