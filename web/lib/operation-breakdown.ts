@@ -1,5 +1,11 @@
 import type { HvacUnit } from './hvac-services';
 
+export type OperationSummary = ReturnType<typeof operationBreakdown>;
+
+export function hasOperationalObservations(unit: HvacUnit) {
+  return unit.state === 'running' && unit.score != null && unit.score < 100;
+}
+
 function assessedWeight(unit: HvacUnit) {
   return unit.score == null ? 0 : Math.max(0, unit.weight ?? 0);
 }

@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { plantMembers, type Settings } from '@/lib/operation-weights';
+import { operationBreakdown } from '@/lib/operation-breakdown';
 import { OperationHistory } from './operation-history';
 import { OperationBreakdown } from './operation-breakdown';
 import type { HvacSnapshot } from '@/lib/hvac-services';
@@ -43,6 +44,11 @@ export default function PropertyOperation({
   canManage: boolean;
 }) {
   const [report, setReport] = useState<Overview>();
+  const units = canManage ? report?.snapshot?.units : undefined;
+  const breakdown = useMemo(
+    () => (units?.length ? operationBreakdown(units) : null),
+    [units],
+  );
   const [retry, setRetry] = useState(0);
   const [error, setError] = useState(false);
   const [settings, setSettings] = useState<Settings>();
@@ -155,10 +161,11 @@ export default function PropertyOperation({
         !error && <p role="status">Cargando operatividad…</p>
       ) : (
         <>
-          <PropertyMetrics metrics={report.metrics} />
-          {report.snapshot && (
-            <OperationBreakdown units={report.snapshot.units} />
-          )}
+          <PropertyMetrics
+            metrics={report.metrics}
+            groups={breakdown?.groups}
+          />
+          {breakdown && <OperationBreakdown breakdown={breakdown} />}
           {canManage && (
             <OperationHistory
               propertyId={propertyId}

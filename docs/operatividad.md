@@ -8,6 +8,10 @@ Acuerdos de Gestión Técnica · 16 de diciembre de 2026
 
 Los resultados de checklist, los pesos y el impacto sobre la operatividad se expresan siempre en porcentajes. Los recuentos de equipos se muestran por separado.
 
+Al abrir **Peso evaluado**, el superadministrador ve por categoría cuántos equipos se evaluaron, el peso total de la categoría y cuánto de ese peso ya se evaluó. La última columna suma el peso de los equipos con resultado, incluidos los inoperativos y los que están en *stand by*. Los porcentajes se redondean al mostrarse.
+
+**Operativo** es el estado del equipo. El filtro **Operativos con observaciones** muestra los operativos con un resultado inferior al 100 %, aunque no tengan un comentario escrito. **Inoperativos** se consulta por separado. Los filtros solo cambian la lista y mantienen los porcentajes del cierre.
+
 En **Operatividad por categoría**, la columna **Evaluados** cuenta activos con peso positivo y resultado. **Operatividad** es el promedio ponderado de esos activos dentro de la categoría. **Impacto** muestra la reducción respecto del máximo del inmueble (100 %). Al desplegar una categoría se ven sus equipos, estado, resultado e impacto individual.
 
 Una bomba que alcanza el 80 % y representa el 10 % del peso evaluado tiene un impacto de −2 % en el inmueble. Si los demás equipos evaluados están al 100 %, el resultado del cierre es 98 %. El impacto de cada activo se calcula como `(resultado del activo − 100 %) × peso del activo / peso evaluado del inmueble`. Solo se consideran los equipos evaluados con peso positivo. Una categoría sin resultados muestra «Sin evaluar». El orden y las sumas usan valores sin redondear.

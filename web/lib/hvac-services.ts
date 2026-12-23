@@ -37,7 +37,7 @@ export interface HvacSnapshot {
 }
 
 export const unitLabels = {
-  running: 'En marcha',
+  running: 'Operativo',
   reserve: 'Stand by',
   down: 'Inoperativo',
   missing: 'Sin verificación',

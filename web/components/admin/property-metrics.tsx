@@ -1,3 +1,5 @@
+import { ChevronDown } from 'lucide-react';
+import type { OperationSummary } from '@/lib/operation-breakdown';
 import { formatDate } from '@/utils/date';
 import type { PropertyHvacOperability } from '@/services/admin/properties.service';
 
@@ -9,9 +11,11 @@ export function percent(value: number | null | undefined) {
 export function PropertyMetrics({
   metrics,
   compact = false,
+  groups,
 }: {
   metrics?: PropertyHvacOperability;
   compact?: boolean;
+  groups?: OperationSummary['groups'];
 }) {
   const snapshot = metrics?.snapshot;
   const quality = metrics?.percent;
@@ -99,24 +103,19 @@ export function PropertyMetrics({
           </span>
         </div>
       )}
-      {showWeight && assessed === 0 && metrics.coverage != null && (
-        <p className="mt-2 text-sm text-slate-600">
-          Peso evaluado {percent(metrics.coverage)}
-        </p>
-      )}
-      {showWeight && assessed > 0 && metrics.coverage != null && (
-        <p className="mt-2 text-sm text-slate-600">
-          <span className="sr-only">Peso evaluado. </span>
-          {assessed === 1
-            ? 'El activo evaluado representa'
-            : 'Los ' + assessed + ' activos evaluados representan'}{' '}
-          el{' '}
-          <strong className="text-emerald-950">
-            {percent(metrics.coverage)}
-          </strong>{' '}
-          del peso del inmueble.
-        </p>
-      )}
+      {showWeight &&
+        metrics.coverage != null &&
+        (groups?.length ? (
+          <WeightDetails groups={groups} coverage={metrics.coverage} />
+        ) : (
+          <p className="mt-2 text-sm text-slate-600">
+            Peso evaluado{' '}
+            <strong className="text-emerald-950">
+              {percent(metrics.coverage)}
+            </strong>{' '}
+            del inmueble
+          </p>
+        ))}
       <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
         {pending > 0 && (
           <span>
@@ -143,5 +142,110 @@ export function PropertyMetrics({
           )}
       </div>
     </section>
+  );
+}
+
+function WeightDetails({
+  groups,
+  coverage,
+}: {
+  groups: OperationSummary['groups'];
+  coverage: number;
+}) {
+  const rows = groups
+    .filter(g => g.totalWeight > 0)
+    .sort(
+      (a, b) =>
+        b.weight - a.weight ||
+        b.totalWeight - a.totalWeight ||
+        a.name.localeCompare(b.name, 'es'),
+    );
+  const total = rows.reduce((sum, g) => sum + g.totalWeight, 0);
+  const pending = Math.max(0, total - coverage);
+  const multipleSystems = new Set(rows.map(g => g.system)).size > 1;
+  const weightText = (weight: number) =>
+    weight > 0 && weight < 0.005 ? '< 0.01 %' : percent(weight);
+  return (
+    <details className="group mt-3 border-t border-slate-200 text-sm text-slate-700 tabular-nums">
+      <summary className="flex cursor-pointer list-none items-center gap-2 py-3 font-semibold text-emerald-900 hover:underline focus-visible:outline-emerald-700 [&::-webkit-details-marker]:hidden">
+        Peso evaluado
+        <strong className="ml-auto text-emerald-950">
+          {percent(coverage)}
+        </strong>
+        <ChevronDown
+          size={16}
+          aria-hidden
+          className="-rotate-90 group-open:rotate-0"
+        />
+      </summary>
+      <div className="mb-3">
+        <div
+          aria-hidden="true"
+          className="h-1.5 overflow-hidden rounded-full bg-slate-200">
+          <div
+            className="h-full bg-emerald-700"
+            style={{ width: Math.min(100, coverage) + '%' }}
+          />
+        </div>
+        <div className="mt-1 text-right text-xs text-slate-600">
+          {percent(pending)} pendiente
+        </div>
+        <p className="mt-2 text-slate-600">
+          Se suma el peso de los equipos con resultado, incluidos los
+          inoperativos.
+        </p>
+      </div>
+      <table className="w-full table-fixed text-right text-xs sm:text-sm">
+        <thead className="border-y border-slate-200 text-slate-600">
+          <tr>
+            <th scope="col" className="w-1/2 py-2 text-left font-medium">
+              Categoría
+            </th>
+            <th scope="col" className="font-medium">
+              Peso total
+            </th>
+            <th scope="col" className="font-medium">
+              Evaluado
+            </th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100">
+          {rows.map(g => (
+            <tr key={g.key}>
+              <th
+                scope="row"
+                className="py-2 pr-2 text-left font-semibold break-words">
+                {g.name}
+                {multipleSystems && g.system && (
+                  <span className="block text-xs font-normal text-slate-500">
+                    {g.system}
+                  </span>
+                )}
+                <span className="block text-xs font-normal text-slate-600">
+                  {g.assessed} de {g.total}{' '}
+                  {g.total === 1 ? 'equipo' : 'equipos'}
+                </span>
+              </th>
+              <td>{weightText(g.totalWeight)}</td>
+              <td
+                className={
+                  g.weight ? 'font-semibold text-emerald-900' : 'text-slate-500'
+                }>
+                {weightText(g.weight)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot className="border-t border-slate-200 font-semibold">
+          <tr>
+            <th scope="row" className="py-2 text-left">
+              Inmueble
+            </th>
+            <td>{percent(total)}</td>
+            <td className="text-emerald-900">{percent(coverage)}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </details>
   );
 }
