@@ -8,16 +8,10 @@ import {
   hasOperationalObservations,
   type OperationSummary,
 } from '@/lib/operation-breakdown';
-import { percent } from './property-metrics';
+import { impactPercent, percent } from './property-metrics';
 
 const columns =
   'items-center gap-x-3 gap-y-1 grid-cols-[minmax(0,1fr)_auto] @min-[35rem]:grid-cols-[minmax(0,1fr)_6rem_7rem_8rem]';
-
-function impactPercent(loss: number | null) {
-  if (loss == null) return '—';
-  if (loss === 0) return percent(0);
-  return loss < 0.01 ? '< 0.01 %' : '−' + percent(loss);
-}
 
 function Impact({ loss }: { loss: number | null }) {
   return (

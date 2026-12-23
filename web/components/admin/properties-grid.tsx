@@ -1,23 +1,33 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { Building2, MapPin } from 'lucide-react';
+import { useState } from 'react';
+import { Building2 } from 'lucide-react';
+import { OperabilityRing, PropertySummary } from './property-summary';
+import { percent } from './property-metrics';
 
 import type { AdminPropertyRow } from '@/types/admin';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { PropertyMetrics } from './property-metrics';
+
 import type { PropertyHvacOperability } from '@/services/admin/properties.service';
 
 interface PropertiesGridProps {
+  list: boolean;
   items: AdminPropertyRow[];
   isLoading: boolean;
   operability: Record<string, PropertyHvacOperability>;
 }
 
 export function PropertiesGrid({
+  list,
   items,
   isLoading,
   operability,
 }: PropertiesGridProps) {
+  const [selected, setSelected] = useState<{
+    id: string;
+    down: boolean;
+  } | null>(null);
+  const current = items.find(p => p.id === selected?.id);
   if (isLoading) {
     return (
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-5">
@@ -57,18 +67,30 @@ export function PropertiesGrid({
 
   return (
     <>
-      <p className="m-0 text-sm font-bold text-slate-500">
-        {items.length} inmueble{items.length === 1 ? '' : 's'}
-      </p>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-5">
-        {items.map(item => (
+      <div
+        className={
+          list
+            ? 'divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white'
+            : 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-5'
+        }>
+        {items.map(property => (
           <PropertyCard
-            key={item.id}
-            property={item}
-            operability={operability[item.id]}
+            key={property.id}
+            property={property}
+            list={list}
+            operability={operability[property.id]}
+            open={down => setSelected({ id: property.id, down })}
           />
         ))}
       </div>
+      {selected && current && (
+        <PropertySummary
+          key={current.id}
+          property={current}
+          downOnly={selected.down}
+          onDismiss={() => setSelected(null)}
+        />
+      )}
     </>
   );
 }
@@ -96,71 +118,114 @@ function isNextImageSafe(url: string): boolean {
 function PropertyCard({
   property,
   operability,
+  open,
+  list,
 }: {
   property: AdminPropertyRow;
   operability?: PropertyHvacOperability;
+  open: (down: boolean) => void;
+  list: boolean;
 }) {
-  const useNextImage = property.image_url
-    ? isNextImageSafe(property.image_url)
-    : false;
-  const address = property.address?.trim();
-
+  const active = property.is_active !== false;
+  const value = operability?.percent;
+  const down = operability?.snapshot?.down_assets ?? 0;
+  const address = property.address?.trim() || property.city;
+  const image = property.image_url;
+  const photoClass =
+    'object-cover size-full scale-110 transition-transform duration-500 motion-safe:group-hover:scale-[1.14]';
+  const badge = !active ? (
+    <StatusBadge variant="inactive" />
+  ) : down > 0 ? (
+    <button
+      type="button"
+      onClick={() => open(true)}
+      aria-label={
+        down +
+        (down === 1 ? ' inoperativo en ' : ' inoperativos en ') +
+        property.name
+      }
+      className="inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-white px-2.5 text-xs font-semibold text-red-800 shadow-sm hover:underline focus-visible:outline-2 focus-visible:outline-red-700">
+      <span aria-hidden className="size-1.5 rounded-full bg-red-600" />
+      {down} {down === 1 ? 'inoperativo' : 'inoperativos'}
+    </button>
+  ) : null;
+  const metric = active && (
+    <button
+      type="button"
+      aria-label={
+        'Operatividad de ' +
+        property.name +
+        ', ' +
+        (value == null ? 'sin evaluación' : percent(value))
+      }
+      onClick={() => open(false)}
+      className={
+        list
+          ? 'min-h-10 px-1 font-semibold text-emerald-900 tabular-nums hover:underline'
+          : 'rounded-full bg-white p-1.5 shadow-md transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white'
+      }>
+      {list ? percent(value) : <OperabilityRing value={value} />}
+    </button>
+  );
+  const href = '/admin/inmuebles/' + property.id;
+  if (list)
+    return (
+      <article className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 hover:bg-slate-50">
+        <Link href={href} className="min-w-0 flex-1 basis-44 hover:underline">
+          <h3 className="text-sm font-semibold text-slate-900">
+            {property.name}
+          </h3>
+          <span className="text-xs text-slate-600">{address}</span>
+        </Link>
+        {badge}
+        {metric}
+      </article>
+    );
   return (
-    <Link
-      href={`/admin/inmuebles/${property.id}`}
-      className={`group flex min-w-0 flex-col overflow-hidden rounded-xl border border-[#d9e3de] bg-white text-inherit no-underline shadow-xs transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-700 ${
-        property.is_active === false
-          ? 'opacity-70 grayscale-[25%] hover:grayscale-0 hover:opacity-100'
-          : ''
-      }`}>
-      {/* Image section */}
-      <div className="relative aspect-[16/10] max-h-56 overflow-hidden bg-gradient-to-br from-slate-100 to-slate-200">
-        {/* Status Badge */}
-        {property.is_active === false ? (
-          <StatusBadge
-            variant="inactive"
-            className="absolute left-3 top-3 z-10 shadow-sm backdrop-blur-sm"
-          />
-        ) : null}
-
-        {property.image_url ? (
-          useNextImage ? (
+    <article className="relative isolate overflow-hidden rounded-xl bg-slate-800 shadow-sm ring-1 ring-black/10 transition-shadow hover:shadow-lg">
+      <Link
+        href={href}
+        className="group relative flex aspect-[1.18] min-h-56 items-end overflow-hidden rounded-xl bg-gradient-to-br from-[#456659] to-[#162b38] p-5 text-white focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white">
+        {image ? (
+          isNextImageSafe(image) ? (
             <Image
-              className="object-cover transition-transform duration-500 group-hover:scale-105"
-              src={property.image_url}
-              alt={property.name}
+              className={photoClass}
+              src={image}
+              alt=""
               fill
-              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+              sizes="(max-width:640px) 100vw, (max-width:1024px) 50vw, 33vw"
             />
           ) : (
             <img
-              className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-              src={property.image_url}
-              alt={property.name}
+              className={'absolute inset-0 ' + photoClass}
+              src={image}
+              alt=""
+              loading="lazy"
             />
           )
         ) : (
-          <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-slate-50 via-slate-100 to-emerald-50 text-slate-300">
-            <Building2 size={48} strokeWidth={1.2} />
-          </div>
+          <Building2
+            aria-hidden
+            className="absolute top-1/4 right-4 size-3/5 stroke-1 text-white/15"
+          />
         )}
-      </div>
-
-      {/* Content section */}
-      <div className="relative -mt-4 flex flex-1 flex-col items-center gap-3 px-4 pb-4 text-center">
-        <PropertyMetrics metrics={operability} compact />
-        <div className="grid w-full min-w-0 gap-1">
-          <h3 className="m-0 min-w-0 break-words text-pretty text-xl font-semibold leading-tight tracking-tight text-[#0b2d25] transition-colors group-hover:text-emerald-800">
+        <span
+          aria-hidden
+          className="absolute inset-0 bg-gradient-to-t from-[#071729]/95 via-[#0a1c2f]/25 to-transparent"
+        />
+        <div className="relative min-w-0 pt-16 text-white">
+          <h3 className="text-[1.35rem] leading-tight font-bold tracking-tight text-pretty wrap-anywhere drop-shadow-sm">
             {property.name}
           </h3>
-          {address ? (
-            <div className="flex items-center justify-center gap-1.5 text-sm text-slate-600">
-              <MapPin size={14} aria-hidden="true" className="shrink-0" />
-              <span className="min-w-0 wrap-anywhere">{address}</span>
-            </div>
-          ) : null}
+          {address && (
+            <p className="mt-1.5 text-sm leading-snug text-white/95">
+              {address}
+            </p>
+          )}
         </div>
-      </div>
-    </Link>
+      </Link>
+      {badge && <div className="absolute top-4 left-3">{badge}</div>}
+      {active && <div className="absolute top-3 right-3">{metric}</div>}
+    </article>
   );
 }

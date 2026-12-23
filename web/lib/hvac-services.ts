@@ -28,6 +28,7 @@ export interface HvacPlan {
 export interface HvacSnapshot {
   day: string;
   pending?: boolean;
+  down_assets?: number;
   at: string;
   revision: number;
   correction?: Correction | null;

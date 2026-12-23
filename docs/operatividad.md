@@ -2,7 +2,9 @@
 
 Acuerdos de Gestión Técnica · 16 de diciembre de 2026
 
-**Inmuebles** se ordena inicialmente de mayor a menor operatividad. Los inmuebles sin resultado aparecen al final. Cada tarjeta muestra la operatividad y el porcentaje de activos evaluados por cantidad. Si hay resultados y aún faltan activos, indica «Evaluación parcial». En **Inmuebles → Inmueble seleccionado → Operatividad** se consulta también el peso evaluado y su desglose por categoría. En **Ponderaciones** se configuran los pesos del próximo cierre. **Checklists → Cumplimiento** sigue el trabajo programado durante el día.
+**Inmuebles** abre la galería de inmuebles activos de mayor a menor operatividad. Los que aún no tienen resultado aparecen al final. La foto abre la ficha del inmueble y el círculo abre el resumen del cierre. También se puede elegir la vista de lista.
+
+El superadministrador puede filtrar los inmuebles con equipos inoperativos, abrir el aviso de una tarjeta para ver esos equipos o elegir **Ver desglose** desde el resumen para consultar el impacto y el peso evaluado. La galería solo solicita los equipos cuando se abre un resumen. En **Inmuebles → Inmueble seleccionado → Operatividad** se consulta también el peso evaluado y su desglose por categoría. En **Ponderaciones** se configuran los pesos del próximo cierre. **Checklists → Cumplimiento** sigue el trabajo programado durante el día.
 
 ## Cómo leer el detalle
 

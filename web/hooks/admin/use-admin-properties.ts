@@ -15,10 +15,10 @@ import type { AdminPropertyRow, AdminEquipmentTypeRow } from '@/types/admin';
 import { normalizeSearchText } from '@/utils/search';
 import { uploadPropertyPhoto } from '@/utils/upload-image';
 
-type PropertyStatusFilter = 'active' | 'inactive';
+type PropertyStatusFilter = 'active' | 'inactive' | 'all';
 
 function readStatusParam(value: string | null): PropertyStatusFilter {
-  return value === 'inactive' ? 'inactive' : 'active';
+  return value === 'inactive' || value === 'all' ? value : 'active';
 }
 
 export function useAdminProperties() {
@@ -45,13 +45,17 @@ export function useAdminProperties() {
   );
 
   const [items, setItems] = useState<AdminPropertyRow[]>([]);
-  const [operability, setOperability] = useState<Record<string, PropertyHvacOperability>>({});
+  const [operability, setOperability] = useState<
+    Record<string, PropertyHvacOperability>
+  >({});
   const [operabilityUnavailable, setOperabilityUnavailable] = useState(false);
   const [operabilityOrder, setOperabilityOrder] = useState('desc');
   const [search, setSearch] = useState(initialSearch);
   const status = readStatusParam(searchParams.get('status'));
   const equipmentTypeId = searchParams.get('eqType') || '';
-  const [equipmentTypes, setEquipmentTypes] = useState<AdminEquipmentTypeRow[]>([]);
+  const [equipmentTypes, setEquipmentTypes] = useState<AdminEquipmentTypeRow[]>(
+    [],
+  );
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [uploadingImageId, setUploadingImageId] = useState<string | null>(null);
@@ -101,7 +105,11 @@ export function useAdminProperties() {
         setIsLoading(true);
         setErrorMessage(null);
         const supabase = getSupabaseClient();
-        const result = await listAdminProperties(supabase, status, equipmentTypeId);
+        const result = await listAdminProperties(
+          supabase,
+          status,
+          equipmentTypeId,
+        );
         if (isMounted) setItems(result);
       } catch (error) {
         if (isMounted) {
@@ -150,7 +158,9 @@ export function useAdminProperties() {
       try {
         const rows = await listPropertyHvacOperability(getSupabaseClient());
         if (active) {
-          setOperability(Object.fromEntries(rows.map(row => [row.property_id, row])));
+          setOperability(
+            Object.fromEntries(rows.map(row => [row.property_id, row])),
+          );
           setOperabilityUnavailable(false);
         }
       } catch {
@@ -196,7 +206,7 @@ export function useAdminProperties() {
 
   const addPropertyToList = (newProperty: AdminPropertyRow) => {
     const newStatus = newProperty.is_active === false ? 'inactive' : 'active';
-    if (newStatus !== status) return;
+    if (status !== 'all' && newStatus !== status) return;
     setItems(prev =>
       [newProperty, ...prev].sort((a, b) => a.name.localeCompare(b.name)),
     );
@@ -211,7 +221,7 @@ export function useAdminProperties() {
   };
 
   function handleStatusChange(nextStatus: PropertyStatusFilter) {
-    updateUrlParams({ status: nextStatus === 'inactive' ? 'inactive' : null });
+    updateUrlParams({ status: nextStatus === 'active' ? null : nextStatus });
   }
 
   function handleEquipmentTypeChange(nextEquipmentTypeId: string) {

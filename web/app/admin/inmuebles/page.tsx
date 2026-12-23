@@ -9,7 +9,7 @@ import { SearchInput } from '@/components/ui/search-input';
 import { SelectField } from '@/components/ui/select-field';
 import { useAdminProperties } from '@/hooks/admin/use-admin-properties';
 
-import { ChevronDown, Plus, Search } from 'lucide-react';
+import { ChevronDown, Plus, Search, LayoutGrid, List } from 'lucide-react';
 
 const filterLabelClass =
   'grid min-w-0 gap-1.5 text-sm font-semibold text-slate-700';
@@ -20,6 +20,19 @@ const chevronClass =
 
 function AdminPropertiesContent() {
   const properties = useAdminProperties();
+  const [list, setList] = useState(false);
+  const [onlyDown, setOnlyDown] = useState(false);
+  const canFilterDown =
+    properties.status !== 'inactive' &&
+    Object.values(properties.operability).some(
+      row => row.snapshot?.down_assets != null,
+    );
+  const items =
+    onlyDown && canFilterDown
+      ? properties.filteredItems.filter(
+          p => (properties.operability[p.id]?.snapshot?.down_assets ?? 0) > 0,
+        )
+      : properties.filteredItems;
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
   return (
@@ -64,12 +77,13 @@ function AdminPropertiesContent() {
               ariaLabel="Estado"
               onChange={value =>
                 properties.handleStatusChange(
-                  value === 'inactive' ? 'inactive' : 'active',
+                  value === 'inactive' || value === 'all' ? value : 'active',
                 )
               }
               options={[
                 { value: 'active', label: 'Activos' },
-                { value: 'inactive', label: 'Inactivos' },
+                { value: 'inactive', label: 'Dados de baja' },
+                { value: 'all', label: 'Todos' },
               ]}
               className={selectClass}
             />
@@ -106,8 +120,46 @@ function AdminPropertiesContent() {
       {properties.operabilityUnavailable ? (
         <Alert>No se pudo consultar la operatividad del inmueble.</Alert>
       ) : null}
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-3 text-sm text-slate-700">
+        <span className="font-semibold" aria-live="polite">
+          {properties.isLoading
+            ? 'Cargando…'
+            : items.length + (items.length === 1 ? ' inmueble' : ' inmuebles')}
+        </span>
+        {canFilterDown && (
+          <label className="flex cursor-pointer items-center gap-2">
+            <input
+              type="checkbox"
+              className="size-4 accent-emerald-800"
+              checked={onlyDown}
+              onChange={event => setOnlyDown(event.target.checked)}
+            />
+            Con equipos inoperativos
+          </label>
+        )}
+        <div
+          role="group"
+          aria-label="Vista"
+          className="ml-auto flex rounded-lg border border-slate-200 bg-white p-1">
+          {['Galería', 'Lista'].map((label, i) => {
+            const Icon = i ? List : LayoutGrid;
+            return (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={list === !!i}
+                onClick={() => setList(!!i)}
+                className="flex items-center gap-1.5 rounded-md px-3 py-2 hover:bg-slate-50 aria-pressed:bg-emerald-50 aria-pressed:font-semibold aria-pressed:text-emerald-900">
+                <Icon aria-hidden size={16} />
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
       <PropertiesGrid
-        items={properties.filteredItems}
+        list={list}
+        items={items}
         isLoading={properties.isLoading}
         operability={properties.operability}
       />
