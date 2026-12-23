@@ -48,6 +48,7 @@ export function useAdminProperties() {
   const [operability, setOperability] = useState<
     Record<string, PropertyHvacOperability>
   >({});
+  const [indicatorsLoaded, setIndicatorsLoaded] = useState(false);
   const [operabilityUnavailable, setOperabilityUnavailable] = useState(false);
   const [operabilityOrder, setOperabilityOrder] = useState('desc');
   const [search, setSearch] = useState(initialSearch);
@@ -161,6 +162,7 @@ export function useAdminProperties() {
           setOperability(
             Object.fromEntries(rows.map(row => [row.property_id, row])),
           );
+          setIndicatorsLoaded(true);
           setOperabilityUnavailable(false);
         }
       } catch {
@@ -231,6 +233,7 @@ export function useAdminProperties() {
   return {
     filteredItems,
     operability,
+    indicatorsLoaded,
     operabilityUnavailable,
     operabilityOrder,
     setOperabilityOrder,

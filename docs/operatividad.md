@@ -6,6 +6,14 @@ Acuerdos de Gestión Técnica · 16 de diciembre de 2026
 
 El superadministrador puede filtrar los inmuebles con equipos inoperativos, abrir el aviso de una tarjeta para ver esos equipos o elegir **Ver desglose** desde el resumen para consultar el impacto y el peso evaluado. La galería solo solicita los equipos cuando se abre un resumen. En **Inmuebles → Inmueble seleccionado → Operatividad** se consulta también el peso evaluado y su desglose por categoría. En **Ponderaciones** se configuran los pesos del próximo cierre. **Checklists → Cumplimiento** sigue el trabajo programado durante el día.
 
+### Filtros de Inmuebles
+
+**Estado** distingue inmuebles activos y dados de baja. **Operatividad** se refiere al último cierre disponible. En la vista de todos los inmuebles, los filtros de resultado solo consideran los activos.
+
+- **Con evaluación** incluye inmuebles con al menos un equipo de peso positivo y resultado válido. Un resultado del 0 % cuenta. No exige que todos hayan completado su checklist.
+- **Sin evaluación** incluye inmuebles sin cierre o sin equipos con resultado válido y peso positivo. El círculo muestra una raya.
+- **Con equipos inoperativos** incluye los inmuebles con al menos un equipo marcado como inoperativo. El superadministrador puede consultar el detalle. Un resultado inferior al 100 % por observaciones no basta para declarar un equipo inoperativo.
+
 ## Cómo leer el detalle
 
 Los resultados de checklist, los pesos y el impacto sobre la operatividad se expresan siempre en porcentajes. Los recuentos de equipos se muestran por separado.
@@ -57,6 +65,7 @@ La existencia de una reserva no borra la falla de otro equipo. Con tres bombas i
 
 - Rige la hora de Lima. A las 00:00 del 13 se cierra el 12 y ese resultado se muestra durante el 13. Un registro exactamente a las 00:00 ya pertenece al día nuevo.
 - Cada equipo o componente aporta su última respuesta ordinaria del período vigente al finalizar el día evaluado. Se respetan la programación y su fecha de inicio. La ventana para llenar el checklist puede ser más corta que su frecuencia.
+- La fecha de inicio de la programación determina el primer día de cada período. Un período semanal dura siete días y solo comienza en lunes si la programación también comienza en lunes. La frecuencia quincenal usa intervalos de quince días.
 - En una semana, 15 de 30 registrados al tercer día y dos más el cuarto dan 17 de 30 al cierre del cuarto día. En la nueva semana se empieza de nuevo. Si el lunes se hacen dos, el martes se muestran los resultados de esos dos. Se conserva el historial anterior.
 - Se aplica el mismo principio a las frecuencias diaria, interdiaria, quincenal y mensual. Los meses cortos respetan el último día posible del mes. El cambio de período no habilita el llenado retroactivo.
 - Los checklists extraordinarios y las inspecciones del ambiente se registran por separado. La operatividad usa las programaciones ordinarias de equipos y componentes.
@@ -66,6 +75,8 @@ La existencia de una reserva no borra la falla de otro equipo. Con tres bombas i
 El detalle de la respuesta conserva la hora de **registro** en el dispositivo y la de **sincronización** en el servidor. El cierre también guarda la hora del cálculo, su versión de ponderaciones, el inventario, la composición y los resultados utilizados.
 
 Si un técnico registra el 12 a las 23:50 y sincroniza el 13 a las 00:10, se revisa el cierre del 12. Se agrega una revisión cuando la respuesta pasa a ser la última válida para ese cierre. Si se sincroniza varios días después, se revisan todos los cierres afectados del mismo período, hasta que una respuesta posterior la sustituya. El proceso conserva los pesos e integrantes originales. Reintentar el envío o recibir una respuesta más antigua que la ya utilizada no duplica el resultado.
+
+En el cierre inicial, si dos registros del mismo equipo y período tienen la misma hora de registro, se toma el último recibido y, ante otro empate, el de mayor identificador. En una revisión por sincronización tardía, la implementación actual desempata directamente por identificador. Falta unificar ese caso. Los cambios de ponderación posteriores al cierre no alteran las revisiones de ese día.
 
 **Historial de cierres** muestra el original y las revisiones, con el motivo, el equipo, el vínculo a la respuesta, los horarios y el resultado. La consulta detallada está reservada al superadministrador. El resto de usuarios autorizados ve el indicador de recálculo del inmueble.
 
