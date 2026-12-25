@@ -1,242 +1,382 @@
 'use client';
 
-import { useState } from 'react';
-import { ChevronDown } from 'lucide-react';
-
-import { unitLabels } from '@/lib/hvac-services';
+import { useId, useState, type ReactNode } from 'react';
+import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   hasOperationalObservations,
   type OperationSummary,
 } from '@/lib/operation-breakdown';
 import { impactPercent, percent } from './property-metrics';
+import styles from './operation-views.module.css';
 
-const columns =
-  'items-center gap-x-3 gap-y-1 grid-cols-[minmax(0,1fr)_auto] @min-[35rem]:grid-cols-[minmax(0,1fr)_6rem_7rem_8rem]';
+type Group = OperationSummary['groups'][number];
+const PAGE_SIZE = 6;
+export function weightText(value: number) {
+  return value > 0 && value < 0.005 ? '< 0.01 %' : percent(value);
+}
 
-function Impact({ loss }: { loss: number | null }) {
+export function Pager({
+  page,
+  total,
+  size,
+  label,
+  onChange,
+}: {
+  page: number;
+  total: number;
+  size: number;
+  label: string;
+  onChange: (page: number) => void;
+}) {
+  if (total <= size) return null;
   return (
-    <span
-      className={
-        'text-right tabular-nums ' +
-        (loss ? 'font-semibold text-amber-800' : 'text-slate-500')
-      }>
-      <span className="text-xs font-normal text-slate-600 @min-[35rem]:sr-only">
-        Impacto<span className="sr-only"> en el inmueble</span>{' '}
+    <div className={styles.pager}>
+      <span aria-live="polite">
+        {page * size + 1}–{Math.min((page + 1) * size, total)} de {total}{' '}
+        {label}
       </span>
-      {impactPercent(loss)}
-    </span>
+      <button
+        type="button"
+        aria-label={'Página anterior de ' + label}
+        disabled={page === 0}
+        onClick={() => onChange(page - 1)}>
+        <ChevronLeft size={17} />
+      </button>
+      <button
+        type="button"
+        aria-label={'Página siguiente de ' + label}
+        disabled={(page + 1) * size >= total}
+        onClick={() => onChange(page + 1)}>
+        <ChevronRight size={17} />
+      </button>
+    </div>
+  );
+}
+
+export function OperationRow({
+  item,
+  summary,
+  expanded,
+  onToggle,
+  showImpact = false,
+  children,
+}: {
+  item: Pick<Group, 'name' | 'score' | 'loss'>;
+  summary: ReactNode;
+  expanded: boolean;
+  onToggle: () => void;
+  showImpact?: boolean;
+  children: ReactNode;
+}) {
+  const panelId = useId();
+
+  return (
+    <div className={styles.entry} data-expanded={expanded}>
+      <button
+        type="button"
+        className={styles.row}
+        data-compact={!showImpact}
+        aria-expanded={expanded}
+        aria-controls={panelId}
+        onClick={onToggle}>
+        <span className={styles.name}>
+          <ChevronDown aria-hidden size={16} />
+          <span>
+            <b>{item.name}</b>
+            <small>{summary}</small>
+          </span>
+        </span>
+        <span className={styles.score}>
+          <span className="sr-only">Operatividad </span>
+          {item.score == null ? (
+            <small>Sin evaluar</small>
+          ) : (
+            <>
+              <span className={styles.track} aria-hidden>
+                <span style={{ width: item.score + '%' }} />
+              </span>
+              <strong>{percent(item.score)}</strong>
+            </>
+          )}
+        </span>
+        {showImpact && (
+          <span className={styles.impact} data-loss={!!item.loss}>
+            <span>Impacto </span>
+            {impactPercent(item.loss)}
+          </span>
+        )}
+      </button>
+      <div className={styles.categoryPanel} id={panelId} inert={!expanded}>
+        <div className={styles.panelClip}>{children}</div>
+      </div>
+    </div>
+  );
+}
+
+function EvaluationCount({
+  item,
+}: {
+  item: Pick<Group, 'total' | 'assessed' | 'down'>;
+}) {
+  return (
+    <>
+      {item.total
+        ? item.assessed + ' de ' + item.total + ' evaluados'
+        : 'Sin peso'}
+      {item.down > 0 && (
+        <em>
+          {' '}
+          · {item.down} {item.down === 1 ? 'inoperativo' : 'inoperativos'}
+        </em>
+      )}
+    </>
+  );
+}
+
+type Category = OperationSummary['categories'][number];
+
+type RowProps = {
+  expanded: boolean;
+  onToggle: () => void;
+  onView: (key: string, reviewOnly: boolean) => void;
+};
+
+function BreakdownGroup({
+  group,
+  expanded,
+  onToggle,
+  onView,
+  showCategory = false,
+}: RowProps & { group: Group; showCategory?: boolean }) {
+  const issues = group.items.filter(
+    ({ unit, weight }) =>
+      weight > 0 && (unit.state === 'down' || hasOperationalObservations(unit)),
+  ).length;
+  return (
+    <OperationRow
+      key={group.key}
+      item={group}
+      summary={
+        <>
+          {showCategory && <>{group.system || 'Sin categoría'} · </>}
+          <EvaluationCount item={group} />
+        </>
+      }
+      expanded={expanded}
+      onToggle={onToggle}
+      showImpact>
+      <div className={styles.meta}>
+        {group.total > 0 && (
+          <details className={styles.weightDetails}>
+            <summary>
+              <ChevronDown size={14} aria-hidden /> Peso en el inmueble
+            </summary>
+            <dl className={styles.weightFacts}>
+              <div>
+                <dt>Asignado a la subcategoría</dt>
+                <dd>{weightText(group.totalWeight)}</dd>
+              </div>
+              <div>
+                <dt>De sus activos evaluados</dt>
+                <dd>{weightText(group.weight)}</dd>
+              </div>
+            </dl>
+          </details>
+        )}
+        <div className={styles.actions}>
+          {issues > 0 && (
+            <button
+              className={styles.review}
+              type="button"
+              onClick={() => onView(group.key, true)}>
+              {issues === 1
+                ? 'Revisar 1 activo'
+                : 'Revisar ' + issues + ' activos'}
+            </button>
+          )}
+          <button
+            className={styles.link}
+            type="button"
+            onClick={() => onView(group.key, false)}>
+            Ver activos <ChevronRight size={15} aria-hidden />
+          </button>
+        </div>
+      </div>
+    </OperationRow>
+  );
+}
+
+const sorting = {
+  impact: 'Mayor impacto',
+  low: 'Menor operatividad',
+  high: 'Mayor operatividad',
+};
+type Order = keyof typeof sorting;
+function compareRows(order: Order) {
+  return (a: Group | Category, b: Group | Category) => {
+    if (a.score == null || b.score == null)
+      return (
+        Number(a.score == null) - Number(b.score == null) ||
+        a.name.localeCompare(b.name, 'es')
+      );
+    const difference =
+      order === 'impact'
+        ? (b.loss ?? 0) - (a.loss ?? 0)
+        : order === 'low'
+          ? a.score - b.score
+          : b.score - a.score;
+    return difference || a.name.localeCompare(b.name, 'es');
+  };
+}
+function BreakdownCategory({
+  category,
+  expanded,
+  onToggle,
+  onView,
+  order,
+}: RowProps & { category: Category; order: Order }) {
+  const [open, setOpen] = useState('');
+  return (
+    <OperationRow
+      item={category}
+      summary={<EvaluationCount item={category} />}
+      expanded={expanded}
+      onToggle={onToggle}
+      showImpact>
+      <div className={styles.subcategories}>
+        {[...category.subcategories].sort(compareRows(order)).map(group => (
+          <BreakdownGroup
+            key={group.key}
+            group={group}
+            expanded={open === group.key}
+            onToggle={() => setOpen(open === group.key ? '' : group.key)}
+            onView={onView}
+          />
+        ))}
+      </div>
+    </OperationRow>
   );
 }
 
 export function OperationBreakdown({
-  breakdown,
+  categories,
+  onView,
 }: {
-  breakdown: OperationSummary;
+  categories: Category[];
+  onView: (key: string, reviewOnly: boolean) => void;
 }) {
-  const [filter, setFilter] = useState('all');
-  const { groups, affected, loss } = breakdown;
-  const filtered =
-    filter === 'all'
-      ? null
-      : groups.flatMap(group =>
-          group.items
-            .filter(({ unit }) =>
-              filter === 'down'
-                ? unit.state === 'down'
-                : hasOperationalObservations(unit),
-            )
-            .map(item => ({ ...item, group })),
-        );
-  const system = groups.every(group => group.system === groups[0].system)
-    ? groups[0]?.system
-    : null;
+  const [page, setPage] = useState(0);
+  const [open, setOpen] = useState('');
+  const [includeMissing, setIncludeMissing] = useState(false);
+  const [flat, setFlat] = useState(false);
+  const [order, setOrder] = useState<Order>('impact');
+  const data: (Category | Group)[] = flat
+    ? categories.flatMap(c => c.subcategories)
+    : categories;
+  const assessed = data.filter(item => item.assessed > 0);
+  const eligible = data.filter(item => item.total > 0).length;
+  const canFilterMissing = assessed.length > 0 && assessed.length < data.length;
+  const visible = [
+    ...(canFilterMissing && !includeMissing ? assessed : data),
+  ].sort(compareRows(order));
+  const title = flat
+    ? 'Operatividad por subcategoría'
+    : 'Operatividad por categoría';
+  const size = flat ? 10 : PAGE_SIZE;
   return (
-    <section className="@container min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <header className="px-4 py-4 sm:px-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-bold text-emerald-950">
-            {filtered ? 'Equipos por revisar' : 'Operatividad por categoría'}
-          </h3>
-          <select
-            aria-label="Filtrar equipos"
-            className="max-w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm"
-            value={filter}
-            onChange={event => setFilter(event.target.value)}>
-            <option value="all">Todos los equipos</option>
-            <option value="down">Inoperativos</option>
-            <option value="observations">Operativos con observaciones</option>
-          </select>
+    <section className={styles.breakdown} aria-label={title}>
+      <div className={styles.breakdownTitle}>
+        <h2>
+          {title}
+          {assessed.length < eligible && (
+            <small className={styles.scopeNote}>
+              {assessed.length} de {eligible} con evaluación
+            </small>
+          )}
+        </h2>
+        <div
+          role="group"
+          aria-label="Agrupar operatividad"
+          className={styles.scope}>
+          {['Categorías', 'Subcategorías'].map((name, i) => (
+            <button
+              type="button"
+              key={name}
+              aria-pressed={flat === (i === 1)}
+              onClick={() => {
+                setFlat(i === 1);
+                setPage(0);
+                setOpen('');
+              }}>
+              {name}
+            </button>
+          ))}
         </div>
-        {!filtered && loss != null && (
-          <p className="mt-1 text-sm text-slate-600">
-            {affected ? (
-              <>
-                {affected} {affected === 1 ? 'activo' : 'activos'} por debajo
-                del 100 % · Impacto total{' '}
-                <strong className="font-semibold text-slate-800">
-                  {impactPercent(loss)}
-                </strong>
-              </>
-            ) : (
-              'Todos los activos evaluados alcanzaron el 100 %.'
-            )}
-          </p>
-        )}
-      </header>
-      <div
-        aria-hidden
-        className={
-          columns +
-          ' hidden bg-slate-50 px-5 py-2 text-right text-xs font-semibold text-slate-600 @min-[35rem]:grid'
-        }>
-        <span className="pl-6 text-left">
-          {filtered ? 'Equipo' : 'Categoría'}
-          {system && !filtered && ' · ' + system}
-        </span>
-        <span>{filtered ? 'Estado' : 'Evaluados'}</span>
-        <span>{filtered ? 'Resultado' : 'Operatividad'}</span>
-        <span>Impacto</span>
       </div>
-      {filtered ? (
-        filtered.length ? (
-          <ul className="divide-y divide-slate-200 px-4 text-xs sm:px-5">
-            {filtered.map(item => (
-              <UnitRow
-                key={item.unit.id}
-                group={item.group}
-                item={item}
-                showCategory
+      <div className={styles.categoryTable}>
+        <div className={styles.reportTools}>
+          <label>
+            Ordenar por
+            <select
+              aria-label="Ordenar por"
+              value={order}
+              onChange={e => {
+                setOrder(e.target.value as Order);
+                setPage(0);
+                setOpen('');
+              }}>
+              {Object.entries(sorting).map(([value, name]) => (
+                <option key={value} value={value}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {canFilterMissing && (
+            <label className={styles.missing}>
+              <input
+                type="checkbox"
+                checked={includeMissing}
+                onChange={event => {
+                  setIncludeMissing(event.target.checked);
+                  setPage(0);
+                }}
               />
-            ))}
-          </ul>
-        ) : (
-          <p className="px-5 py-5 text-slate-600">
-            No hay equipos con este filtro.
-          </p>
-        )
-      ) : (
-        groups.map(group => (
-          <details key={group.key} className="group border-t border-slate-200">
-            <summary
-              className={
-                columns +
-                ' grid cursor-pointer list-none px-4 py-3 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-800 sm:px-5 [&::-webkit-details-marker]:hidden'
-              }>
-              <span className="flex min-w-0 items-center gap-2">
-                <ChevronDown
-                  size={16}
-                  aria-hidden
-                  className="shrink-0 -rotate-90 text-emerald-800 group-open:rotate-0"
-                />
-                <span className="min-w-0 break-words">
-                  <strong className="block font-semibold text-emerald-950">
-                    {group.name}
-                  </strong>
-                  {group.system && !system && (
-                    <span className="block text-xs text-slate-500">
-                      {group.system}
-                    </span>
-                  )}
-                  {group.down > 0 && (
-                    <span className="block text-xs font-medium text-rose-800">
-                      {group.down}{' '}
-                      {group.down === 1 ? 'inoperativo' : 'inoperativos'}
-                    </span>
-                  )}
-                </span>
-              </span>
-              <span className="col-start-1 row-start-2 pl-6 text-xs text-slate-600 tabular-nums @min-[35rem]:col-auto @min-[35rem]:row-auto @min-[35rem]:pl-0 @min-[35rem]:text-right @min-[35rem]:text-sm">
-                {group.total ? (
-                  <>
-                    {group.assessed} de {group.total}{' '}
-                    <span className="@min-[35rem]:sr-only">evaluados</span>
-                  </>
-                ) : (
-                  'Sin peso'
-                )}
-              </span>
-              <span className="col-start-2 row-start-1 text-right tabular-nums @min-[35rem]:col-auto @min-[35rem]:row-auto">
-                <span className="sr-only">Operatividad </span>
-                {group.score == null ? (
-                  <span className="text-xs text-slate-500">
-                    {group.total ? 'Sin evaluar' : '—'}
-                  </span>
-                ) : (
-                  <strong className="text-emerald-950">
-                    {percent(group.score)}
-                  </strong>
-                )}
-              </span>
-              <span className="text-right text-xs @min-[35rem]:text-sm">
-                <Impact loss={group.loss} />
-              </span>
-            </summary>
-            <div className="border-t border-slate-100 bg-slate-50 px-4 pb-2 text-xs sm:px-5">
-              {group.total > 0 && (
-                <div className="flex flex-wrap gap-x-5 gap-y-1 py-3 font-medium text-slate-700">
-                  <span>
-                    Peso de la categoría en el inmueble{' '}
-                    <strong>{percent(group.totalWeight)}</strong>
-                  </span>
-                  {group.assessed < group.total && (
-                    <span>
-                      Peso evaluado <strong>{percent(group.weight)}</strong>
-                    </span>
-                  )}
-                  {group.total > 1 && group.unitWeight != null && (
-                    <span>
-                      Por activo <strong>{percent(group.unitWeight)}</strong>
-                    </span>
-                  )}
-                </div>
-              )}
-              <ul className="divide-y divide-slate-200">
-                {group.items.map(item => (
-                  <UnitRow key={item.unit.id} group={group} item={item} />
-                ))}
-              </ul>
-            </div>
-          </details>
-        ))
-      )}
+              Incluir sin evaluación
+            </label>
+          )}
+        </div>
+        <div className={styles.columns} aria-hidden>
+          <span>{flat ? 'Subcategoría' : 'Categoría'}</span>
+          <span>Operatividad</span>
+          <span>Impacto</span>
+        </div>
+        {visible.slice(page * size, (page + 1) * size).map(item => {
+          const key = 'subcategories' in item ? item.name : item.key;
+          const props = {
+            expanded: open === key,
+            onToggle: () => setOpen(open === key ? '' : key),
+            onView,
+          };
+          return 'subcategories' in item ? (
+            <BreakdownCategory
+              key={key}
+              category={item}
+              order={order}
+              {...props}
+            />
+          ) : (
+            <BreakdownGroup key={key} group={item} showCategory {...props} />
+          );
+        })}
+        <Pager
+          page={page}
+          size={size}
+          total={visible.length}
+          label={flat ? 'subcategorías' : 'categorías'}
+          onChange={setPage}
+        />
+      </div>
     </section>
-  );
-}
-
-type Group = OperationSummary['groups'][number];
-
-function UnitRow({
-  group,
-  item: { unit, loss: itemLoss },
-  showCategory = false,
-}: {
-  group: Group;
-  item: Group['items'][number];
-  showCategory?: boolean;
-}) {
-  return (
-    <li className={columns + ' grid py-2'}>
-      <span className="min-w-0 font-semibold text-slate-800 [overflow-wrap:anywhere] @min-[35rem]:pl-6">
-        {unit.code || 'Sin código'}
-        {showCategory && (
-          <span className="block font-normal text-slate-600">
-            {[group.system, group.name].filter(Boolean).join(' · ')}
-          </span>
-        )}
-        {group.unitWeight == null && unit.weight != null && (
-          <span className="ml-2 font-normal text-slate-500">
-            Peso {percent(unit.weight)}
-          </span>
-        )}
-      </span>
-      <span className="col-start-1 row-start-2 text-slate-600 @min-[35rem]:col-auto @min-[35rem]:row-auto @min-[35rem]:text-right">
-        {unitLabels[unit.state]}
-        {(unit.weight ?? 0) <= 0 && ' · Sin peso'}
-      </span>
-      <span className="col-start-2 row-start-1 text-right font-semibold tabular-nums @min-[35rem]:col-auto @min-[35rem]:row-auto">
-        {percent(unit.score)}
-      </span>
-      <Impact loss={itemLoss} />
-    </li>
   );
 }

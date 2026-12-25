@@ -6,7 +6,20 @@ export interface Correction {
   received: string;
   previous: number | null;
 }
+export interface ClosureChange {
+  sync_batch_id?: string | null;
+  technician_id?: string | null;
+  technician?: string | null;
+  asset_id?: string | null;
+  location?: string | null;
+  observed?: number | null;
+  revision: number;
+  computed: string;
+  percent: number | null;
+  correction: Correction | null;
+}
 export interface HvacUnit {
+  type_name?: string | null;
   system_name?: string;
   group_name?: string;
   id: string;
@@ -25,13 +38,24 @@ export interface HvacPlan {
   demand: Record<string, number>;
   plant: Record<string, PlantUnit>;
 }
+export interface ClosureReading {
+  asset: string;
+  response: string;
+  location: string | null;
+  submitted: string;
+  code: string | null;
+  score: number;
+}
+
 export interface HvacSnapshot {
+  readings?: ClosureReading[];
   day: string;
   pending?: boolean;
   down_assets?: number;
   at: string;
   revision: number;
   correction?: Correction | null;
+  changes?: ClosureChange[];
   version: number;
   hvac: HvacPlan | null;
   units: HvacUnit[];

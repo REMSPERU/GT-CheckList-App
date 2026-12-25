@@ -26,6 +26,32 @@ export async function listPropertyHvacOperability(
   return (data ?? []) as PropertyHvacOperability[];
 }
 
+export interface PropertyAssetLocation {
+  id: string;
+  tipo: string | null;
+  ubicacion: string | null;
+  detalle_ubicacion: string | null;
+}
+
+export async function listPropertyAssetLocations(
+  supabase: SupabaseClient,
+  propertyId: string,
+  ids: string[],
+) {
+  const rows: PropertyAssetLocation[] = [];
+  // Keep the URL below proxy limits, even for large inventories.
+  for (let start = 0; start < ids.length; start += 80) {
+    const { data, error } = await supabase
+      .from('equipos')
+      .select('id, ubicacion, detalle_ubicacion, tipo:equipment_detail->>tipo')
+      .eq('id_property', propertyId)
+      .in('id', ids.slice(start, start + 80));
+    if (error) throw error;
+    rows.push(...(data ?? []));
+  }
+  return rows;
+}
+
 export async function listAdminProperties(
   supabase: SupabaseClient,
   status: AdminPropertyStatusFilter = 'active',
@@ -56,7 +82,11 @@ export async function listAdminProperties(
     if (equiposError) throw equiposError;
 
     const propertyIds = Array.from(
-      new Set((equiposData ?? []).map(e => e.id_property).filter((id): id is string => !!id))
+      new Set(
+        (equiposData ?? [])
+          .map(e => e.id_property)
+          .filter((id): id is string => !!id),
+      ),
     );
 
     if (propertyIds.length === 0) {

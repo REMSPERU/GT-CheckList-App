@@ -1,0 +1,156 @@
+'use client';
+import { useId, useRef, useState } from 'react';
+import {
+  CalendarDays,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+} from 'lucide-react';
+import styles from './closure-picker.module.css';
+
+const format = (day: string, options: Intl.DateTimeFormatOptions) =>
+  new Date(day + 'T12:00:00').toLocaleDateString('es-PE', options);
+const shortDate = (day: string) =>
+  format(day, { day: 'numeric', month: 'short', year: 'numeric' }).replaceAll(
+    ' de ',
+    ' ',
+  );
+const weekdays = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+
+export function ClosurePicker({
+  days,
+  selected,
+  onChange,
+}: {
+  days: string[];
+  selected: string;
+  onChange: (day: string) => void;
+}) {
+  const [month, setMonth] = useState('');
+  const trigger = useRef<HTMLButtonElement>(null);
+  const popup = useId();
+  const active = month || selected.slice(0, 7);
+  const months = [...new Set(days.map(d => d.slice(0, 7)))];
+  const previous = days.find(d => d < selected),
+    next = days.filter(d => d > selected).at(-1);
+  const before = months.find(m => m < active),
+    after = months.filter(m => m > active).at(-1);
+  const first = new Date(active + '-01T12:00:00');
+  const offset = (first.getDay() + 6) % 7;
+  const length = new Date(
+    first.getFullYear(),
+    first.getMonth() + 1,
+    0,
+  ).getDate();
+  const available = new Set(days);
+  function close() {
+    setMonth('');
+    trigger.current?.focus({ preventScroll: true });
+  }
+  function choose(day: string) {
+    close();
+    if (day !== selected) onChange(day);
+  }
+  return (
+    <div
+      className={styles.picker}
+      role="group"
+      aria-label="Cierres de operatividad"
+      onBlur={e => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setMonth('');
+      }}
+      onKeyDown={e => {
+        if (e.key === 'Escape' && month) {
+          e.preventDefault();
+          close();
+        }
+      }}>
+      <button
+        type="button"
+        aria-label="Cierre anterior"
+        disabled={!previous}
+        onClick={() => previous && choose(previous)}>
+        <ChevronLeft size={17} />
+      </button>
+      <button
+        type="button"
+        ref={trigger}
+        className={styles.trigger}
+        aria-haspopup="dialog"
+        aria-expanded={!!month}
+        aria-controls={month ? popup : undefined}
+        onClick={() => setMonth(month ? '' : selected.slice(0, 7))}>
+        <CalendarDays size={16} aria-hidden />
+        <span>
+          {available.has(selected) ? 'Cierre' : 'Sin cierre'}{' '}
+          <b>{shortDate(selected)}</b>
+        </span>
+        <ChevronDown size={15} aria-hidden />
+      </button>
+      {month && (
+        <div
+          id={popup}
+          role="dialog"
+          aria-label="Elegir cierre"
+          className={styles.calendar}>
+          <div className={styles.month}>
+            <button
+              type="button"
+              aria-label="Mes anterior con cierres"
+              disabled={!before}
+              onClick={() => before && setMonth(before)}>
+              <ChevronLeft size={16} />
+            </button>
+            <strong aria-live="polite">
+              {format(active + '-01', { month: 'long', year: 'numeric' })}
+            </strong>
+            <button
+              type="button"
+              aria-label="Mes siguiente con cierres"
+              disabled={!after}
+              onClick={() => after && setMonth(after)}>
+              <ChevronRight size={16} />
+            </button>
+          </div>
+          <div className={styles.days}>
+            {weekdays.map((w, i) => (
+              <small key={i} aria-hidden>
+                {w}
+              </small>
+            ))}
+            {Array.from({ length }, (_, i) => {
+              const date = active + '-' + String(i + 1).padStart(2, '0');
+              return (
+                <button
+                  type="button"
+                  key={date}
+                  style={i === 0 ? { gridColumnStart: offset + 1 } : undefined}
+                  disabled={!available.has(date)}
+                  aria-label={shortDate(date)}
+                  aria-pressed={selected === date}
+                  onClick={() => choose(date)}>
+                  {i + 1}
+                </button>
+              );
+            })}
+          </div>
+          {days.length > 0 && (
+            <button
+              className={styles.latest}
+              type="button"
+              onClick={() => choose(days[0])}>
+              Último cierre <b>{shortDate(days[0])}</b>
+            </button>
+          )}
+        </div>
+      )}
+      <button
+        type="button"
+        aria-label="Cierre siguiente"
+        disabled={!next}
+        onClick={() => next && choose(next)}>
+        <ChevronRight size={17} />
+      </button>
+    </div>
+  );
+}

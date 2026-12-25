@@ -13,18 +13,18 @@ function assessedWeight(unit: HvacUnit) {
 /** Descompone el cierre usando el peso sin redondear de los activos evaluados. */
 export function operationBreakdown(units: HvacUnit[]) {
   const covered = units.reduce((sum, u) => sum + assessedWeight(u), 0);
-  const categories = new Map<string, HvacUnit[]>();
+  const subcategories = new Map<string, HvacUnit[]>();
   for (const unit of units) {
     const key = JSON.stringify([
       unit.system_name,
       unit.group_name ?? unit.family,
     ]);
-    const group = categories.get(key) ?? [];
+    const group = subcategories.get(key) ?? [];
     group.push(unit);
-    categories.set(key, group);
+    subcategories.set(key, group);
   }
 
-  const groups = Array.from(categories, ([key, members]) => {
+  const groups = Array.from(subcategories, ([key, members]) => {
     const items = members.map(unit => {
       const weight = assessedWeight(unit);
       const loss =
@@ -51,7 +51,7 @@ export function operationBreakdown(units: HvacUnit[]) {
     );
     return {
       key,
-      name: members[0].group_name || members[0].family || 'Sin categoría',
+      name: members[0].group_name || members[0].family || 'Sin subcategoría',
       system: members[0].system_name,
       total: members.filter(u => (u.weight ?? 0) > 0).length,
       assessed: items.filter(i => i.weight > 0).length,
@@ -70,8 +70,42 @@ export function operationBreakdown(units: HvacUnit[]) {
     (a, b) =>
       (b.loss ?? -1) - (a.loss ?? -1) || a.name.localeCompare(b.name, 'es'),
   );
+  const byCategory = new Map<string, typeof groups>();
+  for (const group of groups) {
+    const name = group.system?.trim() || 'Sin categoría';
+    const subcategories = byCategory.get(name) ?? [];
+    subcategories.push(group);
+    byCategory.set(name, subcategories);
+  }
+  const categories = Array.from(byCategory, ([name, subcategories]) => {
+    const summary = subcategories.reduce(
+      (sum, group) => ({
+        assessed: sum.assessed + group.assessed,
+        total: sum.total + group.total,
+        weight: sum.weight + group.weight,
+        weightedScore: sum.weightedScore + (group.score ?? 0) * group.weight,
+        loss: sum.loss + (group.loss ?? 0),
+        down: sum.down + group.down,
+      }),
+      { assessed: 0, total: 0, weight: 0, weightedScore: 0, loss: 0, down: 0 },
+    );
+    return {
+      name,
+      subcategories,
+      assessed: summary.assessed,
+      total: summary.total,
+      down: summary.down,
+      score: summary.weight ? summary.weightedScore / summary.weight : null,
+      loss: summary.weight ? summary.loss : null,
+    };
+  }).sort(
+    (a, b) =>
+      (b.loss ?? -1) - (a.loss ?? -1) || a.name.localeCompare(b.name, 'es'),
+  );
+
   return {
     groups,
+    categories,
     affected: units.filter(
       u => assessedWeight(u) > 0 && u.score !== null && u.score < 100,
     ).length,

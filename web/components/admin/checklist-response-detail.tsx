@@ -45,12 +45,13 @@ function AdminChecklistResponseDetailContent() {
   const assetReturn = returnToParam?.match(
     /^\/admin\/(?:equipos\/[\da-f-]{36}(?:\?(?:back|returnTo)=[^#]*)?|inmuebles\/[\da-f-]{36}\/especialidad\/[\da-f-]{36}\?equipmentId=[\da-f-]{36})$/i,
   );
+  const fromOperation = /^\/admin\/inmuebles\/[\da-f-]{36}\?tab=operatividad(?:&cierre=\d{4}-\d{2}-\d{2})?$/i.test(returnToParam ?? '');
   const returnHref = propertyId
     ? propertyReturn?.[1] === propertyId && returnToParam
       ? returnToParam
       : propertyChecklistHref(propertyId)
     : returnToParam &&
-        (assetReturn ||
+        (fromOperation || assetReturn ||
           propertyReturn ||
           /^\/admin\/checklist(?:\/respuestas)?(?:\?|$)/.test(returnToParam))
       ? returnToParam
@@ -433,7 +434,8 @@ function DetailHeader({ response, returnHref }: DetailHeaderProps) {
         className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3.5 py-2 text-sm font-bold text-[#0c1720] no-underline hover:bg-slate-200 transition-colors"
         href={returnHref}>
         ←{' '}
-        {returnHref.startsWith('/admin/equipos/') ||
+        {returnHref.includes('?tab=operatividad') ? 'Volver a Operatividad' :
+        returnHref.startsWith('/admin/equipos/') ||
         returnHref.includes('/especialidad/')
           ? 'Volver al activo'
           : 'Volver a checklist'}
