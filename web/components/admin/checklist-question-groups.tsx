@@ -95,9 +95,9 @@ export function ChecklistQuestionGroups({
           </div>
           <div className="grid gap-2">
             <div className="flex items-center justify-between gap-3 text-sm font-black text-emerald-900">
-              <span>Ponderado activo</span>
-              <strong className="text-lg">
-                {formatWeight(metrics.activeWeight)} / 100
+              <span>Peso de las preguntas activas</span>
+              <strong className="text-lg whitespace-nowrap">
+                {formatWeight(metrics.activeWeight)} %
               </strong>
             </div>
             <div className="h-2.5 overflow-hidden rounded-full bg-white/90">
@@ -115,7 +115,7 @@ export function ChecklistQuestionGroups({
             <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-500">
               <span>{metrics.activeCount} activas</span>
               <span>{metrics.inactiveCount} inactivas</span>
-              <span>{metrics.missingWeightCount} sin ponderado</span>
+              <span>{metrics.missingWeightCount} sin peso</span>
               {!insideSplit && <span>{expanded ? 'Ocultar' : 'Ver'}</span>}
             </div>
             <WeightHint metrics={metrics} />
@@ -157,7 +157,7 @@ export function ChecklistQuestionGroups({
                       />
                     </label>
                     <label className="grid gap-1.5 text-sm font-semibold">
-                      Ponderado
+                      Peso (%)
                       <input
                         className="m-0 h-9 w-[120px] rounded-[10px] border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-sky-300 focus:ring-2 focus:ring-sky-300"
                         type="number"
@@ -211,7 +211,7 @@ export function ChecklistQuestionGroups({
                     ) : null}
                     {question.activa && !isValidWeight(question.ponderado) ? (
                       <small className="basis-full font-semibold text-red-700">
-                        Define un ponderado mayor a cero antes de guardar.
+                        Ingresa un peso mayor al 0 %.
                       </small>
                     ) : null}
                   </div>
@@ -272,7 +272,7 @@ interface GroupMetrics {
 }
 
 function getGroupMetrics(questions: AdminChecklistQuestionRow[]): GroupMetrics {
-  return questions.reduce<GroupMetrics>(
+  const totals = questions.reduce<GroupMetrics>(
     (metrics, question) => {
       if (question.activa) {
         metrics.activeCount += 1;
@@ -296,6 +296,8 @@ function getGroupMetrics(questions: AdminChecklistQuestionRow[]): GroupMetrics {
       missingWeightCount: 0,
     },
   );
+  totals.activeWeight = Math.round(totals.activeWeight * 100) / 100;
+  return totals;
 }
 
 function parseWeight(
@@ -320,7 +322,7 @@ function WeightHint({ metrics }: { metrics: GroupMetrics }) {
   if (metrics.activeWeight > 100) {
     return (
       <small className="font-bold text-orange-700">
-        Supera 100 por {formatWeight(metrics.activeWeight - 100)} puntos.
+        Excede el 100 % en {formatWeight(metrics.activeWeight - 100)} %.
       </small>
     );
   }
@@ -328,14 +330,15 @@ function WeightHint({ metrics }: { metrics: GroupMetrics }) {
   if (metrics.activeWeight < 100) {
     return (
       <small className="font-bold text-slate-500">
-        Faltan {formatWeight(100 - metrics.activeWeight)} puntos para 100.
+        Falta un {formatWeight(100 - metrics.activeWeight)} % para llegar al 100
+        %.
       </small>
     );
   }
 
   return (
     <small className="font-bold text-emerald-800">
-      Ponderado completo para este activo.
+      Los pesos suman el 100 %.
     </small>
   );
 }

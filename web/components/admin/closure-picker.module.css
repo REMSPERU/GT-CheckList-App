@@ -1,0 +1,128 @@
+.picker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  padding: 3px;
+  border: 1px solid #d4e1de;
+  border-radius: 10px;
+  background: white;
+  color: #153c38;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.picker button {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  min-height: 34px;
+  min-width: 34px;
+}
+.picker button:disabled {
+  cursor: default;
+  color: #b4c1c6;
+}
+.picker button:hover:enabled,
+.picker .trigger[aria-expanded='true'] {
+  background: #e6f4ef;
+  color: #005843;
+}
+.picker button:focus-visible {
+  outline: 2px solid #008260;
+  outline-offset: -2px;
+}
+.trigger {
+  gap: 10px;
+  padding: 0 12px;
+  background: #f2f7f5;
+  color: #435e5a;
+  flex: 1;
+}
+.trigger svg {
+  color: #00775d;
+}
+.trigger b {
+  margin-left: 4px;
+  font-weight: 650;
+  color: #123c36;
+}
+.trigger[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+.calendar {
+  position: absolute;
+  z-index: 10;
+  right: 0;
+  top: calc(100% + 6px);
+  width: min(302px, calc(100vw - 30px));
+  max-height: calc(100dvh - 120px);
+  overflow: auto;
+  background: white;
+  padding: 10px 13px 6px;
+  border: 1px solid #d5e3df;
+  border-radius: 13px;
+  box-shadow: 0 10px 35px #102d3426;
+}
+.month,
+.picker .latest {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.month strong {
+  font-size: 14px;
+}
+.month strong:first-letter {
+  text-transform: uppercase;
+}
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  margin: 6px 0 12px;
+  text-align: center;
+}
+.days small {
+  color: #697d85;
+  font-size: 11px;
+  font-weight: 600;
+  padding-bottom: 4px;
+}
+.days button {
+  min-width: 0;
+  background: #ecf6f2;
+  color: #00624c;
+  font-weight: 650;
+}
+.days button:disabled {
+  background: transparent;
+  font-weight: 400;
+}
+.days button[aria-pressed='true']:enabled {
+  background: #00684f;
+  color: white;
+}
+.picker .latest {
+  width: 100%;
+  padding: 9px 7px;
+  border-top: 1px solid #e1ece9;
+  border-radius: 0;
+  color: #00674e;
+  font-size: 12px;
+}
+@media (max-width: 640px) {
+  .picker {
+    width: 100%;
+  }
+  .calendar {
+    width: min(100%, 330px);
+    left: 0;
+    margin: auto;
+  }
+  .picker button {
+    min-height: 38px;
+  }
+}

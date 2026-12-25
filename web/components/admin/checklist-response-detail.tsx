@@ -26,7 +26,7 @@ import {
   getAnswerWeight,
   getChecklistWeightedScore,
 } from '@/utils/checklist-score';
-import { formatDateTime } from '@/utils/date';
+import { formatDateTime, limaTimestamp } from '@/utils/date';
 
 type AnswerFilter = 'all' | 'observed' | 'unanswered' | 'photos';
 
@@ -45,12 +45,13 @@ function AdminChecklistResponseDetailContent() {
   const assetReturn = returnToParam?.match(
     /^\/admin\/(?:equipos\/[\da-f-]{36}(?:\?(?:back|returnTo)=[^#]*)?|inmuebles\/[\da-f-]{36}\/especialidad\/[\da-f-]{36}\?equipmentId=[\da-f-]{36})$/i,
   );
+  const fromOperation = /^\/admin\/inmuebles\/[\da-f-]{36}\?tab=operatividad(?:&cierre=\d{4}-\d{2}-\d{2})?$/i.test(returnToParam ?? '');
   const returnHref = propertyId
     ? propertyReturn?.[1] === propertyId && returnToParam
       ? returnToParam
       : propertyChecklistHref(propertyId)
     : returnToParam &&
-        (assetReturn ||
+        (fromOperation || assetReturn ||
           propertyReturn ||
           /^\/admin\/checklist(?:\/respuestas)?(?:\?|$)/.test(returnToParam))
       ? returnToParam
@@ -172,7 +173,7 @@ function AdminChecklistResponseDetailContent() {
                   : 'text-emerald-800'
               }`}>
               {response.estado_operatividad === 'stand_by'
-                ? <span className="text-lg">{response.stand_by_verificado ? 'Stand by verificado' : 'Stand by sin verificar'}</span>
+                ? <span className="text-lg">Stand by · 100 %</span>
                 : weightedScore.percent === null
                 ? 'No aplica'
                 : `${formatWeight(weightedScore.percent)}%`}
@@ -249,10 +250,18 @@ function AdminChecklistResponseDetailContent() {
             </div>
             <div className="flex flex-col">
               <span className="font-bold text-slate-500 uppercase tracking-wider text-[9px]">
-                Término
+                Registro (Lima)
               </span>
               <span className="font-semibold text-slate-700">
-                {formatDateTime(response.submitted_at)}
+                {limaTimestamp(response.submitted_at)}
+              </span>
+            </div>
+            <div className="flex flex-col">
+              <span className="font-bold text-slate-500 uppercase tracking-wider text-[9px]">
+                Sincronización (Lima)
+              </span>
+              <span className="font-semibold text-slate-700">
+                {limaTimestamp(response.received_at)}
               </span>
             </div>
             <div className="flex flex-col col-span-2">
@@ -425,7 +434,8 @@ function DetailHeader({ response, returnHref }: DetailHeaderProps) {
         className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3.5 py-2 text-sm font-bold text-[#0c1720] no-underline hover:bg-slate-200 transition-colors"
         href={returnHref}>
         ←{' '}
-        {returnHref.startsWith('/admin/equipos/') ||
+        {returnHref.includes('?tab=operatividad') ? 'Volver a Operatividad' :
+        returnHref.startsWith('/admin/equipos/') ||
         returnHref.includes('/especialidad/')
           ? 'Volver al activo'
           : 'Volver a checklist'}

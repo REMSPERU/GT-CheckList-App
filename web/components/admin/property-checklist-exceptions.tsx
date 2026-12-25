@@ -129,7 +129,7 @@ function AssetList({
           }}
         />
       </label>
-      {!filtered.length && <p>No se encontraron equipos con ese código.</p>}
+      {!filtered.length && <p>No se encontraron activos con ese código.</p>}
       <ul className="divide-y divide-slate-200">
         {filtered.slice(0, limit).map(asset => {
           const excluded = questions.filter(q =>
@@ -201,7 +201,7 @@ function AssetList({
           type="button"
           className="justify-self-start font-semibold text-emerald-800"
           onClick={() => setLimit(x => x + 25)}>
-          Ver más equipos
+          Ver más activos
         </button>
       )}
     </>

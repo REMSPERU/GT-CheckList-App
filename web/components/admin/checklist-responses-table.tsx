@@ -224,7 +224,7 @@ function OperativityBadge({
   if (response.estado_operatividad === 'stand_by') {
     return (
       <span className="mb-2 inline-flex items-center rounded-full bg-slate-100 px-2.5 py-1 text-xs font-extrabold text-slate-600">
-        {response.stand_by_verificado ? 'Stand by verificado' : 'Stand by sin verificar'}
+        Stand by · 100 %
       </span>
     );
   }

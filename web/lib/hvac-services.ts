@@ -1,9 +1,32 @@
+export interface Correction {
+  reason: 'late_sync';
+  response: string;
+  code: string | null;
+  submitted: string;
+  received: string;
+  previous: number | null;
+}
+export interface ClosureChange {
+  sync_batch_id?: string | null;
+  technician_id?: string | null;
+  technician?: string | null;
+  asset_id?: string | null;
+  location?: string | null;
+  observed?: number | null;
+  revision: number;
+  computed: string;
+  percent: number | null;
+  correction: Correction | null;
+}
 export interface HvacUnit {
+  type_name?: string | null;
+  system_name?: string;
+  group_name?: string;
   id: string;
   code: string | null;
   family: string;
   weight: number | null;
-  state: 'running' | 'reserve' | 'down' | 'missing' | 'unverified';
+  state: 'running' | 'reserve' | 'down' | 'missing';
   score: number | null;
 }
 export interface PlantUnit {
@@ -15,18 +38,34 @@ export interface HvacPlan {
   demand: Record<string, number>;
   plant: Record<string, PlantUnit>;
 }
+export interface ClosureReading {
+  asset: string;
+  response: string;
+  location: string | null;
+  submitted: string;
+  code: string | null;
+  score: number;
+}
+
 export interface HvacSnapshot {
+  readings?: ClosureReading[];
+  day: string;
+  pending?: boolean;
+  down_assets?: number;
+  at: string;
+  revision: number;
+  correction?: Correction | null;
+  changes?: ClosureChange[];
   version: number;
   hvac: HvacPlan | null;
   units: HvacUnit[];
 }
 
 export const unitLabels = {
-  running: 'En marcha',
-  reserve: 'Stand by verificado',
+  running: 'Operativo',
+  reserve: 'Stand by',
   down: 'Inoperativo',
   missing: 'Sin verificación',
-  unverified: 'Stand by sin verificar',
 };
 const main = ['Centrífugo', 'Tornillo'];
 const auxiliary = 'Data';
