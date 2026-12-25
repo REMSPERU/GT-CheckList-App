@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Building2 } from 'lucide-react';
 import { OperabilityRing, PropertySummary } from './property-summary';
 import { percent } from './property-metrics';
+import { formatDate } from '@/utils/date';
 
 import type { AdminPropertyRow } from '@/types/admin';
 import { StatusBadge } from '@/components/ui/status-badge';
@@ -128,6 +129,8 @@ function PropertyCard({
 }) {
   const active = property.is_active !== false;
   const value = operability?.percent;
+  const day = value != null ? operability?.snapshot?.day : undefined;
+  const previousDay = day && operability?.snapshot?.previous ? day : null;
   const down = operability?.snapshot?.down_assets ?? 0;
   const address = property.address?.trim() || property.city;
   const image = property.image_url;
@@ -156,15 +159,28 @@ function PropertyCard({
         'Operatividad de ' +
         property.name +
         ', ' +
-        (value == null ? 'sin evaluación' : percent(value))
+        (value == null ? 'sin evaluación' : percent(value)) +
+        (day ? ', cierre del ' + formatDate(day) : '')
       }
+      title={day ? 'Cierre del ' + formatDate(day) : undefined}
       onClick={() => open(false)}
       className={
         list
           ? 'min-h-10 px-1 font-semibold text-emerald-900 tabular-nums hover:underline'
-          : 'rounded-full bg-white p-1.5 shadow-md transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white'
+          : 'relative rounded-full bg-white p-1.5 shadow-md transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white'
       }>
       {list ? percent(value) : <OperabilityRing value={value} />}
+      {previousDay && (
+        <time
+          dateTime={previousDay}
+          className={
+            list
+              ? 'block text-xs font-normal text-slate-600'
+              : 'absolute top-full right-0 mt-1 whitespace-nowrap rounded-md bg-slate-950/80 px-1.5 py-0.5 text-[11px] font-semibold text-white tabular-nums'
+          }>
+          {formatDate(previousDay)}
+        </time>
+      )}
     </button>
   );
   const href = '/admin/inmuebles/' + property.id;
@@ -213,7 +229,12 @@ function PropertyCard({
           aria-hidden
           className="absolute inset-0 bg-gradient-to-t from-[#071729]/95 via-[#0a1c2f]/25 to-transparent"
         />
-        <div className="relative min-w-0 pt-16 text-white">
+        <div
+          className={
+            previousDay
+              ? 'relative min-w-0 pt-24 text-white'
+              : 'relative min-w-0 pt-16 text-white'
+          }>
           <h3 className="text-[1.35rem] leading-tight font-bold tracking-tight text-pretty wrap-anywhere drop-shadow-sm">
             {property.name}
           </h3>

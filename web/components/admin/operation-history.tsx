@@ -24,6 +24,7 @@ import { percent } from './property-metrics';
 
 export interface Revision extends ClosureChange {
   day: string;
+  reconstructed?: boolean;
   working_day?: boolean;
   has_activity?: boolean;
   coverage: number | null;
@@ -523,7 +524,7 @@ function HistoryResults({ propertyId, from, to, onSelect, sample }: Props) {
                 ) : (
                   <>
                     <FileCheck2 size={15} aria-hidden />
-                    Original
+                    {row.reconstructed ? 'Reconstruido' : 'Original'}
                   </>
                 )}
               </span>
@@ -533,7 +534,10 @@ function HistoryResults({ propertyId, from, to, onSelect, sample }: Props) {
               <div className={styles.quick}>
                 <div className={styles.quickHead}>
                   <span>
-                    Cierre · {stamp(byDay.get(row.day)?.at(-1)?.computed)}
+                    {byDay.get(row.day)?.at(-1)?.reconstructed
+                      ? 'Reconstrucción'
+                      : 'Cierre'}{' '}
+                    · {stamp(byDay.get(row.day)?.at(-1)?.computed)}
                   </span>
                   {row.coverage != null && row.percent != null && (
                     <span>Peso evaluado · {percent(row.coverage)}</span>

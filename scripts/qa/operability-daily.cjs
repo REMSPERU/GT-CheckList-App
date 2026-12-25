@@ -64,6 +64,86 @@ async function checkCoverageParity() {
   }
   await db.exec('rollback');
 }
+async function testDisplayDay() {
+  const day = 'operation_work_day(statement_timestamp())';
+  const report = async (date = 'null') =>
+    (await first(`select get_operation_report('${prop}',${date}) rpt`)).rpt;
+  const gallery = async () =>
+    first('select * from get_gema_property_indicators()');
+  await db.exec(`
+    begin;
+    create table users(id uuid primary key,first_name text,last_name text,username text);
+    alter table checklist_response add user_created uuid, add equipo_ubicacion text, add total_observed integer;
+    alter table checklist_schedules add work_days int[];
+    create table checklist_workday_exceptions(exception_date date,is_working_day boolean);
+    create table checklist_workday_config(work_days int[]);
+    truncate operation_calendar,operation_closures,operation_queue,checklist_response;
+    insert into operation_calendar values(${day});
+    insert into checklist_response(equipo_id,equipamento_id,respuestas_json,submitted_at,frequency,period_start)
+      values ('${id(30)}','${id(20)}','{"resumen":{"estado_operatividad":"inoperativo"}}',
+        (${day}-1+time '22:00') at time zone 'America/Lima','SEMANAL',${day}-1);
+  `);
+  await migration('20261224123000_operation_timeline');
+  await migration('20261225183000_operation_latest_result');
+  await migration('20261225184000_operation_initial_result');
+  const { yesterday, previous } = await first(
+    `select ${day}::text yesterday, (${day}-1)::text previous`,
+  );
+  const initial = await report();
+  assert.equal(initial.metrics.snapshot.day, yesterday);
+  assert.equal(initial.metrics.percent, 0);
+  assert.equal(initial.metrics.snapshot.pending, false);
+  assert.equal(initial.metrics.snapshot.readings.length, 1);
+  assert.equal(
+    (await first(`select get_operation_timeline('${prop}',${day},${day}) rows`))
+      .rows[0].reconstructed,
+    true,
+  );
+  // A changed schedule must not extend a legacy reading's validity.
+  await db.exec(`
+    truncate operation_closures;
+    update checklist_response set frequency='DIARIA',
+      checklist_schedule_id=(select id from checklist_schedules where property_id='${prop}' and equipamento_id='${id(20)}');
+  `);
+  await migration('20261225184000_operation_initial_result');
+  assert.equal((await report()).metrics.snapshot.day, previous);
+  await migration('20261225184000_operation_initial_result');
+  assert.equal((await report()).days.length, 1);
+  await db.exec(`
+    insert into operation_closures(property_id,work_day,revision,config_version,leaves,result)
+      select '${prop}',${day},n,1,'{}',jsonb_build_object('units','[]'::jsonb,'percent',case when n=1 then 93 end)
+      from generate_series(1,2) n;
+  `);
+  const latest = await gallery();
+  assert.equal(Number(latest.percent), 0);
+  assert.equal(latest.snapshot.day, previous);
+  assert.equal(latest.snapshot.previous, true);
+  assert.equal(latest.snapshot.pending, false);
+  const summary = await report();
+  assert.deepEqual(summary.days, [yesterday, previous]);
+  assert.equal(summary.metrics.snapshot.day, previous);
+  assert.equal(summary.metrics.percent, 0);
+  assert.equal(summary.metrics.snapshot.pending, false);
+  const requested = await report(day);
+  assert.equal(requested.metrics.percent, null);
+  assert.equal(requested.metrics.snapshot.day, yesterday);
+  assert.equal(requested.metrics.snapshot.revision, 2);
+  assert.equal((await report(day + '-4')).metrics, null);
+  await sql(`delete from operation_closures where work_day<${day}`);
+  assert.equal((await gallery()).percent, null);
+  assert.equal((await report()).metrics.snapshot.day, yesterday);
+  await db.exec("set gema.role='TECNICO'; set role authenticated");
+  assert.equal((await report()).metrics, null);
+  assert.deepEqual((await gallery()).snapshot.units, []);
+  await assert.rejects(
+    sql(`select operation_display_day('${prop}')`),
+    e => e.code === '42501',
+  );
+  await db.exec('rollback');
+  console.log(
+    'OK: reconstrucción, fecha explícita, 0 %, última revisión y permisos',
+  );
+}
 async function test() {
   await db.exec(`
 create role anon;
@@ -304,6 +384,7 @@ insert into checklist_schedules(property_id,equipamento_id,frequency,start_date)
       Date.parse(versions[1].correction.submitted),
     1000,
   );
+  await testDisplayDay();
   await db.exec("set gema.role='TECNICO';set role authenticated");
   assert.equal((await latest()).snapshot.units.length, 0);
   assert.equal(
