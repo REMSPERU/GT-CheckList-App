@@ -1,3 +1,4 @@
+import { uuid } from 'expo';
 import { syncRooms } from './db/checklist-rooms';
 import { readSyncRevisions, startLiveSync, type SyncRevisions } from './live-sync';
 import { confirmMirrorChecked, notifyMirrorUpdated } from './sync-notifications';
@@ -134,6 +135,7 @@ interface ChecklistAnswerPayload {
 interface ChecklistResponsePayload {
   evidencia_general_fotos?: ChecklistPhotoRefPayload[];
   respuestas_json?: {
+    sync_batch_id?: string;
     respuestas?: ChecklistAnswerPayload[];
   };
 }
@@ -1018,6 +1020,8 @@ class SyncService {
     )
       return;
 
+    // One ID per upload pass. A later retry gets a new batch, not a new submission.
+    const batchId = uuid.v4();
     for (const item of ownItems) {
       let responseConflict = false;
       try {
@@ -1118,6 +1122,9 @@ class SyncService {
         });
 
         const room = item.frequency === 'ENTORNO';
+        if (!room && payload.respuestas_json) {
+          payload.respuestas_json.sync_batch_id = batchId;
+        }
         const { error } = room
           ? await supabase.rpc('submit_checklist_room', { p_payload: payload })
           : await supabase.from('checklist_response').upsert(payload, {
