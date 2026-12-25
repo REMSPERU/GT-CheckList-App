@@ -41,6 +41,15 @@ async function checkCoverageParity() {
   const metric = () =>
     first(`select * from get_gema_property_indicators('${prop}')`);
   const previous = await metric();
+  // Injection and extraction were assigned in the GT workbook but their
+  // catalog types have no parent. Never include unrelated unmapped assets.
+  await db.exec(`
+    insert into equipamentos values ('${id(25)}','Inyección',null),('${id(26)}','CO',null);
+    update equipos set id_equipamento=case when codigo='CO' then '${id(26)}'::uuid else '${id(25)}'::uuid end
+    where codigo in ('CO','Inyección');
+    insert into equipos(id,id_property,id_equipamento,codigo)
+      values (gen_random_uuid(),'${prop}','${id(25)}','Sin asignación');
+  `);
   await migration('20261216120000_operability_distribution');
   await migration('20261216121000_operability_daily');
   await db.exec('truncate operation_calendar; select run_operation_close()');

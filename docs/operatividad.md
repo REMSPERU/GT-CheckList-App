@@ -4,7 +4,17 @@ Acuerdos de Gestión Técnica · 16 de diciembre de 2026
 
 **Inmuebles** abre la galería de inmuebles activos de mayor a menor operatividad. Los que aún no tienen resultado aparecen al final. La foto abre la ficha del inmueble y el círculo abre el resumen del cierre. También se puede elegir la vista de lista.
 
-El superadministrador puede filtrar los inmuebles con equipos inoperativos, abrir el aviso de una tarjeta para ver esos equipos o elegir **Ver desglose** desde el resumen para consultar el impacto y el peso evaluado. La galería solo solicita los equipos cuando se abre un resumen. En **Inmuebles → Inmueble seleccionado → Operatividad** se consulta también el peso evaluado y su desglose por categoría. En **Ponderaciones** se configuran los pesos del próximo cierre. **Checklists → Cumplimiento** sigue el trabajo programado durante el día.
+El círculo muestra el porcentaje y la fecha del cierre. El superadministrador puede desplegar los equipos inoperativos y los operativos con observaciones. El aviso rojo de la tarjeta abre directamente los inoperativos con su código, tipo y ubicación actual. Cada equipo enlaza a su ficha. Las ubicaciones se consultan solo al abrir el aviso.
+
+**Ver operatividad** abre el detalle del inmueble con el impacto por subcategoría, los activos evaluados y el detalle de las ponderaciones. En **Ponderaciones** se configuran los pesos del próximo cierre. **Checklists → Cumplimiento** sigue el trabajo programado durante el día.
+
+### Resumen de Operatividad
+
+El resumen abre el último cierre disponible. El superadministrador puede seleccionar una fecha anterior. Cada fecha muestra la última revisión de ese día. El historial conserva las revisiones previas. El selector de fecha solo cambia el informe, no la configuración de ponderaciones ni los requisitos de respaldo.
+
+En **Activos por categoría**, el filtro **Por revisar** reúne los inoperativos y los operativos con observaciones. Se puede filtrar por cada estado y buscar una subcategoría. Las cantidades del selector reflejan los filtros activos. Al abrir una fila se consulta el checklist usado en el cierre y se muestran sus observaciones, preguntas y evidencias. El motivo de inoperatividad se presenta una sola vez, aunque la app lo guarde en cada pregunta. Si el equipo tiene subcomponentes, se distinguen sus respuestas por código. La fecha del registro puede ser anterior al cierre cuando la frecuencia abarca varios días. **Volver a Operatividad** conserva la fecha consultada.
+
+El detalle por subcategoría distingue las que tienen resultados, las que aún no tienen evaluación y las que no tienen peso. El informe del superadministrador se obtiene con `get_operation_report`. Los demás perfiles conservan la consulta de indicadores agregados.
 
 ### Filtros de Inmuebles
 
@@ -14,17 +24,31 @@ El superadministrador puede filtrar los inmuebles con equipos inoperativos, abri
 - **Sin evaluación** incluye inmuebles sin cierre o sin equipos con resultado válido y peso positivo. El círculo muestra una raya.
 - **Con equipos inoperativos** incluye los inmuebles con al menos un equipo marcado como inoperativo. El superadministrador puede consultar el detalle. Un resultado inferior al 100 % por observaciones no basta para declarar un equipo inoperativo.
 
+### Inventario de referencia de Leuro
+
+El Excel de GT distribuye el peso HVAC entre 137 activos de 10 familias. Sus pesos base suman 87 %. UMA y Extracción general no tienen activos incluidos. Ventilación mecánica se mantiene sin peso para evitar contar dos veces los códigos de inyección. Los cuatro chillers se reparten por igual según la regla vigente, independientemente de su capacidad.
+
+Para los activos que GT asignó expresamente a una familia y cuyo tipo carece de sistema, solo se hereda la categoría si todos los activos clasificados del plan pertenecen a la misma categoría del inmueble. Si hay ambigüedad se conserva el catálogo. El reparto no altera las fichas ni los códigos QR.
+
 ## Cómo leer el detalle
 
 Los resultados de checklist, los pesos y el impacto sobre la operatividad se expresan siempre en porcentajes. Los recuentos de equipos se muestran por separado.
 
-Al abrir **Peso evaluado**, el superadministrador ve por categoría cuántos equipos se evaluaron, el peso total de la categoría y cuánto de ese peso ya se evaluó. La última columna suma el peso de los equipos con resultado, incluidos los inoperativos y los que están en *stand by*. Los porcentajes se redondean al mostrarse.
+En **Activos por categoría**, abrir una categoría muestra directamente los activos por subcategoría. Las vistas reducidas priorizan los inoperativos y los operativos con observaciones. El botón con la cantidad restante amplía la lista. **Todos** incluye los activos sin evaluación y sin peso, mientras que el gráfico cuenta los evaluados con peso. Al buscar o filtrar por estado se accede directamente a los resultados. Las flechas del detalle permiten recorrerlos sin cerrar el panel.
+
+Cada tipo muestra hasta diez activos. Si hay más, se muestran los primeros nueve y un botón para ver el resto. Los inoperativos y los operativos con observaciones aparecen primero dentro de cada tipo. Se puede ampliar cada fila por separado.
+
+Las filas dentro de cada subcategoría usan el nombre actual del tipo de activo del catálogo y el prefijo del código del cierre. El nombre puede cambiar al actualizar el catálogo. Los activos, los códigos, los pesos y los resultados corresponden al cierre seleccionado. Un nuevo tipo aparece cuando un activo de ese tipo entra en un cierre. Si ya no hay vínculo con el catálogo, se conserva el código disponible.
+
+En **Operatividad por categoría** se puede abrir una categoría o seleccionar **Subcategorías** para compararlas entre sí. El orden inicial es por mayor impacto. También se puede ordenar por menor o mayor operatividad. Los resultados sin evaluación quedan al final al incluirlos. El detalle de cada subcategoría permite revisar sus activos.
+
+**Peso en el inmueble** muestra el peso asignado a la subcategoría y cuánto de ese peso corresponde a sus activos evaluados. Ambos porcentajes se refieren al peso total del inmueble. El historial conserva la cobertura de cada revisión.
 
 **Operativo** es el estado del equipo. El filtro **Operativos con observaciones** muestra los operativos con un resultado inferior al 100 %, aunque no tengan un comentario escrito. **Inoperativos** se consulta por separado. Los filtros solo cambian la lista y mantienen los porcentajes del cierre.
 
-En **Operatividad por categoría**, la columna **Evaluados** cuenta activos con peso positivo y resultado. **Operatividad** es el promedio ponderado de esos activos dentro de la categoría. **Impacto** muestra la reducción respecto del máximo del inmueble (100 %). Al desplegar una categoría se ven sus equipos, estado, resultado e impacto individual.
+En **Operatividad por categoría**, el recuento bajo cada nombre incluye activos con peso positivo y resultado. **Operatividad** es el promedio ponderado de esos activos dentro de la categoría o subcategoría. **Impacto** muestra la reducción respecto del máximo del inmueble (100 %). Al desplegar una subcategoría se accede a sus activos y sus resultados individuales.
 
-Una bomba que alcanza el 80 % y representa el 10 % del peso evaluado tiene un impacto de −2 % en el inmueble. Si los demás equipos evaluados están al 100 %, el resultado del cierre es 98 %. El impacto de cada activo se calcula como `(resultado del activo − 100 %) × peso del activo / peso evaluado del inmueble`. Solo se consideran los equipos evaluados con peso positivo. Una categoría sin resultados muestra «Sin evaluar». El orden y las sumas usan valores sin redondear.
+Una bomba que alcanza el 80 % y representa el 10 % del peso evaluado tiene un impacto de −2 % en el inmueble. Si los demás equipos evaluados están al 100 %, el resultado del cierre es 98 %. El impacto de cada activo se calcula como `(resultado del activo − 100 %) × peso del activo / peso evaluado del inmueble`. Solo se consideran los equipos evaluados con peso positivo. Una subcategoría sin resultados muestra «Sin evaluar». El orden y las sumas usan valores sin redondear.
 
 ## Qué representa cada cifra
 
@@ -35,7 +59,7 @@ Una bomba que alcanza el 80 % y representa el 10 % del peso evaluado tiene un im
 | Activos evaluados | Cantidad de equipos físicos con resultado y peso positivo sobre el total con peso positivo. Cada equipo se cuenta una sola vez. Junto al conteo aparece su porcentaje por cantidad. Por ejemplo, 89 de 137 equivale al 64,96 % de los activos. |
 | Cumplimiento | Cuenta las tareas programadas, incluso las pendientes. Mantiene las estadísticas de entregas a tiempo, fuera de plazo, pendientes y vencidas. Un activo puede tener varias tareas. |
 
-Si dos equipos pesan 80 % y 20 % y solo se evaluó el segundo con un resultado del 90 %, la operatividad evaluada es **90 %**, el peso evaluado es **20 %** y hay **1 de 2** activos evaluados. Queda pendiente el 80 % del peso del inmueble. Los pendientes no se califican como fallas. El desglose por categoría indica cuántos activos se evaluaron y cuánto peso suman dentro del inmueble.
+Si dos equipos pesan 80 % y 20 % y solo se evaluó el segundo con un resultado del 90 %, la operatividad evaluada es **90 %**, el peso evaluado es **20 %** y hay **1 de 2** activos evaluados. Queda pendiente el 80 % del peso del inmueble. Los pendientes no se califican como fallas. El desglose por subcategoría indica cuántos activos se evaluaron y cuánto peso suman dentro del inmueble.
 
 ## Distribución del peso
 
@@ -85,3 +109,15 @@ En el cierre inicial, si dos registros del mismo equipo y período tienen la mis
 Las migraciones del 16 de diciembre separan la distribución, el cierre y la tarea programada. El primer cierre se genera en la siguiente medianoche. La tarea de pg_cron se ejecuta cada minuto para revisar sincronizaciones y reintentar un cierre pendiente, con una sola ejecución simultánea y un único original por día. Si se retrasa, la web conserva la última fecha disponible y señala el cierre pendiente. Se recuperan los días faltantes en orden. Si antes de esa recuperación se cambia el inventario, una programación o un peso, primero se cierran los días pendientes con la configuración anterior. El histórico comienza al activar la función.
 
 La prueba local `node scripts/qa/operability-daily.cjs` necesita `@electric-sql/pglite` disponible en Node. Crea una base temporal sin credenciales. Ejercita los cálculos, los cambios de semana, las revisiones y los permisos. La activación de pg_cron se comprueba por separado en el entorno de destino.
+
+## Historial de cierres por inmueble
+
+El historial muestra una fecha por día de trabajo y usa su última revisión. Al abrir el registro se pueden consultar el resultado original y los recálculos. La gráfica muestra la operatividad, mientras que la tabla incluye también el peso evaluado y la cantidad de equipos evaluados de cada cierre.
+
+- El rango incluye ambas fechas. Los accesos de 7, 15, 30 y 90 días terminan en el cierre más reciente del inmueble. Por defecto se muestran 30 días.
+- El gráfico muestra los cierres con resultado vigente, incluido 0 %. En días laborables no se necesitan registros nuevos. Solo se omiten los días no laborables sin actividad. La actividad se determina por la fecha de registro en Lima, incluso si se sincroniza después.
+- En **Historial de cierres → Calendario del inmueble**, el superadministrador puede marcar excepciones por fecha. Prevalece la excepción del inmueble, luego la excepción general y después los días de cualquiera de sus programaciones activas vigentes para la fecha. Si no hay programación se usa el calendario general. Los cambios afectan al gráfico incluso para fechas pasadas, sin modificar los cierres ni la programación de checklists.
+- La tabla conserva todos los cierres y sus revisiones. La fila y el gráfico despliegan el detalle dentro del historial. «Abrir cierre» abre el resumen completo y permite volver a la misma fecha.
+- Se muestra un recálculo por cierre, técnico y envío. La app genera un identificador por intento de subir pendientes (respuestas_json.sync_batch_id). Si una parte queda pendiente y llega en otro intento, aparece un segundo recálculo. Se conserva el identificador original de cada respuesta para evitar duplicados. En versiones anteriores sin identificador de envío se agrupa por técnico y fecha de cierre. Cada respuesta conserva sus horas de registro y recepción en Lima. Se cuentan activos distintos por identificador. Si falta el identificador del técnico, cada revisión sin autor se mantiene separada. El cambio de porcentaje es el del cierre original al último, sin atribuir variaciones intermedias a un técnico.
+- La gráfica conserva los cierres diarios del rango. El eje horizontal adapta la cantidad de fechas al ancho disponible y mantiene visibles la primera y la última.
+- La fecha y el rango personalizado se conservan en la dirección de la página.

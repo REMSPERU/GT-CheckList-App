@@ -7,15 +7,29 @@ revoke execute on function public.set_checklist_weights(uuid,jsonb,integer)
   from public,anon,authenticated;
 
 create view public.operability_inventory with (security_invoker=true) as
-with catalog as (
+with legacy_system as (
+  -- Some imported GT types have no system in the catalog. Only inherit the
+  -- system if every classified member of this property's plan agrees.
+  select w.property_id,(array_agg(distinct s.id))[1] system_id
+  from public.checklist_weights w
+  cross join lateral jsonb_object_keys(w.factors) member(asset)
+  join public.equipos e on e.id::text=member.asset and e.id_property=w.property_id
+  join public.equipamentos t on t.id=e.id_equipamento
+  join public.sistemas s on s.id=t.id_sistema and s.activo
+  where e.checklist_parent_id is null and upper(coalesce(e.estatus,''))<>'INACTIVO'
+  group by w.property_id having count(distinct s.id)=1
+), catalog as (
   select e.id_property property_id,e.id asset_id,e.codigo,e.id_equipamento type_id,
     s.id system_id,s.nombre system_name,t.nombre type_name,
     w.factors->e.id::text->>'family' assigned
   from public.equipos e
   join public.properties p on p.id=e.id_property and p.is_active
   join public.equipamentos t on t.id=e.id_equipamento
-  join public.sistemas s on s.id=t.id_sistema and s.activo
   left join public.checklist_weights w on w.property_id=e.id_property
+  left join legacy_system legacy on legacy.property_id=e.id_property
+  join public.sistemas s on s.id=coalesce(t.id_sistema,
+    case when w.factors->e.id::text->>'family' is not null then legacy.system_id end)
+    and s.activo
   where e.checklist_parent_id is null and upper(coalesce(e.estatus,''))<>'INACTIVO'
 ), mapped as (
   -- A new unit inherits a GT family only for an unambiguous type.
