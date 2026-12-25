@@ -524,7 +524,7 @@ function HistoryResults({ propertyId, from, to, onSelect, sample }: Props) {
                 ) : (
                   <>
                     <FileCheck2 size={15} aria-hidden />
-                    {row.reconstructed ? 'Reconstruido' : 'Original'}
+                    Original
                   </>
                 )}
               </span>
@@ -534,10 +534,12 @@ function HistoryResults({ propertyId, from, to, onSelect, sample }: Props) {
               <div className={styles.quick}>
                 <div className={styles.quickHead}>
                   <span>
-                    {byDay.get(row.day)?.at(-1)?.reconstructed
-                      ? 'Reconstrucción'
-                      : 'Cierre'}{' '}
-                    · {stamp(byDay.get(row.day)?.at(-1)?.computed)}
+                    Cierre ·{' '}
+                    {byDay.get(row.day)?.at(-1)?.reconstructed ? (
+                      <time dateTime={row.day}>{formatDate(row.day)}</time>
+                    ) : (
+                      stamp(byDay.get(row.day)?.at(-1)?.computed)
+                    )}
                   </span>
                   {row.coverage != null && row.percent != null && (
                     <span>Peso evaluado · {percent(row.coverage)}</span>
