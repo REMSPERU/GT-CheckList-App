@@ -9,6 +9,7 @@ interface Entry {
   day: string;
   percent: number | null;
 }
+const WEEK_MS = 7 * 86_400_000;
 const label = new Intl.DateTimeFormat('es-PE', {
   day: 'numeric',
   month: 'short',
@@ -59,24 +60,47 @@ export function OperationTrend({
     bottom = 194,
     left = width < 500 ? 53 : 68,
     right = width - 37;
-  const x = (i: number) =>
-    last === 0 ? (left + right) / 2 : left + (i * (right - left)) / last;
+  // Do not imply a continuous trend between readings a week or more apart.
+  const segments: (typeof scored)[] = [];
+  for (const point of scored) {
+    const segment = segments.at(-1);
+    const previous = segment?.at(-1);
+    if (
+      segment &&
+      previous &&
+      Date.parse(point.day) - Date.parse(previous.day) < WEEK_MS
+    )
+      segment.push(point);
+    else segments.push([point]);
+  }
+  // Keep breaks visible even when hundreds of readings share a narrow chart.
+  const gaps = segments.length - 1;
+  const gap = gaps ? Math.min(18, (right - left) / (4 * gaps)) : 0;
+  const spacing = (right - left - gaps * gap) / Math.max(1, last);
   const y = (v: number) => bottom - ((v - low) / (high - low)) * (bottom - top);
-  const dots = scored.map((s, i) => ({ ...s, x: x(i), y: y(s.value) }));
+  let index = 0;
+  const runs = segments.map((segment, run) =>
+    segment.map((s, i) => ({
+      ...s,
+      x: last === 0 ? (left + right) / 2 : left + index++ * spacing + run * gap,
+      y: y(s.value),
+      edge: i === 0 || i === segment.length - 1,
+    })),
+  );
+  const dots = runs.flat();
   // Space the date labels evenly, keeping both ends and every daily reading.
   const intervals = Math.min(
     last,
-    Math.max(1, Math.floor((right - left) / 84)),
+    Math.max(1, Math.floor((right - left - gaps * gap) / 84)),
   );
   const labels = Array.from(
     { length: intervals + 1 },
     (_, i) => dots[intervals ? Math.round((i * last) / intervals) : 0],
   );
-  const path = 'M' + dots.map(d => d.x + ',' + d.y).join(' L');
   const lowest = dots.find(v => v.value === min),
     highest = dots.find(v => v.value === max);
   const focused = dots.find(d => d.day === hover);
-  const sparse = (right - left) / Math.max(1, last) > 77;
+  const sparse = spacing > 77;
   const ticks = Array.from(
     { length: Math.round((high - low) / step) + 1 },
     (_, i) => low + i * step,
@@ -117,20 +141,26 @@ export function OperationTrend({
             {label.format(Date.parse(d.day))}
           </text>
         ))}
-        <g>
-          <path
-            d={path + ' V' + bottom + ' H' + dots[0].x + ' Z'}
-            fill={'url(#' + gradient + ')'}
-          />
-          <path
-            d={path}
-            fill="none"
-            stroke="#048065"
-            strokeWidth="3"
-            strokeLinejoin="round"
-            strokeLinecap="round"
-          />
-        </g>
+        {runs.map(run => {
+          if (run.length === 1) return null;
+          const path = 'M' + run.map(d => d.x + ',' + d.y).join(' L');
+          return (
+            <g key={run[0].day}>
+              <path
+                d={path + ' V' + bottom + ' H' + run[0].x + ' Z'}
+                fill={'url(#' + gradient + ')'}
+              />
+              <path
+                d={path}
+                fill="none"
+                stroke="#048065"
+                strokeWidth="3"
+                strokeLinejoin="round"
+                strokeLinecap="round"
+              />
+            </g>
+          );
+        })}
         {focused && (
           <line
             x1={focused.x}
@@ -143,12 +173,11 @@ export function OperationTrend({
         )}
         {dots.map(d => (
           <g key={d.day}>
-            {((right - left) / Math.max(last, 1) > 14 ||
+            {(spacing > 14 ||
               d.day === hover ||
               d === lowest ||
               d === highest ||
-              d === dots[0] ||
-              d === dots.at(-1)) && (
+              d.edge) && (
               <circle
                 cx={d.x}
                 cy={d.y}

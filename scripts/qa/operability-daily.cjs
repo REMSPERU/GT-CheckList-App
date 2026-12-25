@@ -64,6 +64,90 @@ async function checkCoverageParity() {
   }
   await db.exec('rollback');
 }
+async function testRecoveredHistory() {
+  const recover = () => migration('20261225193000_operation_recover_history');
+  const history = () =>
+    sql(
+      `select to_jsonb(c) as row from operation_closures c order by property_id,work_day,revision`,
+    );
+  await db.exec(`
+    savepoint recovery;
+    alter table checklist_response add period_end date;
+    create table equipos_historial(equipo_id uuid,changed_at timestamptz,version int,new_data jsonb);
+    insert into equipos_historial
+      select id,'2026-11-01 00:00-05',1,to_jsonb(e) from equipos e where id_property='${prop}';
+    insert into equipos_historial
+      select equipo_id,'2026-12-06 00:00-05',2,new_data||'{"estatus":"INACTIVO"}'::jsonb
+      from equipos_historial where equipo_id='${id(31)}';
+    update checklist_schedules set frequency='DIARIA',start_date='2026-12-12' where property_id='${prop}';
+    truncate operation_calendar,operation_closures,operation_queue,checklist_response;
+    insert into operation_calendar values('2026-12-15'),('2026-12-16');
+    alter table checklist_response disable trigger user;
+    insert into checklist_response(equipo_id,equipamento_id,respuestas_json,submitted_at,created_at,
+      frequency,period_start,period_end,extraordinary_assignment_id)
+      select e.id,e.id_equipamento,jsonb_build_object('resumen',jsonb_build_object('estado_operatividad',x.status)),
+        x.at_time::timestamptz,x.at_time::timestamptz+interval '1 hour',x.frequency,x.start_day::date,x.end_day::date,
+        case when x.extra then gen_random_uuid() end
+      from (values
+        ('E-30','2026-11-30 23:59-05','DIARIA','2026-11-30','2026-11-30','stand_by',false),
+        ('E-30','2026-12-02 23:59-05','SEMANAL','2026-12-01','2026-12-14','inoperativo',false),
+        ('E-31','2026-12-04 09:00-05','SEMANAL','2026-12-01','2026-12-07','stand_by',false),
+        ('E-34','2026-12-09 09:00-05','DIARIA','2026-12-09','2026-12-09','stand_by',false),
+        ('E-35','2026-12-10 10:00-05','DIARIA','2026-12-10','2026-12-10','inoperativo',false),
+        ('E-30','2026-12-11 11:00-05','DIARIA','2026-12-11','2026-12-11','stand_by',true),
+        ('E-30','2026-12-15 12:00-05','DIARIA','2026-12-15','2026-12-15','stand_by',false),
+        ('E-30','2026-12-16 12:00-05','DIARIA','2026-12-16','2026-12-16','inoperativo',false)
+      ) x(code,at_time,frequency,start_day,end_day,status,extra) join equipos e on e.codigo=x.code;
+    alter table checklist_response enable trigger user;
+  `);
+  await migration('20261225184000_operation_initial_result');
+  const existing = await history();
+  assert.equal(existing.length, 1);
+  assert.equal(existing[0].row.work_day, '2026-12-15');
+  await recover();
+  const recovered = await history();
+  // The saved week ends on the 7th despite the malformed end date and
+  // today's daily schedule. A partial split only counts if a part failed.
+  assert.deepEqual(
+    recovered.map(({ row }) => [
+      row.work_day,
+      row.result.assessed,
+      row.result.percent,
+    ]),
+    [
+      ['2026-12-02', 1, 0],
+      ['2026-12-03', 1, 0],
+      ['2026-12-04', 2, 50],
+      ['2026-12-05', 2, 50],
+      ['2026-12-06', 1, 0],
+      ['2026-12-07', 1, 0],
+      ['2026-12-10', 1, 0],
+      ['2026-12-15', 1, 100],
+    ],
+  );
+  assert.ok(recovered.every(({ row }) => row.result.reconstructed === true));
+  assert.deepEqual(recovered.at(-1), existing[0]);
+  assert.equal(recovered[4].row.leaves[id(31)], undefined);
+  assert.equal(recovered[6].row.leaves[id(35)].root, id(32));
+  const reading = recovered[0].row.leaves[id(30)].reading;
+  assert.equal(
+    Date.parse(reading.received) - Date.parse(reading.submitted),
+    3600000,
+  );
+  await recover();
+  assert.deepEqual(await history(), recovered);
+  assert.deepEqual(
+    await sql(
+      'select work_day::text as day from operation_calendar order by 1',
+    ),
+    [{ day: '2026-12-15' }, { day: '2026-12-16' }],
+  );
+  assert.deepEqual(await sql('select * from operation_queue'), []);
+  await db.exec('rollback to savepoint recovery');
+  console.log(
+    'OK: recuperación histórica de diciembre, vigencia, bajas, huecos e idempotencia',
+  );
+}
 async function testDisplayDay() {
   const day = 'operation_work_day(statement_timestamp())';
   const report = async (date = 'null') =>
@@ -132,6 +216,7 @@ async function testDisplayDay() {
   await sql(`delete from operation_closures where work_day<${day}`);
   assert.equal((await gallery()).percent, null);
   assert.equal((await report()).metrics.snapshot.day, yesterday);
+  await testRecoveredHistory();
   await db.exec("set gema.role='TECNICO'; set role authenticated");
   assert.equal((await report()).metrics, null);
   assert.deepEqual((await gallery()).snapshot.units, []);
