@@ -10,7 +10,10 @@ El círculo muestra el porcentaje y la fecha del cierre. El superadministrador p
 
 ### Resumen de Operatividad
 
-El resumen abre el último cierre disponible. El superadministrador puede seleccionar una fecha anterior. Cada fecha muestra la última revisión de ese día. El historial conserva las revisiones previas. El selector de fecha solo cambia el informe, no la configuración de ponderaciones ni los requisitos de respaldo.
+La galería, la lista y el resumen muestran el último cierre con porcentaje de cada inmueble, incluido un 0 %. Si el resultado es anterior al cierre esperado se muestra su fecha en la tarjeta. Solo se considera la última revisión de cada día. Si nunca hubo un porcentaje, se muestra el cierre más reciente sin evaluación o una raya si todavía no hay cierre.
+
+El historial conserva todos los días cerrados. Una fecha elegida expresamente muestra ese día, incluso si no hubo evaluación. Recuperar un porcentaje anterior no suma respuestas a otro período ni modifica Cumplimiento.
+ El superadministrador puede seleccionar una fecha anterior. Cada fecha muestra la última revisión de ese día. El historial conserva las revisiones previas. El selector de fecha solo cambia el informe, no la configuración de ponderaciones ni los requisitos de respaldo.
 
 En **Activos por categoría**, el filtro **Por revisar** reúne los inoperativos y los operativos con observaciones. Se puede filtrar por cada estado y buscar una subcategoría. Las cantidades del selector reflejan los filtros activos. Al abrir una fila se consulta el checklist usado en el cierre y se muestran sus observaciones, preguntas y evidencias. El motivo de inoperatividad se presenta una sola vez, aunque la app lo guarde en cada pregunta. Si el equipo tiene subcomponentes, se distinguen sus respuestas por código. La fecha del registro puede ser anterior al cierre cuando la frecuencia abarca varios días. **Volver a Operatividad** conserva la fecha consultada.
 
@@ -18,7 +21,7 @@ El detalle por subcategoría distingue las que tienen resultados, las que aún n
 
 ### Filtros de Inmuebles
 
-**Estado** distingue inmuebles activos y dados de baja. **Operatividad** se refiere al último cierre disponible. En la vista de todos los inmuebles, los filtros de resultado solo consideran los activos.
+**Estado** distingue inmuebles activos y dados de baja. **Operatividad** se refiere al último cierre con resultado de cada inmueble. En la vista de todos los inmuebles, los filtros de resultado solo consideran los activos.
 
 - **Con evaluación** incluye inmuebles con al menos un equipo de peso positivo y resultado válido. Un resultado del 0 % cuenta. No exige que todos hayan completado su checklist.
 - **Sin evaluación** incluye inmuebles sin cierre o sin equipos con resultado válido y peso positivo. El círculo muestra una raya.
@@ -106,7 +109,7 @@ En el cierre inicial, si dos registros del mismo equipo y período tienen la mis
 
 ## Verificación técnica
 
-Las migraciones del 16 de diciembre separan la distribución, el cierre y la tarea programada. El primer cierre se genera en la siguiente medianoche. La tarea de pg_cron se ejecuta cada minuto para revisar sincronizaciones y reintentar un cierre pendiente, con una sola ejecución simultánea y un único original por día. Si se retrasa, la web conserva la última fecha disponible y señala el cierre pendiente. Se recuperan los días faltantes en orden. Si antes de esa recuperación se cambia el inventario, una programación o un peso, primero se cierran los días pendientes con la configuración anterior. El histórico comienza al activar la función.
+Las migraciones del 16 de diciembre separan la distribución, el cierre y la tarea programada. El primer cierre se genera en la siguiente medianoche. La tarea de pg_cron se ejecuta cada minuto para revisar sincronizaciones y reintentar un cierre pendiente, con una sola ejecución simultánea y un único original por día. Si se retrasa, la web conserva la última fecha disponible y señala el cierre pendiente. Se recuperan los días faltantes en orden. Si antes de esa recuperación se cambia el inventario, una programación o un peso, primero se cierran los días pendientes con la configuración anterior. Al activar la función se recupera como máximo un cierre inicial por inmueble con respuestas válidas. Se identifica como **Reconstruido** y conserva la hora de reconstrucción. Usa las respuestas originales, los activos ya existentes en esa fecha y las ponderaciones disponibles al iniciar el historial. Si cambió la frecuencia de la programación, solo se considera la fecha de registro comprobada para esa respuesta. Los cierres automáticos posteriores conservan su propia configuración.
 
 La prueba local `node scripts/qa/operability-daily.cjs` necesita `@electric-sql/pglite` disponible en Node. Crea una base temporal sin credenciales. Ejercita los cálculos, los cambios de semana, las revisiones y los permisos. La activación de pg_cron se comprueba por separado en el entorno de destino.
 

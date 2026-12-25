@@ -89,7 +89,7 @@ export default function PropertyOperation({
     from && to && from <= to ? '&desde=' + from + '&hasta=' + to : '';
 
   const days = loaded?.days ?? [];
-  const selected = requestedDay ?? days[0];
+  const selected = requestedDay ?? report?.snapshot?.day ?? days[0];
   const closureParam = requestedDay ? '&cierre=' + requestedDay : '';
   const returnDay = validDay(query.get('fila'));
   const returnParam = returnDay ? '&fila=' + returnDay : '';

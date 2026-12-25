@@ -51,6 +51,7 @@ export interface HvacSnapshot {
   readings?: ClosureReading[];
   day: string;
   pending?: boolean;
+  previous?: boolean;
   down_assets?: number;
   at: string;
   revision: number;

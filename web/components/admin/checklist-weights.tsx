@@ -482,7 +482,7 @@ export default function ChecklistWeights({
               <details className={css.history}>
                 <summary>
                   <ChevronRight size={14} />
-                  Último cierre
+                  Cierre
                   {snapshot && snapshot !== 'error'
                     ? ' · ' + formatDate(snapshot.day)
                     : ''}
