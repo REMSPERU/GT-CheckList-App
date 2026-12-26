@@ -1,4 +1,5 @@
 .gn-frame {
+  --admin-header-height: 0px;
   --canvas: #f6f8f8;
   --mint: #6be3bb;
   display: flex;
@@ -533,6 +534,7 @@
 
 @media (max-width: 980px) {
   .gn-frame {
+    --admin-header-height: 52px;
     display: block;
   }
   .gn-frame .gn-handheld {

@@ -534,7 +534,7 @@ p.panel {
   min-width: 0;
   align-self: start;
   position: sticky;
-  top: 72px;
+  top: calc(var(--admin-header-height, 0px) + 20px);
   border-radius: 14px;
   background: white;
   overflow: clip;
@@ -1145,7 +1145,7 @@ p.panel {
 }
 .branch[data-open='true'] > .branchHeading {
   position: sticky;
-  top: 52px;
+  top: var(--admin-header-height, 0px);
   z-index: 1;
   box-shadow: 0 1px #e3ebed;
 }
