@@ -5,19 +5,21 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { OperationDayOverrides } from './operation-day-overrides';
 import {
-  ChevronLeft,
   ChevronRight,
   ArrowRight,
-  ArrowDownRight,
-  ArrowUpRight,
   History,
   FileCheck2,
   ChevronDown,
 } from 'lucide-react';
+import { HistoryPager, RangeChange } from './history-controls';
 import { OperationTrend } from './operation-trend';
+import { ReportPeriodControls } from './report-period-controls';
 import styles from './operation-history.module.css';
 import type { ClosureChange } from '@/lib/hvac-services';
-import { operationHref } from '@/lib/property-checklist-routes';
+import {
+  operationHref,
+  propertyChecklistResponseHref,
+} from '@/lib/property-checklist-routes';
 import { getSupabaseClient } from '@/lib/supabase-browser';
 import { formatDate, limaTimestamp } from '@/utils/date';
 import { percent } from './property-metrics';
@@ -48,7 +50,7 @@ function byUpload(changes: ClosureChange[]) {
   }
   return [...grouped.values()];
 }
-function changeCount(n: number) {
+export function changeCount(n: number) {
   return n === 1 ? '1 recálculo' : n + ' recálculos';
 }
 const shortDate = new Intl.DateTimeFormat('es-PE', {
@@ -72,11 +74,13 @@ export function ClosureChanges({
   changes,
   day,
   propertyId,
+  checklistReturnTo,
   inline = false,
 }: {
   changes: ClosureChange[];
   day: string;
   propertyId?: string;
+  checklistReturnTo?: string;
   inline?: boolean;
 }) {
   if (!changes.length) return null;
@@ -124,7 +128,16 @@ export function ClosureChanges({
                       <Link
                         className={button}
                         href={
-                          '/admin/checklist/' + c.response + '?returnTo=' + back
+                          checklistReturnTo
+                            ? propertyChecklistResponseHref(
+                                propertyId,
+                                c.response,
+                                checklistReturnTo,
+                              )
+                            : '/admin/checklist/' +
+                              c.response +
+                              '?returnTo=' +
+                              back
                         }>
                         {c.code || 'Ver respuesta'}
                       </Link>
@@ -158,7 +171,9 @@ export function ClosureChanges({
   if (inline)
     return (
       <>
-        <div className={styles.difference}>Operatividad {delta}</div>
+        <div className={styles.difference}>
+          {checklistReturnTo ? 'Cumplimiento' : 'Operatividad'} {delta}
+        </div>
         {content}
       </>
     );
@@ -190,127 +205,29 @@ type Props = {
 };
 export function OperationHistory(props: Props) {
   const { latest, earliest, from, to, onRange } = props;
-  const [start, setStart] = useState(from);
   const choices = [7, 15, 30, 90, 0];
   const match = choices.find(
     n => (n ? startDay(latest, n) : earliest) === from && to === latest,
   );
-  const [end, setEnd] = useState(to);
-  const valid =
-    start && end && start.length === 10 && end.length === 10 && start <= end;
-  const custom = start !== from || end !== to;
   return (
     <section className={styles.history}>
-      <form
-        className={styles.controls}
-        onSubmit={e => {
-          e.preventDefault();
-          if (valid && custom) onRange(start, end);
-        }}>
-        <div
-          className={styles.shortcuts}
-          role="group"
-          aria-label="Período hasta el último cierre">
-          {choices.map(n => {
-            const a = n ? startDay(latest, n) : earliest;
-            return (
-              <button
-                key={n}
-                type="button"
-                aria-pressed={!custom && n === match}
-                onClick={() => {
-                  setStart(a);
-                  setEnd(latest);
-                  onRange(a, latest);
-                }}>
-                {n ? n + ' días' : 'Todo'}
-              </button>
-            );
-          })}
-        </div>
-        <label>
-          Desde
-          <span
-            className={styles.date}
-            data-date={start ? formatDate(start) : undefined}>
-            <input
-              type="date"
-              required
-              value={start}
-              onChange={e => setStart(e.target.value)}
-            />
-          </span>
-        </label>
-        <label>
-          Hasta
-          <span
-            className={styles.date}
-            data-date={end ? formatDate(end) : undefined}>
-            <input
-              type="date"
-              required
-              value={end}
-              onChange={e => setEnd(e.target.value)}
-            />
-          </span>
-        </label>
-        <button
-          className={styles.apply}
-          type="submit"
-          disabled={!valid || !custom}>
-          Aplicar
-        </button>
-      </form>
-      {start && end && start > end && (
-        <p role="alert" className="text-sm text-red-800">
-          La fecha inicial debe ser anterior o igual a la final.
-        </p>
-      )}
+      <ReportPeriodControls
+        from={from}
+        to={to}
+        onRange={onRange}
+        shortcutsLabel="Período hasta el último cierre"
+        shortcuts={choices.map(n => (
+          <button
+            key={n}
+            type="button"
+            aria-pressed={n === match}
+            onClick={() => onRange(n ? startDay(latest, n) : earliest, latest)}>
+            {n ? n + ' días' : 'Todo'}
+          </button>
+        ))}
+      />
       <HistoryResults {...props} />
     </section>
-  );
-}
-
-const comparisonDate = new Intl.DateTimeFormat('es-PE', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  timeZone: 'UTC',
-});
-
-function RangeChange({ first, last }: { first: Revision; last: Revision }) {
-  const initial = percent(first.percent);
-  const final = percent(last.percent);
-  const same = initial === final;
-  const up = (last.percent ?? 0) > (first.percent ?? 0);
-  const Icon = same ? ArrowRight : up ? ArrowUpRight : ArrowDownRight;
-  return (
-    <div className={styles.range} aria-live="polite">
-      {first.day !== last.day && (
-        <>
-          <div className={styles.endpoint}>
-            <span>{initial}</span>
-            <time dateTime={first.day}>
-              {comparisonDate.format(Date.parse(first.day))}
-            </time>
-          </div>
-          <span
-            className={styles.direction}
-            data-trend={same ? 'flat' : up ? 'up' : 'down'}>
-            <Icon size={19} strokeWidth={2.4} aria-hidden />
-            <span className="sr-only">
-              {same ? 'Sin cambio' : up ? 'Subió a' : 'Bajó a'}
-            </span>
-          </span>
-        </>
-      )}
-      <div className={styles.endpoint}>
-        <strong>{final}</strong>
-        <time dateTime={last.day}>
-          {comparisonDate.format(Date.parse(last.day))}
-        </time>
-      </div>
-    </div>
   );
 }
 
@@ -411,14 +328,6 @@ function HistoryResults({ propertyId, from, to, onSelect, sample }: Props) {
   const index = days.findIndex(d => d.day === expanded);
   const page =
     index < 0 ? Math.min(pageIndex, total - 1) : Math.floor(index / size);
-  const pages = Array.from({ length: total }, (_, i) => i).filter(
-    i =>
-      i === 0 ||
-      i === total - 1 ||
-      Math.abs(i - page) <= 1 ||
-      (page === 0 && i === 2) ||
-      (page === total - 1 && i === total - 3),
-  );
   function go(i: number) {
     setPage(i);
     selectRow('');
@@ -563,42 +472,7 @@ function HistoryResults({ propertyId, from, to, onSelect, sample }: Props) {
             )}
           </article>
         ))}
-        {days.length > size && (
-          <div className={styles.pager}>
-            <span aria-live="polite">
-              {page * size + 1}–{Math.min((page + 1) * size, days.length)} de{' '}
-              {days.length} cierres
-            </span>
-            <nav aria-label="Páginas de cierres">
-              <button
-                type="button"
-                aria-label="Página anterior"
-                disabled={!page}
-                onClick={() => go(page - 1)}>
-                <ChevronLeft size={16} />
-              </button>
-              {pages.map((i, j) => (
-                <span key={i}>
-                  {j > 0 && i > pages[j - 1] + 1 && <span aria-hidden>…</span>}
-                  <button
-                    type="button"
-                    aria-label={'Página ' + (i + 1)}
-                    aria-current={page === i ? 'page' : undefined}
-                    onClick={() => go(i)}>
-                    {i + 1}
-                  </button>
-                </span>
-              ))}
-              <button
-                type="button"
-                aria-label="Página siguiente"
-                disabled={page === total - 1}
-                onClick={() => go(page + 1)}>
-                <ChevronRight size={16} />
-              </button>
-            </nav>
-          </div>
-        )}
+        <HistoryPager count={days.length} page={page} size={size} go={go} />
       </div>
     </>
   );

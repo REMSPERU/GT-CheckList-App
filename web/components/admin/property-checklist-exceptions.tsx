@@ -1,7 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { getSupabaseClient } from '@/lib/supabase-browser';
+import {
+  loadChecklistApplicability,
+  type AssetQuestion,
+  type AssetExceptions as Asset,
+} from '@/services/admin/checklist-applicability.service';
 import {
   PropertyChecklistPicker,
   type PropertyPickerProps,
@@ -10,17 +14,7 @@ import {
   questionLabel,
   type ChecklistTarget,
 } from '@/lib/checklist-components';
-import {
-  AssetQuestionOptions,
-  loadAssetQuestions,
-  type AssetQuestion,
-} from './asset-checklist-questions';
-
-interface Asset {
-  id: string;
-  codigo: string | null;
-  checklist_excluded_question_ids: string[];
-}
+import { AssetQuestionOptions } from './asset-checklist-questions';
 
 export function PropertyChecklistExceptions({
   propertyId,
@@ -58,36 +52,19 @@ function AssetList({
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    let active = true;
-    async function load() {
-      const db = getSupabaseClient();
-      const rows: Asset[] = [];
-      const template = await loadAssetQuestions(propertyId, typeId);
-      for (let from = 0; active; from += 500) {
-        const result = await db
-          .from('equipos')
-          .select('id,codigo,checklist_excluded_question_ids')
-          .eq('id_property', propertyId)
-          .eq('id_equipamento', typeId)
-          .order('codigo')
-          .order('id')
-          .range(from, from + 499)
-          .returns<Asset[]>();
-        if (result.error) throw result.error;
-        rows.push(...result.data);
-        if (result.data.length < 500) break;
-      }
-      if (active) {
-        setAssets(rows);
-        setQuestions(template);
-      }
-    }
-    void load().catch(() => {
-      if (active) setError(true);
-    });
-    return () => {
-      active = false;
-    };
+    const controller = new AbortController();
+    const { signal } = controller;
+    loadChecklistApplicability(propertyId, typeId, signal).then(
+      result => {
+        if (signal.aborted) return;
+        setAssets(result.assets);
+        setQuestions(result.questions);
+      },
+      () => {
+        if (!signal.aborted) setError(true);
+      },
+    );
+    return () => controller.abort();
   }, [propertyId, typeId, attempt]);
 
   if (error)

@@ -21,18 +21,24 @@ export function ClosurePicker({
   days,
   selected,
   onChange,
+  label = 'Cierres de operatividad',
+  today,
 }: {
   days: string[];
   selected: string;
   onChange: (day: string) => void;
+  label?: string;
+  today?: string;
 }) {
   const [month, setMonth] = useState('');
   const trigger = useRef<HTMLButtonElement>(null);
   const popup = useId();
-  const active = month || selected.slice(0, 7);
+  const live = selected === today;
+  const active =
+    month || (live && days.length ? days[0] : selected).slice(0, 7);
   const months = [...new Set(days.map(d => d.slice(0, 7)))];
   const previous = days.find(d => d < selected),
-    next = days.filter(d => d > selected).at(-1);
+    next = days.filter(d => d > selected).at(-1) ?? (!live ? today : undefined);
   const before = months.find(m => m < active),
     after = months.filter(m => m > active).at(-1);
   const first = new Date(active + '-01T12:00:00');
@@ -55,7 +61,7 @@ export function ClosurePicker({
     <div
       className={styles.picker}
       role="group"
-      aria-label="Cierres de operatividad"
+      aria-label={label}
       onBlur={e => {
         if (!e.currentTarget.contains(e.relatedTarget)) setMonth('');
       }}
@@ -79,12 +85,18 @@ export function ClosurePicker({
         aria-haspopup="dialog"
         aria-expanded={!!month}
         aria-controls={month ? popup : undefined}
-        onClick={() => setMonth(month ? '' : selected.slice(0, 7))}>
+        onClick={() => setMonth(month ? '' : active)}>
         <CalendarDays size={16} aria-hidden />
-        <span>
-          {available.has(selected) ? 'Cierre' : 'Sin cierre'}{' '}
-          <b>{shortDate(selected)}</b>
-        </span>
+        {live ? (
+          <time dateTime={selected}>
+            Hoy <b>{shortDate(selected)}</b>
+          </time>
+        ) : (
+          <span>
+            {available.has(selected) ? 'Cierre' : 'Sin cierre'}{' '}
+            <b>{shortDate(selected)}</b>
+          </span>
+        )}
         <ChevronDown size={15} aria-hidden />
       </button>
       {month && (
@@ -146,7 +158,7 @@ export function ClosurePicker({
       )}
       <button
         type="button"
-        aria-label="Cierre siguiente"
+        aria-label={next && next === today ? 'Ir a hoy' : 'Cierre siguiente'}
         disabled={!next}
         onClick={() => next && choose(next)}>
         <ChevronRight size={17} />

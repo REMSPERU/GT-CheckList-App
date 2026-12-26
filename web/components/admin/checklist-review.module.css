@@ -1,0 +1,124 @@
+.tabs {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.tabs a:last-child {
+  margin-left: auto;
+}
+.view {
+  container-type: inline-size;
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  color: #102537;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.view button {
+  cursor: pointer;
+}
+.view button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+.view :is(button, a, input):focus-visible {
+  outline: 2px solid #11866c;
+  outline-offset: -2px;
+}
+.view h2 {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  margin: 0;
+  color: #0f2533;
+}
+.view h2 small {
+  font-size: 13px;
+  font-weight: 500;
+  margin-left: 5px;
+  color: #536c7e;
+}
+.pager,
+.search {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.search {
+  min-width: 0;
+  width: 336px;
+  max-width: 100%;
+  background: white;
+  border: 1px solid #cbdbe1;
+  border-radius: 8px;
+  color: #597284;
+  gap: 0;
+}
+.search:focus-within {
+  border-color: #098064;
+  box-shadow: 0 0 0 2px #09806417;
+}
+.search button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  min-height: 38px;
+  flex-shrink: 0;
+}
+.search input {
+  min-width: 0;
+  width: 100%;
+  padding: 8px 8px 8px 0;
+  font-size: 13px;
+  color: #112a39;
+}
+.search input:focus-visible {
+  outline: none;
+}
+.search input::placeholder {
+  color: #607789;
+}
+.sheet {
+  border: 1px solid #dae5e6;
+  border-radius: 12px;
+  min-width: 0;
+  overflow: hidden;
+  background: #fff;
+  align-self: start;
+}
+.pager {
+  padding: 14px 18px;
+  color: #4d6474;
+  font-size: 12px;
+}
+.pager span {
+  margin-right: auto;
+}
+.pager button {
+  width: 30px;
+  height: 30px;
+  border: 1px solid #d4e2e5;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  color: #00614e;
+}
+.pager button:enabled:hover {
+  background: #eaf5f2;
+}
+.empty {
+  margin: 0;
+  text-align: center;
+  padding: 34px 18px;
+  color: #526573;
+}
+@media (max-width: 780px) {
+  .tabs {
+    column-gap: 14px;
+    font-size: 13px;
+  }
+  .tabs a:last-child {
+    margin-left: 0;
+  }
+}

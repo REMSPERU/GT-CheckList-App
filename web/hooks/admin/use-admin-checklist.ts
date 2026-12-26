@@ -22,10 +22,10 @@ import {
   listAdminChecklistQuestions,
   listAdminChecklistResponses,
   listAdminChecklistSchedules,
+  saveAdminChecklistSchedule,
   updateAdminChecklistQuestion,
   upsertAdminChecklistWorkdayConfig,
   upsertAdminChecklistWorkdayException,
-  upsertAdminChecklistSchedule,
 } from '@/services/admin/checklist.service';
 import { listAdminEquipmentTypes } from '@/services/admin/equipment-types.service';
 import { listAdminProperties } from '@/services/admin/properties.service';
@@ -116,10 +116,11 @@ export function useAdminChecklist(
   );
 
   const [properties, setProperties] = useState<AdminPropertyRow[]>([]);
+  const [loadingCatalogs, setLoadingCatalogs] = useState(true);
   const [equipmentTypes, setEquipmentTypes] = useState<AdminEquipmentTypeRow[]>(
     [],
   );
-  const [selectedEquipmentType, setSelectedEquipmentType] = useState('');
+  const selectedEquipmentType = searchParams.get('eqType') ?? '';
   const selectedQuestionEquipmentType = searchParams.get('questionEqType') ?? '';
   const [questions, setQuestions] = useState<AdminChecklistQuestionRow[]>([]);
   const [responses, setResponses] = useState<AdminChecklistResponseRow[]>([]);
@@ -155,11 +156,13 @@ export function useAdminChecklist(
   const [expandedQuestionGroups, setExpandedQuestionGroups] = useState<
     Record<string, boolean>
   >({});
-  const [responsePage, setResponsePage] = useState(1);
-  const [responseSearch, setResponseSearch] = useState('');
-  const [selectedBuildingName, setSelectedBuildingName] = useState('');
-  const [responseReviewStatus, setResponseReviewStatus] =
-    useState<ChecklistReviewStatus>('all');
+  const page = Number(searchParams.get('page'));
+  const responsePage = Number.isSafeInteger(page) && page > 0 ? page : 1;
+  const responseSearch = searchParams.get('search') ?? '';
+  const selectedBuildingName = searchParams.get('building') ?? '';
+  const status = searchParams.get('status');
+  const responseReviewStatus: ChecklistReviewStatus =
+    status === 'photos' || status === 'observed' ? status : 'all';
   const [responseFilterOptions, setResponseFilterOptions] =
     useState<AdminChecklistResponseFilterOptions>({
       buildings: [],
@@ -207,60 +210,12 @@ export function useAdminChecklist(
     };
   }, [split, selectedEquipmentType, responseEquipmentTypeIds]);
 
-  // Synchronize URL search params to React state (handles back/forward navigation)
-  useEffect(() => {
-    const eqType = searchParams.get('eqType') || '';
-    if (eqType !== selectedEquipmentType) {
-      setSelectedEquipmentType(eqType);
-    }
-
-    const rawPageVal = Number(searchParams.get('page') || '1');
-    const pageVal =
-      Number.isInteger(rawPageVal) && rawPageVal > 0 ? rawPageVal : 1;
-    if (pageVal !== responsePage) {
-      setResponsePage(pageVal);
-    }
-
-    const searchVal = searchParams.get('search') || '';
-    if (searchVal !== responseSearch) {
-      setResponseSearch(searchVal);
-    }
-
-    const buildingVal = searchParams.get('building') || '';
-    if (buildingVal !== selectedBuildingName) {
-      setSelectedBuildingName(buildingVal);
-    }
-
-    const reviewStatusVal =
-      (searchParams.get('status') as ChecklistReviewStatus) || 'all';
-    if (reviewStatusVal !== responseReviewStatus) {
-      setResponseReviewStatus(reviewStatusVal);
-    }
-
-  }, [
-    responsePage,
-    responseReviewStatus,
-    responseSearch,
-    searchParams,
-    selectedBuildingName,
-    selectedEquipmentType,
-  ]);
-
-  // Synchronize debounced search text back to URL
-  useEffect(() => {
-    if (activeTab !== 'responses') return;
-
-    const urlSearch = searchParams.get('search') || '';
-    if (deferredResponseSearch !== urlSearch) {
-      updateUrlParams({ search: deferredResponseSearch, page: 1 });
-    }
-  }, [activeTab, deferredResponseSearch, searchParams, updateUrlParams]);
-
   useEffect(() => {
     let isMounted = true;
 
     async function loadCatalogs() {
       if (activeTab === 'compliance') return;
+      setLoadingCatalogs(true);
       try {
         const supabase = getSupabaseClient();
         const [
@@ -296,6 +251,8 @@ export function useAdminChecklist(
               : 'No se pudieron cargar los catalogos de checklist',
           );
         }
+      } finally {
+        if (isMounted) setLoadingCatalogs(false);
       }
     }
 
@@ -542,16 +499,12 @@ export function useAdminChecklist(
   }, [selectedScheduleEquipmentType, selectedScheduleProperty]);
 
   function handleEquipmentTypeChange(value: string) {
-    setSelectedEquipmentType(value);
-    setResponsePage(1);
     setExpandedQuestionGroups({});
     setSuccessMessage(null);
     updateUrlParams({ eqType: value, page: 1 });
   }
 
   function handleResponseSystemChange(value: string) {
-    setSelectedEquipmentType('');
-    setResponsePage(1);
     updateUrlParams({ specialty: value, eqType: null, page: 1 });
   }
 
@@ -564,19 +517,18 @@ export function useAdminChecklist(
   }
 
   function handleBuildingNameChange(value: string) {
-    setSelectedBuildingName(value);
-    setResponsePage(1);
     updateUrlParams({ building: value, page: 1 });
   }
 
   function handleResponseSearchChange(value: string) {
-    setResponseSearch(value);
-    setResponsePage(1);
+    const url = new URL(window.location.href);
+    if (value) url.searchParams.set('search', value);
+    else url.searchParams.delete('search');
+    url.searchParams.set('page', '1');
+    window.history.replaceState(null, '', url);
   }
 
   function handleResponseReviewStatusChange(value: string) {
-    setResponseReviewStatus(value as ChecklistReviewStatus);
-    setResponsePage(1);
     updateUrlParams({ status: value, page: 1 });
   }
 
@@ -701,7 +653,8 @@ export function useAdminChecklist(
         );
       }
 
-      await upsertAdminChecklistSchedule(supabase, {
+      await saveAdminChecklistSchedule(supabase, {
+        expected: scheduleScope.rule.value,
         propertyId: selectedScheduleProperty,
         equipamentoId: selectedScheduleEquipmentType,
         frequency: scheduleFrequency,
@@ -719,12 +672,12 @@ export function useAdminChecklist(
 
       await refreshSchedules();
       retryScheduleScope();
-      setSuccessMessage('Programacion de checklist guardada correctamente.');
+      setSuccessMessage('Programación guardada.');
     } catch (error) {
       setErrorMessage(
         error instanceof Error
           ? error.message
-          : 'No se pudo guardar la programacion de checklist',
+          : 'No se pudo guardar la programación.',
       );
     } finally {
       setSavingSchedule(false);
@@ -958,6 +911,7 @@ export function useAdminChecklist(
 
   return {
     properties,
+    loadingCatalogs,
     equipmentTypes,
     selectedEquipmentType,
     handleEquipmentTypeChange,
@@ -976,7 +930,6 @@ export function useAdminChecklist(
     handleResponseReviewStatusChange,
     responsePage,
     setResponsePage: (newPage: number) => {
-      setResponsePage(newPage);
       updateUrlParams({ page: newPage });
     },
     responseTotal,

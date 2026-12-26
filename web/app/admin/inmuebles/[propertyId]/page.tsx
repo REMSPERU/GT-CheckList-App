@@ -847,9 +847,6 @@ function PropertyDetailContent() {
           assets={equipos}
           requestedSection={searchParams.get('checklistSection')}
           page={checklistPage}
-          onPageChange={page =>
-            setQueryParams({ checklistPage: page === 1 ? null : String(page) })
-          }
         />
       ) : (
         <section className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">

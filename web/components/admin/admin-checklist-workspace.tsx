@@ -388,7 +388,7 @@ export function AdminChecklistContent({ routeTab, property, assets }: AdminCheck
           <ChecklistQrAlerts />
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
             <SearchInput
-              placeholder="Buscar inmueble, activo, codigo o frecuencia"
+              placeholder="Buscar inmueble, activo, código o frecuencia"
               value={checklist.responseSearch}
               onChange={checklist.handleResponseSearchChange}
             />
@@ -785,6 +785,7 @@ export function AdminChecklistContent({ routeTab, property, assets }: AdminCheck
                       <ScheduleSelectionState scope={checklist.scheduleScope} />
 
                       <ScheduleEquipmentPreview
+                        key={[checklist.selectedScheduleProperty, selectedScheduleType].join(":")}
                         equipments={checklist.scheduleEquipments}
                         isLoading={checklist.loadingScheduleEquipments}
                         hasSelection={hasScheduleScope}
@@ -1423,10 +1424,6 @@ function ScheduleEquipmentPreview({
   const safePage = Math.min(page, totalPages);
   const pageStart = (safePage - 1) * pageSize;
   const visibleEquipments = equipments.slice(pageStart, pageStart + pageSize);
-
-  useEffect(() => {
-    setPage(1);
-  }, [equipments]);
 
   if (!hasSelection) {
     return (

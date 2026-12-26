@@ -1,7 +1,13 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useCallback } from 'react';
 import Link from 'next/link';
+import { useChecklistReport, useLimaDay } from '@/hooks/use-checklist-report';
+import {
+  readPeriod,
+  shiftDay as shift,
+  validDay as isDate,
+} from '@/lib/checklist-period';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowUpRight,
@@ -15,7 +21,10 @@ import { AdminPagination } from '@/components/admin/admin-pagination';
 import { SelectField } from '@/components/ui/select-field';
 import { getSupabaseClient } from '@/lib/supabase-browser';
 import { categoryName, componentLabel } from '@/lib/checklist-components';
-import { propertyChecklistResponseHref, reportAssetHref } from '@/lib/property-checklist-routes';
+import {
+  propertyChecklistResponseHref,
+  reportAssetHref,
+} from '@/lib/property-checklist-routes';
 import {
   complianceStatuses,
   getChecklistCompliance,
@@ -25,10 +34,8 @@ import {
   type Status,
   type ComplianceFilters,
 } from '@/services/admin/checklist-compliance.service';
+import results from './checklist-compliance-results.module.css';
 
-const dateInLima = new Intl.DateTimeFormat('sv-SE', {
-  timeZone: 'America/Lima',
-});
 const statuses = Object.keys(complianceStatuses) as Status[];
 const colors = {
   on_time: 'bg-emerald-50 text-emerald-900',
@@ -54,20 +61,6 @@ function dateLabel(value: string) {
   return value.slice(8, 10) + '/' + value.slice(5, 7) + '/' + value.slice(0, 4);
 }
 
-function shift(value: string, days: number) {
-  const date = new Date(value + 'T00:00:00Z');
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
-}
-
-function isDate(value: string) {
-  return (
-    /^\d{4}-\d{2}-\d{2}$/.test(value) &&
-    Number.isFinite(Date.parse(value)) &&
-    shift(value, 0) === value
-  );
-}
-
 function startOfFortnight(date: string) {
   return date.slice(0, 8) + (date.slice(8) <= '15' ? '01' : '16');
 }
@@ -91,62 +84,6 @@ function progress(row: Counts) {
 
 type Change = (updates: Record<string, string>) => void;
 
-function useReport(filters: ComplianceFilters) {
-  const [attempt, retry] = useState(0);
-  const [state, setState] = useState<{
-    filters: ComplianceFilters;
-    report?: ComplianceReport;
-    error?: boolean;
-    time?: string;
-  }>();
-  useEffect(() => {
-    const controller = new AbortController();
-    let running = false;
-    async function load() {
-      if (running) return;
-      running = true;
-      try {
-        const report = await getChecklistCompliance(
-          getSupabaseClient(),
-          filters,
-          controller.signal,
-        );
-        if (!controller.signal.aborted)
-          setState({
-            filters,
-            report,
-            time: new Date().toLocaleTimeString('es-PE', {
-              hour: '2-digit',
-              minute: '2-digit',
-            }),
-          });
-      } catch {
-        if (!controller.signal.aborted) setState({ filters, error: true });
-      } finally {
-        running = false;
-      }
-    }
-    void load();
-    function visible() {
-      if (document.visibilityState === 'visible') void load();
-    }
-    const interval = window.setInterval(visible, 60000);
-    document.addEventListener('visibilitychange', visible);
-    return () => {
-      controller.abort();
-      window.clearInterval(interval);
-      document.removeEventListener('visibilitychange', visible);
-    };
-  }, [filters, attempt]);
-  return {
-    state: state?.filters === filters ? state : null,
-    refresh: () => {
-      setState(undefined);
-      retry(n => n + 1);
-    },
-  };
-}
-
 export default function ChecklistCompliance({
   propertyId,
 }: {
@@ -156,17 +93,29 @@ export default function ChecklistCompliance({
   const pathname = usePathname();
   const router = useRouter();
   const query = params.toString();
-  const today = dateInLima.format(new Date());
+  const today = useLimaDay();
+  const period = useMemo(
+    () => readPeriod(new URLSearchParams(query), today),
+    [query, today],
+  );
   const filters = useMemo(() => {
     const search = new URLSearchParams(query);
     const param = (key: string) => search.get(key) ?? '';
     const cutoff = param('cutoff');
-    const to =
-      isDate(cutoff) && cutoff <= today && cutoff >= '2000-01-01'
+    const to = propertyId
+      ? period.to
+      : isDate(cutoff) && cutoff <= today && cutoff >= '2000-01-01'
         ? cutoff
         : today;
-    const from = param('range') === 'day' ? to : startOfFortnight(to);
-    const day = param('day');
+    const from = propertyId
+      ? period.from
+      : param('range') === 'day'
+        ? to
+        : startOfFortnight(to);
+    const rawDay = param('day');
+    const day = isDate(rawDay) && rawDay >= from && rawDay <= to ? rawDay : '';
+    const result = param('result');
+    const status = Object.hasOwn(complianceStatuses, result) ? result : '';
     const id = (value: string) =>
       /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value) ? value : '';
     const page = Number(param('resultsPage'));
@@ -175,18 +124,29 @@ export default function ChecklistCompliance({
       to,
       property: propertyId || id(param('site')),
       system: id(param('system')),
-      status: Object.hasOwn(complianceStatuses, param('result'))
-        ? param('result')
-        : '',
+      status,
       frequency: Object.hasOwn(frequencies, param('frequency'))
         ? param('frequency')
         : '',
-      day: isDate(day) && day >= from && day <= to ? day : '',
+      day,
       code: param('code').trim().slice(0, 80),
       page: Number.isInteger(page) && page >= 1 && page <= 1000000 ? page : 1,
     };
-  }, [query, propertyId, today]);
-  const { state, refresh } = useReport(filters);
+  }, [query, propertyId, today, period]);
+  const request = useCallback(
+    (signal: AbortSignal) =>
+      getChecklistCompliance(
+        getSupabaseClient(),
+        filters,
+        signal,
+        !!propertyId,
+      ),
+    [filters, propertyId],
+  );
+  const { state, refresh } = useChecklistReport(
+    request,
+    propertyId && filters.to === today ? true : 'global',
+  );
   const report = state?.report;
   const focusDetails = useRef(false);
   useEffect(() => {
@@ -195,7 +155,9 @@ export default function ChecklistCompliance({
       document.getElementById('compliance-details')?.focus();
     }
   }, [report]);
-  const single = params.get('range') === 'day';
+  const single = propertyId
+    ? period.to === period.from
+    : params.get('range') === 'day';
   const change: Change = updates => {
     if (updates.day || updates.result || updates.resultsPage || updates.code) {
       focusDetails.current = true;
@@ -227,73 +189,79 @@ export default function ChecklistCompliance({
   const returnTo = query ? pathname + '?' + query : pathname;
   return (
     <div className="grid min-w-0 grid-cols-1 gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="m-0 text-xl font-bold text-slate-900">
-          Cumplimiento de checklists
-        </h2>
-        <button
-          type="button"
-          className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-50"
-          disabled={!state}
-          onClick={refresh}>
-          <RotateCw size={14} aria-hidden />
-          {state?.time ? 'Actualizar · ' + state.time : 'Actualizar'}
-        </button>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex rounded-lg bg-slate-100 p-1">
-          {['Quincena', 'Día'].map((label, index) => (
+      {!propertyId && (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="m-0 text-xl font-bold text-slate-900">
+              Cumplimiento de checklists
+            </h2>
             <button
               type="button"
-              key={label}
-              aria-pressed={single === !!index}
-              onClick={() => change({ ...reset, range: index ? 'day' : '' })}
-              className="rounded-md px-4 py-2 text-sm font-bold text-slate-600 aria-pressed:bg-white aria-pressed:text-emerald-950 aria-pressed:shadow-sm">
-              {label}
+              className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-50"
+              disabled={!state}
+              onClick={refresh}>
+              <RotateCw size={14} aria-hidden />
+              {state?.time ? 'Actualizar · ' + state.time : 'Actualizar'}
             </button>
-          ))}
-        </div>
-        <div className="flex items-center gap-1">
-          <button
-            className={control}
-            type="button"
-            aria-label="Periodo anterior"
-            disabled={previous < '2000-01-01'}
-            onClick={() => setDate(previous)}>
-            <ChevronLeft size={16} />
-          </button>
-          <input
-            type="date"
-            className={control}
-            aria-label="Fecha de corte"
-            min="2000-01-01"
-            max={today}
-            value={filters.to}
-            onChange={event => setDate(event.target.value)}
-          />
-          <button
-            className={control}
-            type="button"
-            aria-label="Periodo siguiente"
-            disabled={filters.to === today}
-            onClick={() => setDate(next)}>
-            <ChevronRight size={16} />
-          </button>
-        </div>
-        {filters.to !== today && (
-          <button
-            className={control}
-            onClick={() => setDate(today)}
-            type="button">
-            Hoy
-          </button>
-        )}
-        <span className="text-sm font-semibold text-slate-600">
-          {single
-            ? dateLabel(filters.to)
-            : dateLabel(filters.from) + ' – ' + dateLabel(filters.to)}
-        </span>
-      </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex rounded-lg bg-slate-100 p-1">
+              {['Quincena', 'Día'].map((label, index) => (
+                <button
+                  type="button"
+                  key={label}
+                  aria-pressed={single === !!index}
+                  onClick={() =>
+                    change({ ...reset, range: index ? 'day' : '' })
+                  }
+                  className="rounded-md px-4 py-2 text-sm font-bold text-slate-600 aria-pressed:bg-white aria-pressed:text-emerald-950 aria-pressed:shadow-sm">
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-1">
+              <button
+                className={control}
+                type="button"
+                aria-label="Periodo anterior"
+                disabled={previous < '2000-01-01'}
+                onClick={() => setDate(previous)}>
+                <ChevronLeft size={16} />
+              </button>
+              <input
+                type="date"
+                className={control}
+                aria-label="Fecha de corte"
+                min="2000-01-01"
+                max={today}
+                value={filters.to}
+                onChange={event => setDate(event.target.value)}
+              />
+              <button
+                className={control}
+                type="button"
+                aria-label="Periodo siguiente"
+                disabled={filters.to === today}
+                onClick={() => setDate(next)}>
+                <ChevronRight size={16} />
+              </button>
+            </div>
+            {filters.to !== today && (
+              <button
+                className={control}
+                onClick={() => setDate(today)}
+                type="button">
+                Hoy
+              </button>
+            )}
+            <span className="text-sm font-semibold text-slate-600">
+              {single
+                ? dateLabel(filters.to)
+                : dateLabel(filters.from) + ' – ' + dateLabel(filters.to)}
+            </span>
+          </div>
+        </>
+      )}
       {state?.error ? (
         <div
           role="alert"
@@ -329,10 +297,15 @@ export default function ChecklistCompliance({
               />
             )}
             <SelectField
-              ariaLabel="Especialidad"
+              ariaLabel={propertyId ? 'Categoría' : 'Especialidad'}
               value={filters.system}
               options={[
-                { value: '', label: 'Todas las especialidades' },
+                {
+                  value: '',
+                  label: propertyId
+                    ? 'Todas las categorías'
+                    : 'Todas las especialidades',
+                },
                 ...report.systems,
               ]}
               onChange={system => change({ ...reset, system })}
@@ -363,60 +336,61 @@ export default function ChecklistCompliance({
             </div>
           ) : (
             <>
-              <section
-                className={
-                  card + ' grid grid-cols-2 gap-px bg-slate-100 lg:grid-cols-6'
-                }
-                aria-label="Resumen del periodo">
-                <div className="col-span-2 flex items-center justify-between gap-2 bg-emerald-950 px-5 py-4 text-white">
-                  <div>
-                    <strong className="block text-2xl tabular-nums">
-                      {progress(totals)}
-                    </strong>
-                    <span className="text-xs text-emerald-100">
-                      {totals.on_time + totals.late} de {count(totals)}{' '}
-                      realizados
-                    </span>
-                  </div>
-                  <span className="text-sm font-semibold">Avance</span>
-                </div>
-                {statuses.map(status => (
-                  <button
-                    key={status}
-                    type="button"
-                    aria-pressed={filters.status === status}
-                    onClick={() =>
-                      change({
-                        ...reset,
-                        result: filters.status === status ? '' : status,
-                      })
-                    }
+              {!propertyId && (
+                <>
+                  <section
                     className={
-                      colors[status] +
-                      ' grid gap-1 px-4 py-3 text-left hover:brightness-95 aria-pressed:shadow-[inset_0_-3px_currentColor]'
-                    }>
-                    <span className="text-xs font-bold">
-                      {complianceStatuses[status]}
-                    </span>
-                    <strong className="text-xl tabular-nums">
-                      {totals[status]}
-                    </strong>
-                  </button>
-                ))}
-              </section>
-              {!single && (
-                <DailyChart
-                  report={report}
-                  filters={filters}
-                  change={change}
-                  completed={totals.on_time + totals.late}
-                />
+                      card +
+                      ' grid grid-cols-2 gap-px bg-slate-100 lg:grid-cols-6'
+                    }
+                    aria-label="Resumen del periodo">
+                    <div className="col-span-2 flex items-center justify-between gap-2 bg-emerald-950 px-5 py-4 text-white">
+                      <div>
+                        <strong className="block text-2xl tabular-nums">
+                          {progress(totals)}
+                        </strong>
+                        <span className="text-xs text-emerald-100">
+                          {totals.on_time + totals.late} de {count(totals)}{' '}
+                          realizados
+                        </span>
+                      </div>
+                      <span className="text-sm font-semibold">Avance</span>
+                    </div>
+                    {statuses.map(status => (
+                      <button
+                        key={status}
+                        type="button"
+                        aria-pressed={filters.status === status}
+                        onClick={() =>
+                          change({
+                            ...reset,
+                            result: filters.status === status ? '' : status,
+                          })
+                        }
+                        className={
+                          colors[status] +
+                          ' grid gap-1 px-4 py-3 text-left hover:brightness-95 aria-pressed:shadow-[inset_0_-3px_currentColor]'
+                        }>
+                        <span className="text-xs font-bold">
+                          {complianceStatuses[status]}
+                        </span>
+                        <strong className="text-xl tabular-nums">
+                          {totals[status]}
+                        </strong>
+                      </button>
+                    ))}
+                  </section>
+                  {!single && (
+                    <DailyChart
+                      report={report}
+                      filters={filters}
+                      change={change}
+                      completed={totals.on_time + totals.late}
+                    />
+                  )}
+                  <Breakdown groups={report.groups} change={change} />
+                </>
               )}
-              <Breakdown
-                groups={report.groups}
-                change={change}
-                fixed={!!propertyId}
-              />
               <Results
                 report={report}
                 filters={filters}
@@ -424,10 +398,12 @@ export default function ChecklistCompliance({
                 propertyId={propertyId}
                 returnTo={returnTo}
               />
-              <p className="m-0 text-xs text-slate-500">
-                Según el inventario y las programaciones vigentes. Cada
-                subcomponente programado cuenta como un checklist.
-              </p>
+              {!propertyId && (
+                <p className="m-0 text-xs text-slate-500">
+                  Según el inventario y las programaciones vigentes. Cada
+                  subcomponente programado cuenta como un checklist.
+                </p>
+              )}
             </>
           )}
         </>
@@ -462,7 +438,7 @@ function DailyChart({
     <section className={card + ' p-4'}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="m-0 text-base font-bold text-slate-900">
-          Equipos revisados por día
+          Activos revisados por día
         </h3>
         {prior > 0 && (
           <span className="text-xs text-slate-500">
@@ -518,25 +494,17 @@ function DailyChart({
   );
 }
 
-function Breakdown({
-  groups,
-  change,
-  fixed,
-}: {
-  groups: Group[];
-  change: Change;
-  fixed: boolean;
-}) {
+function Breakdown({ groups, change }: { groups: Group[]; change: Change }) {
   return (
     <section className={card}>
       <h3 className="m-0 px-4 py-3 text-base font-bold text-slate-900">
-        {fixed ? 'Por especialidad' : 'Por inmueble y especialidad'}
+        Por inmueble y especialidad
       </h3>
       <div className="max-h-80 overflow-auto">
         <table className={table + ' tabular-nums'}>
           <thead className="sticky top-0">
             <tr>
-              {!fixed && <th>Inmueble</th>}
+              <th>Inmueble</th>
               <th>Especialidad</th>
               <th>Avance</th>
               <th>Realizados</th>
@@ -548,14 +516,14 @@ function Breakdown({
           <tbody>
             {groups.map(g => (
               <tr key={g.property_id + g.system_id}>
-                {!fixed && <td className="font-semibold">{g.property_name}</td>}
+                <td className="font-semibold">{g.property_name}</td>
                 <td>
                   <button
                     type="button"
                     className="text-left font-bold text-emerald-800 hover:underline"
                     onClick={() =>
                       change({
-                        site: fixed ? '' : g.property_id,
+                        site: g.property_id,
                         system: g.system_id,
                         day: '',
                         result: '',
@@ -607,10 +575,15 @@ function Results({
       id="compliance-details"
       tabIndex={-1}
       aria-label="Detalle de checklists"
-      className={card + ' scroll-mt-20 focus-visible:outline-emerald-800'}>
+      className={
+        card +
+        ' scroll-mt-20 focus-visible:outline-emerald-800' +
+        (propertyId ? ' ' + results.property : '')
+      }>
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
         <h3 className="m-0 text-base font-bold text-slate-900">
-          Detalle · {report.count}
+          {propertyId ? 'Checklists' : 'Detalle'} ·{' '}
+          {report.count.toLocaleString('es-PE')}
           {filters.day && ' · ' + dateLabel(filters.day)}
         </h3>
         <div className="flex flex-wrap items-center gap-2">
@@ -672,7 +645,10 @@ function Results({
           Sin resultados en esta página.
         </p>
       ) : (
-        <div className="overflow-x-auto">
+        <div
+          className={
+            propertyId ? results.list + ' overflow-x-auto' : 'overflow-x-auto'
+          }>
           <table className={table}>
             <thead>
               <tr>
@@ -704,7 +680,12 @@ function Results({
                     )}>
                     <td>
                       <Link
-                        className="whitespace-nowrap font-bold text-emerald-800 hover:underline"
+                        className={
+                          propertyId
+                            ? 'whitespace-nowrap font-semibold text-slate-900 hover:text-emerald-800'
+                            : 'whitespace-nowrap font-bold text-emerald-800 hover:underline'
+                        }
+                        prefetch={false}
                         href={reportAssetHref(item.root_id, returnTo)}>
                         {item.code || 'Ver activo'}
                       </Link>
@@ -722,6 +703,11 @@ function Results({
                       </span>
                     </td>
                     <td className="whitespace-nowrap tabular-nums">
+                      {propertyId && (
+                        <span aria-hidden className={results.dateLabel}>
+                          Vencimiento
+                        </span>
+                      )}
                       {dateLabel(item.deadline)} · {item.deadline.slice(11, 16)}
                     </td>
                     <td>
@@ -734,15 +720,34 @@ function Results({
                       </span>
                     </td>
                     <td>
+                      {propertyId && (
+                        <span aria-hidden className={results.dateLabel}>
+                          Registro
+                        </span>
+                      )}
                       {href && item.submitted ? (
                         <Link
-                          className="inline-flex items-center gap-1 whitespace-nowrap font-semibold text-emerald-800 hover:underline"
+                          className={
+                            propertyId
+                              ? 'inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap text-emerald-900 hover:bg-emerald-50'
+                              : 'inline-flex items-center gap-1 whitespace-nowrap font-semibold text-emerald-800 hover:underline'
+                          }
+                          prefetch={false}
                           href={href}
                           title="Ver respuesta">
+                          {propertyId && (
+                            <span className="sr-only">
+                              Ver respuesta de {item.code || 'activo'} del{' '}
+                            </span>
+                          )}
                           {dateLabel(item.submitted)} ·{' '}
                           {item.submitted.slice(11, 16)}
                           <ArrowUpRight size={14} aria-hidden />
                         </Link>
+                      ) : item.submitted ? (
+                        dateLabel(item.submitted) +
+                        ' · ' +
+                        item.submitted.slice(11, 16)
                       ) : (
                         '—'
                       )}

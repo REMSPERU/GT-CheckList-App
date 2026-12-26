@@ -1,17 +1,19 @@
 export const PROPERTY_CHECKLIST_SECTIONS = [
-  { id: 'historial', label: 'Historial' },
-  { id: 'cumplimiento', label: 'Cumplimiento' },
+  { id: 'resumen', label: 'Resumen' },
+  { id: 'cierres', label: 'Historial de cierres' },
+  { id: 'historial', label: 'Respuestas' },
   { id: 'programaciones', label: 'Programaciones' },
-  { id: 'extraordinarios', label: 'Extraordinarios' },
+  { id: 'extraordinarios', label: 'Inspecciones extraordinarias' },
 ] as const;
 
 export const CHECKLIST_SETTINGS = [
   { id: 'plantillas', label: 'Plantillas' },
   { id: 'excepciones', label: 'Excepciones' },
-  { id: 'entornos', label: 'Entornos' },
+  { id: 'entornos', label: 'Cuartos técnicos' },
 ] as const;
 
 export type PropertyChecklistSection =
+  | 'cumplimiento'
   | (typeof PROPERTY_CHECKLIST_SECTIONS)[number]['id']
   | (typeof CHECKLIST_SETTINGS)[number]['id'];
 
@@ -26,11 +28,14 @@ export function operationHref(
 
 export function propertyChecklistHref(
   propertyId: string,
-  section: PropertyChecklistSection = 'historial',
+  section: PropertyChecklistSection = 'resumen',
   options?: Record<string, string>,
 ) {
-  const params = new URLSearchParams({ tab: 'checklists', ...options });
-  if (section !== 'historial') params.set('checklistSection', section);
+  const params = new URLSearchParams({ tab: 'checklists' });
+  if (section !== 'resumen') params.set('checklistSection', section);
+  for (const [key, value] of Object.entries(options ?? {})) {
+    if (key !== 'tab' && key !== 'checklistSection') params.set(key, value);
+  }
   return `/admin/inmuebles/${propertyId}?${params}`;
 }
 
@@ -48,6 +53,28 @@ export function reportAssetHref(assetId: string, returnTo: string) {
   );
 }
 
+/** Keep detail links scoped to the originating checklist view and property. */
+export function checklistReturnSection(
+  href: string | null,
+  propertyId?: string | null,
+) {
+  if (!href || href.includes('#')) return null;
+  const match = href.match(/^\/admin\/inmuebles\/([\da-f-]{36})\?(.+)$/i);
+  if (!match || (propertyId && match[1] !== propertyId)) return null;
+  const params = new URLSearchParams(match[2]);
+  if (params.get('tab') !== 'checklists') return null;
+  const section = params.get('checklistSection');
+  if (
+    section === 'cumplimiento' ||
+    section === 'cierres' ||
+    section === 'extraordinarios' ||
+    section === 'historial'
+  )
+    return section;
+  if (section && section !== 'resumen') return null;
+  return params.has('checklistPage') ? 'historial' : 'resumen';
+}
+
 /** Only accept report routes for the current asset's property or the global report. */
 export function assetReportReturn(
   returnTo: string | null,
@@ -56,15 +83,16 @@ export function assetReportReturn(
   if (!returnTo || returnTo.includes('#')) return null;
   if (propertyId && returnTo === operationHref(propertyId))
     return { href: returnTo, label: 'Volver a Operatividad' };
-  const [pathname, query] = returnTo.split('?', 2);
-  const params = new URLSearchParams(query);
-  if (
-    pathname === '/admin/checklist/cumplimiento' ||
-    (propertyId &&
-      pathname === '/admin/inmuebles/' + propertyId &&
-      params.get('tab') === 'checklists' &&
-      params.get('checklistSection') === 'cumplimiento')
-  )
+  if (returnTo.split('?')[0] === '/admin/checklist/cumplimiento')
     return { href: returnTo, label: 'Volver a Cumplimiento' };
+  if (!propertyId) return null;
+  const section = checklistReturnSection(returnTo, propertyId);
+  if (section === 'resumen' || section === 'cumplimiento') {
+    return {
+      href: returnTo,
+      label:
+        section === 'resumen' ? 'Volver al resumen' : 'Volver a Cumplimiento',
+    };
+  }
   return null;
 }

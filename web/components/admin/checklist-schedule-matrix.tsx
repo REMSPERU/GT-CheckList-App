@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import type { AdminChecklistScheduleRow } from '@/types/admin';
 
@@ -22,10 +22,6 @@ export function ChecklistScheduleMatrix({
   const safePage = Math.min(page, totalPages);
   const start = (safePage - 1) * PAGE_SIZE;
   const visibleSchedules = schedules.slice(start, start + PAGE_SIZE);
-
-  useEffect(() => {
-    setPage(current => Math.min(current, totalPages));
-  }, [totalPages]);
 
   if (schedules.length === 0) {
     return (

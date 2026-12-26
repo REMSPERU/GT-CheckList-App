@@ -6,9 +6,9 @@ import styles from './operation-views.module.css';
 
 interface Option {
   key: string;
-  category: string;
+  category?: string;
   name: string;
-  count: number;
+  count?: number;
 }
 
 const normalize = (s: string) =>
@@ -18,14 +18,43 @@ const normalize = (s: string) =>
     .trim()
     .toLowerCase();
 
-export function SubcategoryPicker({
-  options,
-  value,
-  onChange,
-}: {
+interface PickerProps {
   options: Option[];
   value: string;
   onChange: (key: string) => void;
+}
+
+export function SubcategoryPicker(props: PickerProps) {
+  return (
+    <FilterPicker
+      {...props}
+      label="Subcategoría de activos"
+      allLabel="Todas las subcategorías"
+      noun="subcategoría"
+      grouped
+    />
+  );
+}
+
+export function FilterPicker({
+  options,
+  value,
+  onChange,
+  label,
+  allLabel,
+  noun,
+  className,
+  grouped = false,
+  required = false,
+  disabled = false,
+}: PickerProps & {
+  label: string;
+  allLabel: string;
+  noun: string;
+  className?: string;
+  grouped?: boolean;
+  required?: boolean;
+  disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -35,23 +64,25 @@ export function SubcategoryPicker({
   const input = useRef<HTMLInputElement>(null);
   const selected = options.find(o => o.key === value);
   const term = normalize(query);
-  const filtered = options
-    .filter(
-      o =>
-        (o.count > 0 || o.key === value) &&
-        normalize(o.category + ' ' + o.name).includes(term),
-    )
-    .sort(
+  const filtered = options.filter(
+    o =>
+      (!grouped || (o.count ?? 0) > 0 || o.key === value) &&
+      normalize((o.category ?? '') + ' ' + o.name).includes(term),
+  );
+  if (grouped)
+    filtered.sort(
       (a, b) =>
-        a.category.localeCompare(b.category, 'es') ||
+        (a.category ?? '').localeCompare(b.category ?? '', 'es') ||
         a.name.localeCompare(b.name, 'es'),
     );
-  if (!term)
+  if (!term && !required)
     filtered.unshift({
-      name: 'Todas las subcategorías',
+      name: allLabel,
       category: '',
       key: '',
-      count: options.reduce((n, o) => n + o.count, 0),
+      count: options.some(o => o.count !== undefined)
+        ? options.reduce((n, o) => n + (o.count ?? 0), 0)
+        : undefined,
     });
   const active = Math.min(index, filtered.length - 1);
   function show() {
@@ -69,11 +100,16 @@ export function SubcategoryPicker({
   }
   function highlight(i: number) {
     setIndex(i);
-    requestAnimationFrame(() =>
-      document
-        .getElementById(listId + '-' + i)
-        ?.scrollIntoView({ block: 'nearest' }),
-    );
+    requestAnimationFrame(() => {
+      const option = document.getElementById(listId + '-' + i);
+      const menu = option?.closest('[role=listbox]');
+      if (!option || !menu) return;
+      const row = option.getBoundingClientRect();
+      const box = menu.getBoundingClientRect();
+      if (row.top < box.top) menu.scrollTop -= box.top - row.top;
+      else if (row.bottom > box.bottom)
+        menu.scrollTop += row.bottom - box.bottom;
+    });
   }
   function close() {
     setQuery('');
@@ -81,12 +117,14 @@ export function SubcategoryPicker({
   }
   function select(key: string) {
     close();
-    onChange(key);
+    onChange(!required && !grouped && key === value ? '' : key);
     input.current?.focus({ preventScroll: true });
   }
   return (
     <div
-      className={styles.picker}
+      className={[styles.picker, className].filter(Boolean).join(' ')}
+      data-disabled={disabled}
+      data-selected={!!value}
       data-open={open}
       data-above={above}
       onBlur={event => {
@@ -94,18 +132,24 @@ export function SubcategoryPicker({
       }}>
       <input
         ref={input}
+        disabled={disabled}
+        aria-required={required || undefined}
+        spellCheck={false}
         type="text"
         role="combobox"
         autoComplete="off"
-        aria-label="Subcategoría de activos"
+        aria-label={label}
+        title={open ? undefined : (selected?.name ?? allLabel)}
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         aria-autocomplete="list"
         aria-activedescendant={
           open && active >= 0 ? listId + '-' + active : undefined
         }
-        placeholder={open ? 'Buscar subcategoría…' : 'Todas las subcategorías'}
-        value={open ? query : (selected?.name ?? '')}
+        placeholder={open ? 'Buscar ' + noun + '…' : allLabel}
+        value={
+          open ? query : (selected?.name ?? (value ? 'Sin identificar' : ''))
+        }
         onClick={() => {
           if (!open) show();
         }}
@@ -115,6 +159,21 @@ export function SubcategoryPicker({
           highlight(0);
         }}
         onKeyDown={e => {
+          if (
+            !open &&
+            value &&
+            e.key.length === 1 &&
+            !e.ctrlKey &&
+            !e.metaKey &&
+            !e.altKey &&
+            !e.nativeEvent.isComposing
+          ) {
+            e.preventDefault();
+            show();
+            setQuery(e.key);
+            highlight(0);
+            return;
+          }
           if (e.key === 'Escape') {
             close();
             return;
@@ -139,17 +198,21 @@ export function SubcategoryPicker({
           }
         }}
       />
-      {value && !open ? (
+      {value && !open && !required ? (
         <button
+          disabled={disabled}
           type="button"
-          aria-label="Quitar subcategoría"
+          aria-label={'Quitar ' + noun}
           onClick={() => select('')}>
           <X size={16} />
         </button>
       ) : (
         <button
+          disabled={disabled}
           type="button"
-          aria-label={open ? 'Cerrar subcategorías' : 'Mostrar subcategorías'}
+          aria-label={
+            (open ? 'Cerrar ' : 'Mostrar ') + (grouped ? 'subcategorías' : noun)
+          }
           tabIndex={-1}
           onMouseDown={e => e.preventDefault()}
           onClick={() => {
@@ -165,7 +228,7 @@ export function SubcategoryPicker({
           className={styles.options}
           id={listId}
           role="listbox"
-          aria-label="Subcategorías"
+          aria-label={grouped ? 'Subcategorías' : label}
           onMouseDown={e => e.preventDefault()}>
           {filtered.map((o, i) => (
             <div key={o.key} role="presentation">
@@ -179,14 +242,16 @@ export function SubcategoryPicker({
                 id={listId + '-' + i}
                 aria-selected={value === o.key}
                 aria-label={[o.category, o.name, o.count]
-                  .filter(v => v !== '')
+                  .filter(v => v !== '' && v !== undefined)
                   .join(' · ')}
                 data-active={active === i}
                 onClick={() => select(o.key)}
                 onMouseMove={() => setIndex(i)}>
                 <span>{o.name}</span>
-                {value === o.key && <Check size={14} aria-hidden />}
-                <small>{o.count}</small>
+                {(grouped || required) && value === o.key && (
+                  <Check size={14} aria-hidden />
+                )}
+                {o.count !== undefined && <small>{o.count}</small>}
               </div>
             </div>
           ))}

@@ -42,6 +42,13 @@
   grid-template-columns: minmax(0, 1fr) auto;
   min-height: 186px;
 }
+.hero[data-checklists='true'] {
+  grid-template-columns: 1fr;
+  grid-template-rows: auto;
+}
+.hero[data-checklists='true'] .caption {
+  padding-block: 24px;
+}
 .photo,
 .photo:after {
   position: absolute;

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { ChecklistQuestionField } from './checklist-question-field';
+import { Check, History, Copy, ChevronDown, ChevronLeft } from 'lucide-react';
+import { FilterPicker } from './operation-subcategory-picker';
+import ui from './checklist-edit.module.css';
 import { componentQuestion } from '@/lib/checklist-components';
 
 import {
@@ -10,12 +12,16 @@ import { useAdminSession } from '@/hooks/auth/use-admin-session';
 import { getSupabaseClient } from '@/lib/supabase-browser';
 import { listAdminChecklistQuestions } from '@/services/admin/checklist.service';
 
-interface QuestionDraft {
-  id: string;
-  text: string;
-  percent: string;
-}
-
+import {
+  type QuestionDraft,
+  questionDrafts,
+  makeQuestionDraft,
+  questionStats,
+  weightedQuestions,
+  QuestionEditor,
+  AddQuestion,
+} from './weighted-question-editor';
+import { TemplateHistory } from './template-history';
 interface PublishedTemplate {
   version: number;
   questions: { id: string; text: string; weight: number }[];
@@ -29,21 +35,11 @@ interface LibraryTemplate {
 }
 
 interface TemplateDraft {
+  previousVersion?: number;
+  inherited?: boolean;
   version: number;
   canSave: boolean;
   questions: QuestionDraft[];
-}
-
-function makeQuestionDraft(text = '', percent = ''): QuestionDraft {
-  return { id: crypto.randomUUID(), text, percent };
-}
-
-function percentageUnits(percent: string): number {
-  const value = percent.trim();
-  if (!/^\d{1,3}(?:[.,]\d{1,2})?$/.test(value)) return 0;
-
-  const units = Math.round(Number(value.replace(',', '.')) * 100);
-  return units <= 10_000 ? units : 0;
 }
 
 export function ChecklistPropertyTemplateEditor({
@@ -80,20 +76,30 @@ export function ChecklistPropertyTemplateEditor({
   );
 }
 
-function TemplateForm({
+export function TemplateForm({
   propertyId,
+  onPublished,
+  title,
+  onClose,
   propertyLabel,
   equipamentoId,
 }: {
   propertyId: string;
   propertyLabel: string;
   equipamentoId: string;
+  onPublished?: () => void;
+  title?: string;
+  onClose?: () => void;
 }) {
+  const [confirm, setConfirm] = useState<'close' | 'copy' | null>(null);
+  const [history, showHistory] = useState(false);
+  const [baseline, setBaseline] = useState<QuestionDraft[]>([]);
   const [draft, setDraft] = useState<TemplateDraft | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [sources, setSources] = useState<LibraryTemplate[]>([]);
+  const [showSource, toggleSource] = useState(false);
   const [sourceKey, setSourceKey] = useState('');
   const [sourceError, setSourceError] = useState(false);
 
@@ -135,18 +141,23 @@ function TemplateForm({
         if (!active) return;
 
         if (data) {
-          setDraft({
-            version: data.version,
-            canSave: true,
-            questions: data.questions.map(question => ({
-              id: question.id,
-              text: question.text,
-              percent: String(Number((question.weight * 100).toFixed(2))),
-            })),
-          });
+          const questions = questionDrafts(data.questions);
+          setBaseline(questions);
+          setDraft({ version: data.version, canSave: true, questions });
           return;
         }
 
+        const previous = schemaUnavailable
+          ? null
+          : await supabase
+              .from('checklist_property_templates')
+              .select('version')
+              .eq('property_id', propertyId)
+              .eq('equipamento_id', equipamentoId)
+              .order('version', { ascending: false })
+              .limit(1)
+              .maybeSingle();
+        if (previous?.error) throw previous.error;
         const inherited = await listAdminChecklistQuestions(
           supabase,
           equipamentoId,
@@ -159,10 +170,14 @@ function TemplateForm({
               text: question.pregunta,
               percent: String(question.ponderado ?? ''),
             }));
+          if (!questions.length) questions.push(makeQuestionDraft());
+          setBaseline(questions);
           setDraft({
             version: 0,
+            previousVersion: previous?.data?.version ?? 0,
+            inherited: inherited.some(q => q.activa),
             canSave: !schemaUnavailable,
-            questions: questions.length > 0 ? questions : [makeQuestionDraft()],
+            questions,
           });
         }
       } catch {
@@ -179,56 +194,28 @@ function TemplateForm({
     return error ? <p role="alert">{error}</p> : <p>Cargando preguntas…</p>;
   }
 
-  const weights = draft.questions.map(question =>
-    percentageUnits(question.percent),
-  );
-  const totalUnits = weights.reduce((sum, value) => sum + value, 0);
-  const canPublish =
-    totalUnits === 10_000 &&
-    weights.every(weight => weight > 0) &&
-    draft.questions.every(question => {
-      const length = question.text.trim().length;
-      return (
-        componentQuestion(question.text).text.trim().length > 0 &&
-        length <= 1000
-      );
-    });
-
-  function updateQuestion(
-    id: string,
-    field: 'text' | 'percent',
-    value: string,
-  ) {
-    setDraft(
-      current =>
-        current && {
-          ...current,
-          questions: current.questions.map(question =>
-            question.id === id ? { ...question, [field]: value } : question,
-          ),
-        },
-    );
+  const {
+    totalUnits,
+    valid: canPublish,
+    weights,
+  } = questionStats(draft.questions);
+  const dirty =
+    JSON.stringify(weightedQuestions(draft.questions)) !==
+    JSON.stringify(weightedQuestions(baseline));
+  const changed = !draft.version || dirty;
+  function change(questions: QuestionDraft[]) {
+    setConfirm(null);
+    setDraft(current => current && { ...current, questions });
+    setError('');
     setSuccess('');
   }
-
-  function removeQuestion(id: string) {
-    setDraft(
-      current =>
-        current && {
-          ...current,
-          questions: current.questions.filter(question => question.id !== id),
-        },
-    );
-    setSuccess('');
-  }
-
   async function publish() {
-    if (!draft?.canSave || !canPublish || saving) return;
+    if (confirm || !draft?.canSave || !changed || !canPublish || saving) return;
 
     setSaving(true);
     setError('');
     setSuccess('');
-    const version = draft.version + 1;
+    const version = (draft.version || draft.previousVersion || 0) + 1;
     try {
       const { error } = await getSupabaseClient()
         .from('checklist_property_templates')
@@ -236,11 +223,7 @@ function TemplateForm({
           property_id: propertyId,
           equipamento_id: equipamentoId,
           version,
-          questions: draft.questions.map((question, index) => ({
-            id: question.id,
-            text: question.text.trim(),
-            weight: weights[index] / 10_000,
-          })),
+          questions: weightedQuestions(draft.questions),
         });
       if (error?.code === 'P0015') {
         setError(error.message);
@@ -254,8 +237,10 @@ function TemplateForm({
       }
       if (error) throw error;
 
+      setBaseline(draft.questions);
       setDraft({ ...draft, version });
-      setSuccess(`Versión ${version} publicada para ${propertyLabel}.`);
+      onPublished?.();
+      setSuccess(`Versión ${version} publicada`);
     } catch {
       setError('No se pudo publicar la versión del checklist.');
     } finally {
@@ -263,147 +248,228 @@ function TemplateForm({
     }
   }
 
-  const inputClass =
-    'min-h-10 rounded-lg border border-slate-300 bg-white px-3 py-1.5';
-
   return (
     <form
-      className="grid gap-3"
+      className={ui.form}
       onSubmit={event => {
         event.preventDefault();
-        void publish();
+        if (!history) void publish();
       }}>
-      <p className="m-0 text-sm text-slate-700">
-        {draft.version > 0
-          ? `Versión publicada ${draft.version}`
-          : 'El inmueble usa las preguntas generales hasta que publiques su primera versión.'}
-      </p>
-      {sourceError && (
-        <p role="alert">No se pudieron cargar las plantillas disponibles.</p>
-      )}
-      {sources.length > 0 && (
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="grid gap-1 text-sm">
-            Plantilla de referencia
-            <select
-              className={inputClass}
+      <div className={ui.meta}>
+        <div className={ui.heading}>
+          {onClose && (
+            <button
+              className={ui.back}
+              type="button"
+              aria-label={history ? 'Cerrar historial' : 'Volver a categorías'}
               disabled={saving}
-              value={sourceKey}
-              onChange={event => setSourceKey(event.target.value)}>
-              <option value="">Seleccionar plantilla</option>
-              {sources.map(source => (
-                <option
-                  key={source.source_key + source.edition}
-                  value={source.source_key + source.edition}>
-                  {source.title} ({source.edition})
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            type="button"
-            disabled={saving || !sourceKey}
-            className="min-h-10 rounded-lg px-3 font-semibold text-emerald-800 disabled:opacity-50"
-            onClick={() => {
-              const source = sources.find(
-                item => item.source_key + item.edition === sourceKey,
-              );
-              if (!source) return;
-              const idsByText = new Map(
-                draft.questions.map(q => [q.text.trim(), q.id]),
-              );
-              setDraft({
-                ...draft,
-                questions: source.questions.map(q => ({
-                  id: idsByText.get(q.text) ?? q.id,
-                  text: q.text,
-                  percent: String(Number((q.weight * 100).toFixed(2))),
-                })),
-              });
-              setError('');
-              setSuccess('');
-            }}>
-            Cargar preguntas
+              onClick={() => {
+                if (history) showHistory(false);
+                else if (dirty) setConfirm('close');
+                else onClose();
+              }}>
+              <ChevronLeft size={19} />
+            </button>
+          )}
+          <div>
+            {title && <h2>{title}</h2>}
+            <span>
+              {propertyLabel} ·{' '}
+              {draft.version
+                ? 'Versión ' + draft.version
+                : draft.inherited
+                  ? 'Basada en la plantilla general'
+                  : 'Nueva plantilla'}
+            </span>
+          </div>
+        </div>
+        <div className={ui.tools}>
+          {draft.version > 0 && (
+            <button
+              type="button"
+              disabled={saving}
+              aria-expanded={history}
+              onClick={() => {
+                setConfirm(null);
+                showHistory(!history);
+                toggleSource(false);
+              }}>
+              <History size={15} />
+              {history ? 'Volver al editor' : 'Historial de versiones'}
+            </button>
+          )}
+          {!history && sources.length > 0 && (
+            <button
+              type="button"
+              aria-expanded={showSource}
+              disabled={saving}
+              onClick={() => {
+                setConfirm(null);
+                showHistory(false);
+                toggleSource(!showSource);
+              }}>
+              <Copy size={14} />
+              Usar otra plantilla <ChevronDown size={14} />
+            </button>
+          )}
+        </div>
+      </div>
+      {confirm === 'close' && (
+        <div className={ui.confirm} role="alert">
+          ¿Descartar los cambios sin publicar?
+          <button type="button" onClick={() => setConfirm(null)}>
+            Seguir editando
+          </button>
+          <button type="button" onClick={onClose}>
+            Descartar
           </button>
         </div>
       )}
-      <ol className="m-0 grid list-none gap-2 p-0">
-        {draft.questions.map((question, index) => (
-          <li key={question.id} className="flex flex-wrap items-end gap-2">
-            <ChecklistQuestionField
-              label={`Pregunta ${index + 1}`}
-              value={question.text}
-              inputClass={inputClass}
-              maxLength={1000}
-              disabled={saving}
-              onChange={text => updateQuestion(question.id, 'text', text)}
+      {history && (
+        <TemplateHistory
+          propertyId={propertyId}
+          typeId={equipamentoId}
+          current={draft.version}
+          dirty={dirty}
+          restore={rows => {
+            change(questionDrafts(rows));
+            showHistory(false);
+          }}
+        />
+      )}
+      {!history && (
+        <>
+          <div className={ui.scroll}>
+            {sourceError && (
+              <p role="alert">
+                No se pudieron cargar las plantillas disponibles.
+              </p>
+            )}
+            {showSource && sources.length > 0 && (
+              <div className={ui.reference}>
+                <FilterPicker
+                  required
+                  className={ui.source}
+                  value={sourceKey}
+                  label="Plantilla de referencia"
+                  noun="plantilla"
+                  allLabel="Buscar plantilla de referencia"
+                  options={sources.map(source => ({
+                    key: source.source_key + source.edition,
+                    name: source.title + ' · ' + source.edition,
+                  }))}
+                  onChange={key => {
+                    setConfirm(null);
+                    setSourceKey(key);
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={saving || !sourceKey}
+                  className="min-h-10 rounded-lg px-3 font-semibold text-emerald-800 disabled:opacity-50"
+                  onClick={() => {
+                    if (dirty && confirm !== 'copy') {
+                      setConfirm('copy');
+                      return;
+                    }
+                    const source = sources.find(
+                      item => item.source_key + item.edition === sourceKey,
+                    );
+                    if (!source) return;
+                    const idsByText = new Map(
+                      draft.questions.map(q => [q.text.trim(), q.id]),
+                    );
+                    change(
+                      source.questions.map(q => ({
+                        id: idsByText.get(q.text.trim()) ?? q.id,
+                        text: q.text,
+                        percent: String(Number((q.weight * 100).toFixed(2))),
+                      })),
+                    );
+                    toggleSource(false);
+                  }}>
+                  {confirm === 'copy'
+                    ? 'Reemplazar borrador'
+                    : 'Cargar preguntas'}
+                </button>
+                {confirm === 'copy' && (
+                  <div className={ui.confirm} role="alert">
+                    Se perderán los cambios sin publicar.
+                    <button type="button" onClick={() => setConfirm(null)}>
+                      Cancelar
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+            <QuestionEditor
+              rows={draft.questions}
+              saving={saving}
+              change={change}
             />
-            <label className="grid w-28 text-sm">
-              Peso (%)
-              <input
-                className={inputClass}
-                inputMode="decimal"
-                aria-label={`Peso (%) de la pregunta ${index + 1}`}
-                value={question.percent}
-                disabled={saving}
-                onChange={event =>
-                  updateQuestion(question.id, 'percent', event.target.value)
-                }
+          </div>
+          <div className={ui.bottom}>
+            {!draft.canSave ? (
+              <p role="status" className="m-0 text-sm text-slate-700">
+                La publicación de plantillas no está disponible.
+              </p>
+            ) : null}
+            {!canPublish && draft.canSave ? (
+              <p className="m-0 text-sm text-slate-700">
+                {draft.questions.some(
+                  q => !componentQuestion(q.text).text.trim(),
+                )
+                  ? 'Hay preguntas sin texto.'
+                  : weights.some(w => !w)
+                    ? 'Revisa los pesos de las preguntas.'
+                    : totalUnits < 10000
+                      ? 'Falta asignar ' + (10000 - totalUnits) / 100 + ' %.'
+                      : 'El total excede el 100 %.'}
+              </p>
+            ) : null}
+            {error ? (
+              <p role="alert" className="m-0 text-sm text-red-800">
+                {error}
+              </p>
+            ) : null}
+            <div className={ui.actions}>
+              {success ? (
+                <span role="status" className={ui.saved}>
+                  <Check size={15} aria-hidden />
+                  {success}
+                </span>
+              ) : null}
+              <AddQuestion
+                rows={draft.questions}
+                saving={saving}
+                change={change}
               />
-            </label>
-            <button
-              type="button"
-              className="min-h-10 rounded-lg px-2 text-sm font-semibold text-red-800 hover:bg-red-50"
-              aria-label={`Quitar pregunta ${index + 1}`}
-              disabled={saving || draft.questions.length === 1}
-              onClick={() => removeQuestion(question.id)}>
-              Quitar
-            </button>
-          </li>
-        ))}
-      </ol>
-      <p className="m-0 text-sm font-semibold">
-        Total {new Intl.NumberFormat('es-PE').format(totalUnits / 100)}% de 100%
-      </p>
-      {!draft.canSave ? (
-        <p role="status" className="m-0 text-sm text-slate-700">
-          La publicación de plantillas no está disponible.
-        </p>
-      ) : null}
-      {!canPublish ? (
-        <p className="m-0 text-sm text-slate-700">
-          Completa cada pregunta y asigna pesos positivos que sumen 100%.
-        </p>
-      ) : null}
-      {error ? (
-        <p role="alert" className="m-0 text-sm text-red-800">
-          {error}
-        </p>
-      ) : null}
-      {success ? (
-        <p role="status" className="m-0 text-sm text-emerald-800">
-          {success}
-        </p>
-      ) : null}
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          className="min-h-10 rounded-lg bg-white px-3 text-sm font-semibold text-emerald-800"
-          disabled={saving || draft.questions.length >= 200}
-          onClick={() => {
-            const question = makeQuestionDraft();
-            setDraft({ ...draft, questions: [...draft.questions, question] });
-            setSuccess('');
-          }}>
-          Agregar pregunta
-        </button>
-        <button
-          type="submit"
-          className="min-h-10 rounded-lg bg-emerald-800 px-3 text-sm font-semibold text-white disabled:opacity-50"
-          disabled={saving || !canPublish || !draft.canSave}>
-          {saving ? 'Publicando…' : `Publicar en ${propertyLabel}`}
-        </button>
-      </div>
+              {dirty && (
+                <span className={ui.pending}>Cambios sin publicar</span>
+              )}
+              <strong data-valid={totalUnits === 10000} aria-live="polite">
+                Total {totalUnits / 100} %
+              </strong>
+              <button
+                type="submit"
+                className="min-h-10 rounded-lg bg-emerald-800 px-3 text-sm font-semibold text-white disabled:opacity-50"
+                disabled={
+                  !!confirm ||
+                  saving ||
+                  !changed ||
+                  !canPublish ||
+                  !draft.canSave
+                }>
+                {saving
+                  ? 'Publicando…'
+                  : draft.version
+                    ? 'Publicar versión ' + (draft.version + 1)
+                    : 'Publicar en este inmueble'}
+              </button>
+            </div>
+          </div>
+        </>
+      )}
     </form>
   );
 }
