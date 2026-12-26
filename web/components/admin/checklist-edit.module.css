@@ -94,7 +94,7 @@
 .columns {
   background: white;
   position: sticky;
-  top: 52px;
+  top: var(--admin-header-height, 0px);
   z-index: 1;
   font-weight: 600;
   color: #506879;
