@@ -1,10 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import type { AdminPropertyRow } from '@/types/admin';
-import { getSupabaseClient } from '@/lib/supabase-browser';
 import styles from './property-header.module.css';
 
 function Summary({
@@ -20,22 +18,6 @@ function Summary({
   systems: number;
   host: (node: HTMLDivElement | null) => void;
 }) {
-  const [responses, setResponses] = useState<number | null>(null);
-  useEffect(() => {
-    if (tab !== 'checklists') return;
-    let active = true;
-    const db = getSupabaseClient();
-    void db
-      .from('checklist_response')
-      .select('id', { head: true, count: 'exact' })
-      .eq('building_name', property.name)
-      .then(({ count }) => {
-        if (active) setResponses(count);
-      });
-    return () => {
-      active = false;
-    };
-  }, [property.name, tab]);
   if (tab === 'operatividad') return <div ref={host} className={styles.ring} />;
   const figures =
     tab === 'info'
@@ -43,12 +25,10 @@ function Summary({
           [property.floor, 'Pisos'],
           [property.basement, 'Sótanos'],
         ]
-      : tab === 'checklists'
-        ? [[responses, 'Checklists realizados']]
-        : [
-            [total, 'Activos'],
-            [systems, 'Especialidades'],
-          ];
+      : [
+          [total, 'Activos'],
+          [systems, 'Especialidades'],
+        ];
   return (
     <div className={styles.figures}>
       {figures.map(([value, label]) => (
@@ -98,7 +78,7 @@ export function PropertyHeader({
         </button>
       </div>
       <div className={styles.card}>
-        <header className={styles.hero}>
+        <header className={styles.hero} data-checklists={tab === 'checklists'}>
           <div className={styles.photo}>
             {property.image_url && <img alt="" src={property.image_url} />}
           </div>
@@ -117,15 +97,17 @@ export function PropertyHeader({
             <p>{property.address}</p>
           </div>
 
-          <div className={styles.metric}>
-            <Summary
-              property={property}
-              tab={tab}
-              total={total}
-              systems={systems}
-              host={host}
-            />
-          </div>
+          {tab !== 'checklists' && (
+            <div className={styles.metric}>
+              <Summary
+                property={property}
+                tab={tab}
+                total={total}
+                systems={systems}
+                host={host}
+              />
+            </div>
+          )}
         </header>
         <nav className={styles.nav} aria-label="Secciones del inmueble">
           {tabs.map(([k, label]) => (

@@ -2,6 +2,9 @@
 
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import styles from './checklist-review.module.css';
+import operation from './operation-history.module.css';
 
 import type { ChecklistAsset } from '@/lib/checklist-components';
 import { PropertyChecklists } from '@/components/admin/property-checklists';
@@ -14,27 +17,12 @@ import {
 import type { AdminEquipmentTypeRow, AdminPropertyRow } from '@/types/admin';
 import { getGemaPermissions } from '../../../types/gema-role';
 
-const ChecklistCompliance = dynamic(() => import('./checklist-compliance'));
-const ChecklistRooms = dynamic(() => import('./checklist-rooms'));
-const ChecklistPropertyTemplateEditor = dynamic(() =>
-  import('@/components/admin/checklist-property-template-editor').then(
-    module => module.ChecklistPropertyTemplateEditor,
-  ),
-);
-const PropertyChecklistExceptions = dynamic(() =>
-  import('./property-checklist-exceptions').then(
-    module => module.PropertyChecklistExceptions,
-  ),
-);
-const AdminChecklistContent = dynamic(() =>
-  import('@/components/admin/admin-checklist-workspace').then(
-    module => module.AdminChecklistContent,
-  ),
-);
-const ExtraordinaryChecklists = dynamic(() =>
-  import('@/components/admin/extraordinary-checklists').then(
-    module => module.ExtraordinaryChecklists,
-  ),
+const ChecklistOverview = dynamic(() => import('./checklist-overview'));
+const ChecklistSettings = dynamic(() => import('./checklist-settings'));
+const PropertySchedules = dynamic(() => import('./property-schedules'));
+const ChecklistHistory = dynamic(() => import('./checklist-history'));
+const ExtraordinaryChecklists = dynamic(
+  () => import('./extraordinary-checklists'),
 );
 
 interface PropertyChecklistWorkspaceProps {
@@ -43,7 +31,6 @@ interface PropertyChecklistWorkspaceProps {
   assets: ChecklistAsset[];
   requestedSection: string | null;
   page: number;
-  onPageChange: (page: number) => void;
 }
 
 export function PropertyChecklistWorkspace({
@@ -52,7 +39,6 @@ export function PropertyChecklistWorkspace({
   assets,
   requestedSection,
   page,
-  onPageChange,
 }: PropertyChecklistWorkspaceProps) {
   const { user } = useAdminSession();
   const canManage =
@@ -61,29 +47,46 @@ export function PropertyChecklistWorkspace({
   const settings = CHECKLIST_SETTINGS.find(
     section => section.id === requestedSection,
   );
-  const activeSection = canManage
-    ? (settings?.id ??
-      PROPERTY_CHECKLIST_SECTIONS.find(s => s.id === requestedSection)?.id ??
-      'historial')
-    : 'historial';
-  const linkStyle = (active: boolean) =>
-    'rounded-lg px-4 py-2 text-sm font-bold transition-colors ' +
-    (active
-      ? 'bg-emerald-950 text-white'
-      : 'text-slate-600 hover:bg-slate-100');
+  const params = useSearchParams();
+  const section = PROPERTY_CHECKLIST_SECTIONS.find(
+    s => s.id === requestedSection,
+  );
+  // Older links to a responses page only specified checklistPage.
+  const activeSection = !canManage
+    ? 'historial'
+    : requestedSection === 'cumplimiento'
+      ? 'cumplimiento'
+      : (settings?.id ??
+        section?.id ??
+        (params.has('checklistPage') ? 'historial' : 'resumen'));
+  const inReport = activeSection === 'cumplimiento';
+  const historyParams: Record<string, string> = {};
+  if (inReport || activeSection === 'resumen' || activeSection === 'cierres') {
+    for (const key of ['desde', 'hasta', 'fila', 'pagCierres']) {
+      const value = params.get(key);
+      if (value) historyParams[key] = value;
+    }
+  }
   return (
     <div className="grid min-w-0 gap-4">
       {canManage && (
         <nav
-          aria-label="Gestión de checklists del inmueble"
-          className="flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xs">
+          className={operation.tabs + ' ' + styles.tabs}
+          aria-label="Gestión de checklists del inmueble">
           {PROPERTY_CHECKLIST_SECTIONS.map(({ id, label }) => (
             <Link
               key={id}
-              href={propertyChecklistHref(property.id, id)}
               scroll={false}
-              aria-current={id === activeSection ? 'page' : undefined}
-              className={linkStyle(id === activeSection)}>
+              aria-current={
+                activeSection === id || (inReport && id === 'resumen')
+                  ? 'page'
+                  : undefined
+              }
+              href={propertyChecklistHref(
+                property.id,
+                id,
+                id === 'cierres' ? historyParams : undefined,
+              )}>
               {label}
             </Link>
           ))}
@@ -93,69 +96,45 @@ export function PropertyChecklistWorkspace({
               settings?.id ?? 'plantillas',
             )}
             scroll={false}
-            className={'sm:ml-auto ' + linkStyle(!!settings)}>
+            aria-current={settings ? 'page' : undefined}>
             Configuración
           </Link>
         </nav>
       )}
-      {canManage && settings && (
-        <nav
-          aria-label="Configuración de checklists"
-          className="flex flex-wrap gap-4 border-b border-slate-200 px-2">
-          {CHECKLIST_SETTINGS.map(({ id, label }) => (
-            <Link
-              key={id}
-              href={propertyChecklistHref(property.id, id)}
-              scroll={false}
-              aria-current={id === activeSection ? 'page' : undefined}
-              className={
-                'border-b-2 px-1 pb-2 text-sm font-semibold ' +
-                (id === activeSection
-                  ? 'border-emerald-700 text-emerald-900'
-                  : 'border-transparent text-slate-500 hover:text-slate-900')
-              }>
-              {label}
-            </Link>
-          ))}
-        </nav>
-      )}
-      {activeSection === 'cumplimiento' ? (
-        <ChecklistCompliance key={property.id} propertyId={property.id} />
-      ) : activeSection === 'plantillas' ? (
-        <ChecklistPropertyTemplateEditor
+      {activeSection === 'resumen' || inReport ? (
+        <ChecklistOverview
           propertyId={property.id}
-          propertyLabel={property.name}
+          showAssets={inReport}
+          key={property.id}
+        />
+      ) : activeSection === 'cierres' ? (
+        <ChecklistHistory propertyId={property.id} key={property.id} />
+      ) : canManage && settings ? (
+        <ChecklistSettings
+          key={property.id}
+          property={property}
           assets={assets}
           equipmentTypes={equipmentTypes}
-        />
-      ) : activeSection === 'entornos' ? (
-        <ChecklistRooms
-          key={property.id}
-          propertyId={property.id}
-          equipmentTypes={equipmentTypes}
-        />
-      ) : activeSection === 'excepciones' ? (
-        <PropertyChecklistExceptions
-          key={property.id}
-          propertyId={property.id}
-          assets={assets}
-          equipmentTypes={equipmentTypes}
+          section={activeSection}
         />
       ) : activeSection === 'programaciones' ? (
-        <AdminChecklistContent
-          routeTab="schedule"
+        <PropertySchedules
+          key={property.id}
           property={property}
           assets={assets}
         />
       ) : activeSection === 'extraordinarios' ? (
-        <ExtraordinaryChecklists propertyId={property.id} />
+        <ExtraordinaryChecklists
+          key={property.id}
+          propertyId={property.id}
+          assets={assets}
+          types={equipmentTypes}
+        />
       ) : (
         <PropertyChecklists
-          key={page}
-          propertyId={property.id}
-          buildingName={property.name}
+          key={[property.id, user?.id, user?.role, user?.is_active].join(':')}
+          property={property}
           page={page}
-          onPageChange={onPageChange}
         />
       )}
     </div>
