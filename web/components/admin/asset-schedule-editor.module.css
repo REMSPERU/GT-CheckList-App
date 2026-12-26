@@ -1,0 +1,158 @@
+.dialog {
+  width: min(552px, calc(100vw - 24px));
+  border: 0;
+  margin: auto;
+  color: #102e3b;
+  padding: 0;
+  background: white;
+  max-height: calc(100dvh - 32px);
+  border-radius: 15px;
+  box-shadow: 0 24px 80px #071d3238;
+  font-size: 14px;
+}
+.dialog::backdrop {
+  background: #0a203b60;
+  backdrop-filter: blur(2px);
+}
+.dialog form {
+  max-height: calc(100dvh - 32px);
+  display: flex;
+  flex-direction: column;
+}
+.dialog header,
+.dialog footer,
+.dialog footer button,
+.baseline div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.dialog header {
+  justify-content: space-between;
+  padding: 18px 22px 16px;
+  border-bottom: 1px solid #dde8e8;
+}
+.dialog header span {
+  color: #56727a;
+  font-size: 12px;
+}
+.dialog header h2 {
+  font-size: 19px;
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+  margin-top: 4px;
+}
+.dialog header button {
+  border-radius: 7px;
+  color: #486272;
+  padding: 7px;
+}
+.content {
+  display: grid;
+  gap: 18px;
+  overflow-y: auto;
+  min-height: 0;
+  padding: 18px 22px 22px;
+}
+.baseline {
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: #10313c;
+  color: #fff;
+}
+.baseline > span {
+  font-size: 12px;
+  color: #b4d9d6;
+}
+.baseline div {
+  gap: 6px 0;
+  flex-wrap: wrap;
+  margin-top: 5px;
+}
+.baseline div span {
+  padding: 0 12px;
+  border-left: 1px solid #41707a;
+  line-height: 1.2;
+  font-size: 13px;
+}
+.baseline strong {
+  padding-right: 12px;
+  font-size: 15px;
+}
+.dialog fieldset {
+  min-width: 0;
+  display: grid;
+  gap: 18px;
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+.dialog footer {
+  border-top: 1px solid #dde8e8;
+  padding: 14px 20px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+  background: #f7faf9;
+}
+.dialog footer button {
+  font-size: 13px;
+  min-height: 36px;
+  font-weight: 600;
+  color: #135b4f;
+  border-radius: 7px;
+  padding: 7px 12px;
+  gap: 6px;
+}
+.dialog footer button.reset {
+  margin-right: auto;
+  padding-inline: 5px;
+}
+.dialog button[type='submit'] {
+  background: #00644f;
+  color: white;
+  padding-inline: 15px;
+}
+.dialog button:hover:enabled {
+  filter: brightness(0.92);
+}
+.dialog button:disabled {
+  opacity: 0.52;
+  cursor: default;
+}
+.dialog .error {
+  color: #a03727;
+  font-size: 13px;
+}
+@media (max-width: 500px) {
+  .dialog header,
+  .content,
+  .dialog footer {
+    padding: 14px;
+  }
+  .dialog footer button.reset {
+    width: 100%;
+  }
+  .baseline div {
+    font-size: 12px;
+    row-gap: 8px;
+  }
+  .baseline div span {
+    padding: 0 6px;
+    font-size: 12px;
+  }
+  .baseline {
+    padding: 12px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dialog[open] {
+    animation: show 180ms ease-out;
+  }
+  @keyframes show {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+}

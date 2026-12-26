@@ -1,0 +1,229 @@
+.scope {
+  container-type: inline-size;
+  font-size: 13px;
+  color: var(--ink);
+}
+.scope .notice {
+  padding: 12px 0;
+  color: var(--muted);
+}
+.notice button {
+  font-weight: 600;
+  color: var(--leaf);
+}
+.template {
+  border-bottom: 1px solid var(--line);
+}
+.template button,
+.head,
+.options,
+.codes li,
+.more,
+.excluded {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.template button {
+  width: 100%;
+  text-align: left;
+  min-height: 46px;
+  color: var(--leaf);
+}
+.template strong {
+  font-weight: 600;
+}
+.template button span {
+  color: var(--muted);
+  margin-left: auto;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.template svg {
+  flex-shrink: 0;
+}
+.template ol {
+  margin: 0;
+  list-style: decimal;
+  padding: 0 0 12px 23px;
+  color: #284b55;
+}
+.template li {
+  padding: 5px 0 5px 3px;
+}
+.template li::marker {
+  color: var(--muted);
+  font-size: 12px;
+}
+.head {
+  margin: 17px 0 10px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.head h3 span {
+  margin-left: 5px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 480;
+}
+.options {
+  flex-wrap: wrap;
+  padding: 3px;
+  gap: 2px;
+  background: #e8efee;
+  border-radius: 8px;
+}
+.options button {
+  padding: 6px 10px;
+  color: #415b66;
+  font-weight: 540;
+  font-size: 12px;
+  border-radius: 6px;
+}
+.options button[aria-pressed='true'] {
+  background: white;
+  color: #063e36;
+  box-shadow: 0 1px 3px #1837441c;
+}
+.options strong {
+  color: #824918;
+  margin-left: 4px;
+  background: #ffedcb;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+.codes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  padding: 0;
+  list-style: none;
+  column-gap: 22px;
+}
+.codes li {
+  padding: 0;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+  border-top: 1px solid #e4ebeb;
+  overflow-wrap: anywhere;
+}
+.codes strong {
+  color: #214751;
+  font-weight: 600;
+}
+.codes li span {
+  text-align: right;
+}
+.more {
+  margin: 6px auto 0;
+  color: var(--leaf);
+  font-size: 13px;
+  font-weight: 590;
+  border-radius: 6px;
+  padding: 7px 10px;
+}
+.more:hover {
+  background: var(--mint);
+}
+.more[aria-expanded='true'] svg,
+.excluded[aria-expanded='true'] svg,
+.template button[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+.exceptions {
+  display: grid;
+  gap: 8px;
+}
+.excluded {
+  padding: 10px 12px;
+  background: #f3f7f7;
+  border-radius: 7px;
+  text-align: left;
+  width: 100%;
+}
+.excluded:hover,
+.excluded[aria-expanded='true'] {
+  background: #ebf5f1;
+}
+.excluded > span:first-child {
+  display: grid;
+  gap: 3px;
+  flex: 1;
+}
+.excluded > span:nth-child(2) {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.excluded svg {
+  flex: none;
+  color: var(--leaf);
+}
+.excluded strong {
+  font-size: 12px;
+  color: #77532a;
+  font-weight: 600;
+}
+.exceptions .codes li:nth-child(-n + 2) {
+  border-top-color: transparent;
+}
+@container (max-width:460px) {
+  .exceptions .codes li:nth-child(2) {
+    border-top-color: #e4ebeb;
+  }
+  .template button {
+    gap: 6px;
+    font-size: 12px;
+  }
+  .options button {
+    padding: 6px 7px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .more svg,
+  .excluded svg,
+  .template button svg:last-child {
+    transition: transform 180ms ease;
+  }
+  .template ol,
+  .codes,
+  .exceptions {
+    animation: reveal 180ms ease-out;
+  }
+}
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+
+.asset {
+  width: 100%;
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr auto auto;
+  gap: 4px 9px;
+  padding: 11px 6px;
+  text-align: left;
+  border-radius: 5px;
+}
+.asset svg {
+  color: #4d7878;
+}
+.asset:hover,
+.asset:focus-visible {
+  background: #eff8f4;
+}
+.asset[data-custom='true'] svg,
+.asset small {
+  color: #006d57;
+}
+.asset small {
+  grid-column: 1/-1;
+  font-size: 12px;
+  font-weight: 550;
+}
+.asset[data-custom='true'] {
+  background: #eef8f5;
+}

@@ -1,0 +1,260 @@
+.field {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  color: #153844;
+  font-size: 13px;
+  font-weight: 600;
+  container-type: inline-size;
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.date {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  font-weight: 600;
+  font-size: 13px;
+  color: #153844;
+}
+.date > div {
+  min-width: 0;
+  border-radius: 8px;
+  padding: 2px;
+  border-color: #cddde1;
+  font-weight: 500;
+}
+.date > div:focus-within {
+  border-color: #16856f;
+}
+.date > div > button {
+  min-height: 33px;
+  color: #58727e;
+}
+.date > div > .dateTrigger {
+  flex: 1;
+  justify-content: flex-start;
+  padding-inline: 8px 2px;
+  gap: 8px;
+  color: #58727e;
+  text-align: left;
+}
+.dateTrigger time {
+  color: #173f4b;
+}
+.dateTrigger svg {
+  flex-shrink: 0;
+}
+.date [role='dialog'] {
+  top: auto;
+  bottom: calc(100% + 5px);
+  right: auto;
+  left: -1px;
+  width: min(294px, calc(100vw - 60px));
+  max-height: max(130px, calc(100dvh - 228px));
+}
+.date:last-child [role='dialog'] {
+  left: auto;
+  right: -1px;
+}
+.date [role='dialog'] button {
+  min-width: 0;
+  min-height: 32px;
+}
+.date [role='dialog'] button[aria-disabled='true'] {
+  color: #a5b7bb;
+  cursor: default;
+  background: transparent;
+}
+@media (max-width: 420px) {
+  .date > div > .dateTrigger {
+    gap: 4px;
+    padding-inline: 3px;
+    font-size: 12px;
+  }
+  .date > div > button:not(.dateTrigger) {
+    min-width: 22px;
+  }
+  .dateTrigger svg {
+    display: none;
+  }
+}
+.frequencies,
+.days {
+  display: grid;
+  gap: 5px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.frequencies {
+  border-radius: 10px;
+  padding: 3px;
+  background: #edf3f3;
+  gap: 2px;
+}
+.frequencies label {
+  position: relative;
+}
+.field .frequencies input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  opacity: 0;
+}
+.field .frequencies input:disabled {
+  cursor: default;
+}
+.frequencies label span,
+.days button {
+  display: grid;
+  place-content: center;
+  min-height: 34px;
+  border-radius: 7px;
+  color: #44616d;
+  font-size: 12.5px;
+  font-weight: 550;
+  cursor: pointer;
+}
+.frequencies input:checked + span {
+  background: #fff;
+  color: #005849;
+  box-shadow: 0 1px 4px #143f4c26;
+  font-weight: 680;
+}
+.frequencies input:focus-visible + span,
+.field button:focus-visible {
+  outline: 2px solid #12866f;
+  outline-offset: 1px;
+}
+.frequencies input:disabled + span,
+.field button:disabled,
+.field select:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+.frequencies label:hover input:enabled + span {
+  color: #005849;
+}
+.time,
+.compact {
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  min-height: 39px;
+  border: 1px solid #cddde1;
+  border-radius: 8px;
+  background: #fff;
+  font-weight: 500;
+  color: #173f4b;
+}
+.field select {
+  appearance: none;
+  cursor: pointer;
+  font: inherit;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  min-width: 0;
+  height: 32px;
+  border-radius: 5px;
+  outline: 0;
+}
+.time svg,
+.compact svg {
+  color: #5e7d85;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+.time svg {
+  margin-right: 6px;
+}
+.time select {
+  width: 32px;
+  text-align: center;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.time select:enabled:hover,
+.time select:focus-visible {
+  background: #e3f4ee;
+  color: #00624e;
+}
+.time:focus-within,
+.compact:focus-within {
+  border-color: #16856f;
+  box-shadow: 0 0 0 2px #16856f16;
+}
+.compact {
+  display: none;
+}
+.compact select {
+  width: 100%;
+}
+.compact svg {
+  margin-left: -15px;
+}
+.days {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.days button {
+  border: 1px solid #d8e4e5;
+  background: white;
+}
+.days button[aria-pressed='true'] {
+  background: #e3f5ee;
+  color: #005944;
+  border-color: #98cfbc;
+}
+.days button:hover:enabled {
+  border-color: #16856f;
+}
+.legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px;
+}
+.legend small,
+.legend button {
+  color: #58727e;
+  font-size: 12px;
+  font-weight: 450;
+}
+.legend button {
+  cursor: pointer;
+  font-weight: 600;
+  color: #006850;
+}
+@container (width < 420px) {
+  .frequencies {
+    display: none;
+  }
+  .compact {
+    display: flex;
+  }
+  .days {
+    gap: 3px;
+  }
+  .days button {
+    font-size: 12px;
+  }
+}
+@container (width < 120px) {
+  .time svg {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .days button,
+  .frequencies label span {
+    transition:
+      background-color 140ms,
+      color 140ms,
+      border-color 140ms;
+  }
+}
