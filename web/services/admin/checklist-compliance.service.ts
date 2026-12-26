@@ -65,19 +65,23 @@ export async function getChecklistCompliance(
   db: SupabaseClient,
   filters: ComplianceFilters,
   signal: AbortSignal,
+  scoped = false,
 ): Promise<ComplianceReport> {
   const { data, error } = await db
-    .rpc('get_checklist_compliance', {
-      p_from: filters.from,
-      p_to: filters.to,
-      p_property: filters.property || null,
-      p_system: filters.system || null,
-      p_frequency: filters.frequency || null,
-      p_status: filters.status || null,
-      p_day: filters.day || null,
-      p_page: filters.page,
-      p_code: filters.code || null,
-    })
+    .rpc(
+      !scoped ? 'get_checklist_compliance' : 'get_property_checklist_report',
+      {
+        p_from: filters.from,
+        p_to: filters.to,
+        p_property: filters.property || null,
+        p_system: filters.system || null,
+        p_frequency: filters.frequency || null,
+        p_status: filters.status || null,
+        p_day: filters.day || null,
+        p_page: filters.page,
+        p_code: filters.code || null,
+      },
+    )
     .abortSignal(signal);
   if (error || !data) throw error ?? new Error('Consulta sin resultado');
   return {
@@ -88,4 +92,103 @@ export async function getChecklistCompliance(
     count: data.count,
     items: data.items ?? [],
   };
+}
+
+export interface ChecklistWindow extends Counts {
+  specialty: string;
+  category: string;
+  component: string | null;
+  frequency: string;
+  period_start: string;
+  deadline: string;
+  closed: boolean;
+  pending_assets: { root_id: string; code: string | null }[];
+}
+
+export interface PropertyChecklistOverview {
+  revision?: number | null;
+  groups: ChecklistWindow[];
+  as_of: string;
+}
+
+export interface ChecklistDay extends Counts {
+  day: string;
+  revision: number;
+  recalculations: number;
+  working_day: boolean;
+  has_activity: boolean;
+}
+
+export interface ChecklistRevision extends Counts {
+  revision: number;
+  computed: string;
+  technician: string | null;
+  location: string | null;
+  observed: number | null;
+  correction: {
+    reason: 'late_sync';
+    response: string;
+    code: string | null;
+    root_id: string;
+    submitted: string;
+    received: string;
+    technician: string | null;
+    batch: string | null;
+  } | null;
+}
+
+/** Only fetch the audit trail when the user asks for a recalculated day. */
+export async function getPropertyChecklistRevisions(
+  db: SupabaseClient,
+  property: string,
+  day: string,
+  signal: AbortSignal,
+): Promise<ChecklistRevision[]> {
+  const { data, error } = await db
+    .rpc('get_property_checklist_revisions', {
+      p_property: property,
+      p_day: day,
+    })
+    .abortSignal(signal);
+  if (error || !Array.isArray(data) || !data.length)
+    throw error ?? new Error('Consulta sin resultado');
+  return data;
+}
+
+/** Returns one row per day with a checklist window, in Lima calendar order. */
+export async function getPropertyChecklistHistory(
+  db: SupabaseClient,
+  property: string,
+  from: string,
+  to: string,
+  signal: AbortSignal,
+): Promise<ChecklistDay[]> {
+  const { data, error } = await db
+    .rpc('get_property_checklist_history', {
+      p_property: property,
+      p_from: from,
+      p_to: to,
+    })
+    .abortSignal(signal);
+  if (error || !Array.isArray(data))
+    throw error ?? new Error('Consulta sin resultado');
+  return data;
+}
+
+export async function getPropertyChecklistOverview(
+  db: SupabaseClient,
+  property: string,
+  from: string,
+  to: string,
+  signal: AbortSignal,
+): Promise<PropertyChecklistOverview> {
+  const { data, error } = await db
+    .rpc('get_property_checklist_overview', {
+      p_property: property,
+      p_from: from,
+      p_to: to,
+    })
+    .abortSignal(signal);
+  if (error || !data) throw error ?? new Error('Consulta sin resultado');
+  return data;
 }

@@ -219,44 +219,14 @@ export async function listAdminChecklistQuestions(
   });
 }
 
-export async function listAdminChecklistResponses(
+function checklistResponseQuery<Columns extends string>(
   supabase: SupabaseClient,
-  filters: AdminChecklistResponseFilters,
-  includeLocation = false,
-): Promise<AdminPaginatedResult<AdminChecklistResponseRow>> {
-  if (filters.equipmentTypeIds?.length === 0) return { items: [], total: 0 };
-
-  const from = (filters.page - 1) * filters.pageSize;
-  const to = from + filters.pageSize - 1;
-
+  columns: Columns,
+  filters: Omit<AdminChecklistResponseFilters, 'page' | 'pageSize'>,
+) {
   let query = supabase
     .from('checklist_response')
-    .select(
-      `
-        id,
-        client_submission_id,
-        user_created,
-        submitted_at,
-        created_at,
-        form_started_at,
-        first_interaction_at,
-        duration_seconds,
-        interaction_count,
-        equipo_id,
-        building_name,
-        equipamento_nombre,
-        equipo_codigo,
-        frequency,
-        period_start,
-        total_questions,
-        total_ok,
-        total_observed,
-        total_photos,
-        evidencia_general_fotos,
-        respuestas_json
-      `,
-      { count: 'exact' },
-    )
+    .select(columns, { count: 'exact' })
     .order('submitted_at', { ascending: false })
     .order('id', { ascending: false });
 
@@ -292,6 +262,168 @@ export async function listAdminChecklistResponses(
         `frequency.ilike.%${term}%`,
       ].join(','),
     );
+  }
+
+  return query;
+}
+
+export type ResponseFilter =
+  | 'all'
+  | 'observed'
+  | 'down'
+  | 'reserve'
+  | 'normal'
+  | 'noted'
+  | 'none';
+
+export interface PropertyResponseFilters {
+  propertyId: string;
+  page: number;
+  search: string;
+  technician: string;
+  category?: string;
+  day?: string;
+  hour?: number | null;
+  from: string;
+  to: string;
+  status: ResponseFilter;
+  photos: boolean;
+}
+
+interface PropertyResponsePage {
+  total: number;
+  photoCount: number;
+  firstAt: string | null;
+  lastAt: string | null;
+  technicianCount: number;
+  counts: Record<ResponseFilter, number>;
+  days: { day: string; count: number }[];
+  hours: { hour: number; count: number }[];
+  categories: { id: string; name: string }[];
+  technicians: { id: string; name: string }[];
+  items: ChecklistResponseQueryRow[];
+}
+
+async function readPropertyResponses(
+  supabase: SupabaseClient,
+  args: { p_property: string } & Record<string, unknown>,
+  includeLocation: boolean,
+  signal?: AbortSignal,
+) {
+  const query = supabase.rpc('get_property_checklist_responses', args);
+  if (signal) query.abortSignal(signal);
+  const { data, error } = await query;
+  if (error || !data) throw error ?? new Error('Consulta sin resultado');
+
+  const { items: rows, ...page } = data as PropertyResponsePage;
+  const names = new Map(
+    page.technicians.map(author => [author.id, author.name]),
+  );
+  const items = rows.map(row => ({
+    ...mapChecklistResponse(row),
+    user_created_name: names.get(row.user_created ?? '') ?? null,
+  }));
+  await Promise.all([
+    hydrateAnswerWeights(supabase, items),
+    includeLocation && attachChecklistLocations(supabase, items),
+  ]);
+  const from = typeof args.p_from === 'string' ? args.p_from : '';
+  const to = typeof args.p_to === 'string' ? args.p_to : '';
+  const calendarDays = page.days;
+  const days = from || to
+    ? calendarDays.filter(({ day }) => (!from || day >= from) && (!to || day <= to))
+    : calendarDays;
+  return { ...page, items, calendarDays, days };
+}
+
+/** Page, full-filter counts and timeline for one property. */
+export function listPropertyResponses(
+  supabase: SupabaseClient,
+  filters: PropertyResponseFilters,
+  includeLocation: boolean,
+  signal: AbortSignal,
+) {
+  return readPropertyResponses(
+    supabase,
+    {
+      p_property: filters.propertyId,
+      p_page: filters.page,
+      p_search: filters.search.trim() || null,
+      p_technician: filters.technician || null,
+      p_category: filters.category || null,
+      p_day: filters.day || null,
+      p_hour: filters.hour ?? null,
+      p_from: filters.from || null,
+      p_to: filters.to || null,
+      p_status: filters.status,
+      p_photos: filters.photos,
+    },
+    includeLocation,
+    signal,
+  );
+}
+
+/** Apply the same ownership check as the list even if the property was renamed. */
+export async function getPropertyChecklistResponseById(
+  supabase: SupabaseClient,
+  propertyId: string,
+  responseId: string,
+  includeLocation = false,
+): Promise<AdminChecklistResponseRow | null> {
+  const { items } = await readPropertyResponses(
+    supabase,
+    { p_property: propertyId, p_response: responseId },
+    includeLocation,
+  );
+  return items[0] ?? null;
+}
+
+function nextMidnight(day: string) {
+  return formatLocalDate(addDays(parseLocalDate(day), 1)) + 'T00:00:00-05:00';
+}
+
+export async function listAdminChecklistResponses(
+  supabase: SupabaseClient,
+  filters: AdminChecklistResponseFilters & { submittedDay?: string },
+  includeLocation = false,
+  signal?: AbortSignal,
+): Promise<AdminPaginatedResult<AdminChecklistResponseRow>> {
+  if (filters.equipmentTypeIds?.length === 0) return { items: [], total: 0 };
+
+  const from = (filters.page - 1) * filters.pageSize;
+  const to = from + filters.pageSize - 1;
+  const query = checklistResponseQuery(
+    supabase,
+    `
+      id,
+      client_submission_id,
+      user_created,
+      submitted_at,
+      created_at,
+      form_started_at,
+      first_interaction_at,
+      duration_seconds,
+      interaction_count,
+      equipo_id,
+      building_name,
+      equipamento_nombre,
+      equipo_codigo,
+      frequency,
+      period_start,
+      total_questions,
+      total_ok,
+      total_observed,
+      total_photos,
+      evidencia_general_fotos,
+      respuestas_json
+    `,
+    filters,
+  );
+  if (signal) query.abortSignal(signal);
+  if (filters.submittedDay) {
+    query
+      .gte('submitted_at', filters.submittedDay + 'T00:00:00-05:00')
+      .lt('submitted_at', nextMidnight(filters.submittedDay));
   }
 
   const { data, error, count } = await query.range(from, to);
@@ -444,31 +576,71 @@ export async function getAdminChecklistTemplateAvailability(
     : ({ kind: 'missing' } as const);
 }
 
-export async function upsertAdminChecklistSchedule(
+/** Una nueva programación nunca puede reemplazar la de otra sesión. */
+export async function saveAdminChecklistSchedule(
   supabase: SupabaseClient,
-  input: AdminChecklistScheduleUpsertInput,
+  input: AdminChecklistScheduleUpsertInput & {
+    expected: Pick<
+      ChecklistScheduleQueryRow,
+      'id' | 'property_id' | 'equipamento_id' | 'updated_at'
+    > | null;
+  },
 ): Promise<void> {
-  const { error } = await supabase.from('checklist_schedules').upsert(
-    {
+  const { expected } = input;
+  const changes = {
+    frequency: input.frequency,
+    occurrences_per_day: input.occurrencesPerDay,
+    execution_range_days: input.executionRangeDays ?? 1,
+    window_start: input.windowStart,
+    window_end: input.windowEnd,
+    timezone: input.timezone ?? 'America/Lima',
+    start_date: input.startDate ?? null,
+    end_date: input.endDate ?? null,
+    is_active: input.isActive,
+    work_days: input.workDays ?? null,
+    updated_by: input.userId,
+  };
+
+  if (expected === null) {
+    const { error } = await supabase.from('checklist_schedules').insert({
+      ...changes,
       property_id: input.propertyId,
       equipamento_id: input.equipamentoId,
-      frequency: input.frequency,
-      occurrences_per_day: input.occurrencesPerDay,
-      execution_range_days: input.executionRangeDays ?? 1,
-      window_start: input.windowStart,
-      window_end: input.windowEnd,
-      timezone: input.timezone ?? 'America/Lima',
-      start_date: input.startDate ?? null,
-      end_date: input.endDate ?? null,
-      is_active: input.isActive,
-      work_days: input.workDays ?? null,
       created_by: input.userId,
-      updated_by: input.userId,
-    },
-    { onConflict: 'property_id,equipamento_id' },
-  );
+    });
+    if (error?.code === '23505') {
+      throw new Error(
+        'Ya existe una programación para este tipo de activo. Actualiza la página para verla.',
+      );
+    }
+    if (error) throw error;
+    return;
+  }
 
+  const conflict =
+    'La programación cambió o se eliminó. Actualiza la página antes de editarla.';
+  if (
+    !expected.id ||
+    !expected.updated_at ||
+    expected.property_id !== input.propertyId ||
+    expected.equipamento_id !== input.equipamentoId
+  ) {
+    throw new Error(conflict);
+  }
+
+  // El trigger renueva updated_at en cada edición. Se compara sin redondear
+  // los microsegundos de PostgreSQL ni volver a consultar antes de escribir.
+  const { data, error } = await supabase
+    .from('checklist_schedules')
+    .update(changes)
+    .eq('id', expected.id)
+    .eq('property_id', input.propertyId)
+    .eq('equipamento_id', input.equipamentoId)
+    .eq('updated_at', expected.updated_at)
+    .select('id')
+    .maybeSingle();
   if (error) throw error;
+  if (!data) throw new Error(conflict);
 }
 
 export async function listAdminChecklistScheduleEquipments(
