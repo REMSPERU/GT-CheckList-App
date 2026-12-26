@@ -1,353 +1,553 @@
 'use client';
-
-import { useEffect, useState, type FormEvent } from 'react';
-import Link from 'next/link';
-import { useAdminSession } from '@/hooks/auth/use-admin-session';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Plus, Search, X } from 'lucide-react';
+import { getSupabaseClient } from '@/lib/supabase-browser';
+import { useLimaDay } from '@/hooks/use-checklist-report';
+import { shiftDay } from '@/lib/checklist-period';
 import {
   propertyChecklistHref,
   propertyChecklistResponseHref,
 } from '@/lib/property-checklist-routes';
-import { getSupabaseClient } from '@/lib/supabase-browser';
+import type { ChecklistAsset } from '@/lib/checklist-components';
+import type { AdminEquipmentTypeRow } from '@/types/admin';
+import { getAssignments, inspectionTechnicians } from './inspection-data';
+import { DateField } from './schedule-rule-fields';
+import { FilterPicker } from './operation-subcategory-picker';
+import {
+  InspectionViews,
+  type Inspection,
+  type Person,
+  type Draft,
+  weekOf,
+} from './inspection-views';
+import s from './inspection-workspace.module.css';
 
-interface AssetOption {
-  id: string;
-  codigo: string;
-  id_property: string;
-}
-
-interface TechnicianOption {
-  id: string;
-  email: string;
-  first_name: string | null;
-  last_name: string | null;
-}
-
-interface AssignmentRow {
-  id: string;
-  reason: string;
-  start_date: string;
-  end_date: string;
-  asset: { codigo: string } | null;
-  technician: { email: string } | null;
-  response: { id: string } | null;
-}
-
-const field =
-  'min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2';
-const button =
-  'min-h-10 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white disabled:opacity-50';
-
-async function getAssignments(propertyId: string) {
-  const { data, error } = await getSupabaseClient()
-    .from('extraordinary_checklist_assignments')
-    .select(
-      `
-      id,reason,start_date,end_date,
-      asset:equipos!inner(codigo),
-      technician:users!extraordinary_checklist_assignments_technician_id_fkey(email),
-      response:checklist_response(id)
-    `,
-    )
-    .eq('asset.id_property', propertyId)
-    .order('created_at', { ascending: false })
-    .limit(25)
-    .returns<AssignmentRow[]>();
-  if (error) throw new Error(error.message);
-  return data;
-}
-
-export function ExtraordinaryChecklists({
-  propertyId,
-}: {
-  propertyId: string;
-}) {
-  const { user } = useAdminSession();
-  const isSuperadmin = user?.role === 'SUPERADMIN';
-  const [code, setCode] = useState('');
-  const [assets, setAssets] = useState<AssetOption[]>([]);
-  const [assetId, setAssetId] = useState('');
-  const [technicians, setTechnicians] = useState<TechnicianOption[]>([]);
-  const [technicianId, setTechnicianId] = useState('');
-  const [reason, setReason] = useState('');
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
-  const [searching, setSearching] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState('');
-  const [assignments, setAssignments] = useState<AssignmentRow[]>([]);
-  const returnTo = propertyChecklistHref(propertyId, 'extraordinarios');
-
-  useEffect(() => {
-    if (!isSuperadmin) return;
-    let active = true;
-    void getAssignments(propertyId)
-      .then(rows => {
-        if (active) setAssignments(rows);
-      })
-      .catch(error => {
-        if (active) setMessage(error.message);
-      });
-    return () => {
-      active = false;
-    };
-  }, [isSuperadmin, propertyId]);
-
-  useEffect(() => {
-    if (!isSuperadmin || !assetId) return;
-    let active = true;
-    const supabase = getSupabaseClient();
-    void (async () => {
-      const { data, error } = await supabase
-        .from('user_properties')
-        .select('user_id,expires_at')
-        .eq('property_id', propertyId);
-      if (error) throw new Error(error.message);
-      const ids = data
-        .filter(
-          row => !row.expires_at || Date.parse(row.expires_at) > Date.now(),
-        )
-        .map(row => row.user_id);
-      if (!ids.length) {
-        if (active) setMessage('El inmueble no tiene técnicos asignados.');
-        return;
-      }
-      const result = await supabase
-        .from('users')
-        .select('id,email,first_name,last_name')
-        .in('id', ids)
-        .eq('role', 'TECNICO')
-        .eq('is_active', true)
-        .order('first_name')
-        .returns<TechnicianOption[]>();
-      if (result.error) throw new Error(result.error.message);
-      if (active) {
-        setTechnicians(result.data);
-        if (!result.data.length)
-          setMessage('El inmueble no tiene técnicos activos asignados.');
-      }
-    })().catch(error => {
-      if (active) setMessage(error.message);
-    });
-    return () => {
-      active = false;
-    };
-  }, [isSuperadmin, assetId, propertyId]);
-
-  async function searchAsset(event: FormEvent) {
-    event.preventDefault();
-    setMessage('');
-    setAssets([]);
-    setAssetId('');
-    setTechnicians([]);
-    setTechnicianId('');
-    setSearching(true);
-    try {
-      const { data, error } = await getSupabaseClient().rpc(
-        'find_extraordinary_checklist_asset',
-        { p_code: code },
-      );
-      if (error) throw new Error(error.message);
-      if (!Array.isArray(data))
-        throw new Error('Respuesta de activos inválida.');
-      const matches = (data as AssetOption[]).filter(
-        asset => asset.id_property === propertyId,
-      );
-      setAssets(matches);
-      if (matches.length === 1) setAssetId(matches[0].id);
-      if (!matches.length)
-        setMessage(
-          'No se encontró un activo vigente con ese código en este inmueble.',
-        );
-    } catch (error) {
-      setMessage(
-        error instanceof Error ? error.message : 'No se pudo buscar el activo.',
-      );
-    } finally {
-      setSearching(false);
-    }
-  }
-
-  async function assign(event: FormEvent) {
-    event.preventDefault();
-    if (
-      saving ||
-      !assets.some(
-        asset => asset.id === assetId && asset.id_property === propertyId,
-      )
-    )
-      return;
-    setSaving(true);
-    setMessage('');
-    try {
-      const { error } = await getSupabaseClient().rpc(
-        'assign_extraordinary_checklist',
-        {
-          p_asset_id: assetId,
-          p_technician_id: technicianId,
-          p_reason: reason.trim(),
-          p_start_date: startDate,
-          p_end_date: endDate,
-        },
-      );
-      if (error) throw new Error(error.message);
-      setReason('');
-      setMessage('Checklist asignado. El Técnico lo verá cuando sincronice.');
-      try {
-        setAssignments(await getAssignments(propertyId));
-      } catch {
-        setMessage(
-          'Checklist asignado. Actualiza la página para ver el historial.',
-        );
-      }
-    } catch (error) {
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : 'No se pudo asignar el checklist.',
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  if (!user) return null;
-  if (!isSuperadmin)
-    return <p>Solo el Superadmin puede asignar estas inspecciones.</p>;
-
+type Source = Awaited<ReturnType<typeof load>>;
+type Target = { key: string; name: string; category: string };
+const normalize = (value: string) =>
+  value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+function displayName(
+  person: {
+    first_name: string | null;
+    last_name: string | null;
+    email: string;
+  } | null,
+) {
   return (
-    <section className="grid gap-5 rounded-2xl bg-white p-5">
-      <h2 className="m-0 text-lg font-bold text-slate-900">
-        Checklists extraordinarios
-      </h2>
-      <form
-        onSubmit={searchAsset}
-        className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
-        <label className="grid gap-1">
-          Código de activo
-          <input
-            className={field}
-            value={code}
-            onChange={event => setCode(event.target.value)}
+    [person?.first_name, person?.last_name].filter(Boolean).join(' ') ||
+    person?.email ||
+    'Sin técnico'
+  );
+}
+
+async function load(propertyId: string) {
+  const [team, first] = await Promise.all([
+    inspectionTechnicians(propertyId),
+    getAssignments(propertyId, 0, 500),
+  ]);
+  const rows = first.slice();
+  while (rows.length && rows.length % 500 === 0) {
+    const next = await getAssignments(propertyId, rows.length, 500);
+    rows.push(...next);
+    if (next.length < 500) break;
+  }
+  return {
+    rows,
+    team: team.map(person => ({ key: person.id, name: displayName(person) })),
+  };
+}
+
+function InspectionForm({
+  busy,
+  error,
+  draft,
+  targets,
+  team,
+  today,
+  add,
+  cancel,
+}: {
+  busy: boolean;
+  error: string;
+  draft: Draft;
+  targets: Target[];
+  team: Person[];
+  today: string;
+  add: (row: Inspection) => void;
+  cancel: () => void;
+}) {
+  const [assetId, setAsset] = useState(draft.row?.asset.key ?? '');
+  const [technician, setTechnician] = useState(draft.technician ?? '');
+  const [start, setStart] = useState(draft.start ?? today);
+  const [end, setEnd] = useState(draft.row?.end ?? start);
+  const [reason, setReason] = useState(draft.row?.reason ?? '');
+  const asset = targets.find(t => t.key === assetId);
+  const person = team.find(t => t.key === technician);
+  const valid =
+    asset &&
+    person &&
+    reason.trim() &&
+    (start >= today || start === draft.row?.start) &&
+    end >= today &&
+    end >= start &&
+    !busy;
+  return (
+    <form
+      className={s.form}
+      onSubmit={e => {
+        e.preventDefault();
+        if (valid && asset && person)
+          add({
+            id: draft.row?.id ?? crypto.randomUUID(),
+            asset,
+            person,
+            reason: reason.trim(),
+            start,
+            end,
+
+            done: false,
+          });
+      }}>
+      <header>
+        <h2>{draft.row ? 'Editar inspección' : 'Nueva inspección'}</h2>
+        <button
+          type="button"
+          aria-label="Cerrar formulario"
+          disabled={busy}
+          onClick={cancel}>
+          <X size={18} />
+        </button>
+      </header>
+      <div className={s.fields}>
+        <div>
+          <span>Activo</span>
+          <FilterPicker
             required
+            className={s.picker}
+            label="Activo"
+            noun="activo"
+            allLabel="Buscar por código o tipo"
+            options={targets}
+            value={assetId}
+            onChange={setAsset}
+          />
+        </div>
+        <div>
+          <span>Técnico</span>
+          <FilterPicker
+            required
+            className={s.picker}
+            label="Técnico"
+            noun="técnico"
+            allLabel={
+              team.length ? 'Seleccionar técnico' : 'Sin técnicos disponibles'
+            }
+            disabled={!team.length}
+            options={team}
+            value={technician}
+            onChange={setTechnician}
+          />
+        </div>
+        <label>
+          Motivo de la inspección
+          <textarea
+            value={reason}
+            onChange={e => setReason(e.target.value)}
+            maxLength={500}
+            required
+            rows={3}
+            placeholder="¿Qué debe revisar el técnico?"
           />
         </label>
-        <button
-          className={button}
-          disabled={searching || saving || !code.trim()}>
-          Buscar activo
+        <aside>
+          <DateField
+            label="Desde"
+            value={start}
+            allowClear={false}
+            min={draft.row && draft.row.start < today ? draft.row.start : today}
+            onChange={v => {
+              setStart(v);
+              if (end < v) setEnd(v);
+            }}
+          />
+          <DateField
+            key={start}
+            label="Hasta"
+            value={end}
+            allowClear={false}
+            min={start < today ? today : start}
+            onChange={setEnd}
+          />
+        </aside>
+      </div>
+      <footer>
+        <span role="status">
+          {error || (end < today ? 'Elige una fecha de fin vigente.' : '')}
+        </span>
+        <button type="button" disabled={busy} onClick={cancel}>
+          Cancelar
         </button>
-      </form>
-      {assets.length ? (
-        <form onSubmit={assign} className="grid gap-3">
-          <label className="grid gap-1">
-            Activo
-            <select
-              className={field}
-              aria-label="Activo"
-              value={assetId}
-              onChange={event => {
-                setAssetId(event.target.value);
-                setTechnicianId('');
-                setTechnicians([]);
-              }}
-              required>
-              <option value="">Seleccionar activo</option>
-              {assets.map(asset => (
-                <option key={asset.id} value={asset.id}>
-                  {asset.codigo}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="grid gap-1">
-            Técnico
-            <select
-              className={field}
-              aria-label="Técnico"
-              value={technicianId}
-              onChange={event => setTechnicianId(event.target.value)}
-              required>
-              <option value="">Seleccionar técnico</option>
-              {technicians.map(item => (
-                <option key={item.id} value={item.id}>
-                  {[item.first_name, item.last_name, item.email]
-                    .filter(Boolean)
-                    .join(' ')}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="grid gap-1">
-              Desde
-              <input
-                className={field}
-                type="date"
-                value={startDate}
-                onChange={event => setStartDate(event.target.value)}
-                required
-              />
-            </label>
-            <label className="grid gap-1">
-              Hasta
-              <input
-                className={field}
-                type="date"
-                min={startDate || undefined}
-                value={endDate}
-                onChange={event => setEndDate(event.target.value)}
-                required
-              />
-            </label>
-          </div>
-          <label className="grid gap-1">
-            Motivo de la inspección
-            <textarea
-              className={field}
-              value={reason}
-              onChange={event => setReason(event.target.value)}
-              required
-              maxLength={500}
-            />
-          </label>
-          <button
-            className={`w-fit ${button}`}
-            disabled={saving || !assetId || !technicianId || !reason.trim()}>
-            Asignar checklist
-          </button>
-        </form>
-      ) : null}
-      {message ? <p role="status">{message}</p> : null}
-      <div className="grid gap-2 border-t border-slate-200 pt-4">
-        <h2 className="text-lg font-bold">Asignaciones recientes</h2>
-        {assignments.length ? (
-          assignments.map(row => (
-            <div
-              className="grid gap-1 rounded-lg border border-slate-200 p-3"
-              key={row.id}>
-              <strong>
-                {row.asset?.codigo} · {row.technician?.email}
-              </strong>
-              <span>
-                {row.reason} · {row.start_date} al {row.end_date}
-              </span>
-              {row.response ? (
-                <Link
-                  className="text-cyan-800 underline"
-                  href={propertyChecklistResponseHref(
-                    propertyId,
-                    row.response.id,
-                    returnTo,
-                  )}>
-                  Ver respuesta
-                </Link>
-              ) : (
-                <span>Pendiente</span>
-              )}
+        <button type="submit" className={s.primary} disabled={!valid}>
+          {busy
+            ? 'Guardando…'
+            : draft.row
+              ? 'Guardar cambios'
+              : 'Crear inspección'}
+        </button>
+      </footer>
+    </form>
+  );
+}
+
+export default function ExtraordinaryChecklists({
+  propertyId,
+  assets,
+  types,
+}: {
+  propertyId: string;
+  assets: ChecklistAsset[];
+  types: AdminEquipmentTypeRow[];
+}) {
+  const workspace = useRef<HTMLElement>(null);
+  const origin = useRef<HTMLElement | null>(null);
+  const today = useLimaDay();
+  const [week, setWeek] = useState('');
+  const [day, setDay] = useState('');
+  const monday = week || weekOf(today);
+  const sunday = shiftDay(monday, 6);
+  const dateLabel = (d: string, year = false) =>
+    new Date(d + 'T12:00:00')
+      .toLocaleDateString('es-PE', {
+        day: 'numeric',
+        month: 'short',
+        ...(year ? { year: 'numeric' } : {}),
+      })
+      .replaceAll(' de ', ' ');
+  const [data, setData] = useState<Source | null>();
+  const [attempt, retry] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState('');
+  const [member, setMember] = useState('');
+  const [selected, setSelected] = useState('');
+  useEffect(() => {
+    let live = true;
+    load(propertyId)
+      .then(r => {
+        if (live) setData(r);
+      })
+      .catch(() => {
+        if (live) setData(null);
+      });
+    return () => {
+      live = false;
+    };
+  }, [propertyId, attempt]);
+  const targets = useMemo(() => {
+    const names = new Map(types.map(t => [t.id, t.nombre]));
+    return assets
+      .flatMap(a =>
+        a.codigo && a.id_equipamento && a.estatus !== 'INACTIVO'
+          ? [
+              {
+                key: a.id,
+                name: a.codigo,
+                category: names.get(a.id_equipamento ?? '') ?? 'Otros',
+              },
+            ]
+          : [],
+      )
+      .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  }, [assets, types]);
+  const rows = useMemo(() => {
+    if (!data) return [];
+    const byId = new Map(targets.map(t => [t.key, t]));
+    const back = propertyChecklistHref(propertyId, 'extraordinarios');
+    return data.rows.map<Inspection>(r => ({
+      id: r.id,
+      asset: byId.get(r.asset_id) ?? {
+        key: r.asset_id,
+        name: r.asset?.codigo ?? 'Sin código',
+        category: 'Otros',
+      },
+      person: { key: r.technician_id, name: displayName(r.technician) },
+      start: r.start_date,
+      end: r.end_date,
+      reason: r.reason,
+      done: !!r.response,
+      href: r.response
+        ? propertyChecklistResponseHref(propertyId, r.response.id, back)
+        : undefined,
+    }));
+  }, [data, targets, propertyId]);
+  if (data === undefined) return <p role="status">Cargando inspecciones…</p>;
+  if (!data)
+    return (
+      <p role="alert">
+        No se pudieron cargar las inspecciones.{' '}
+        <button
+          onClick={() => {
+            setData(undefined);
+            retry(n => n + 1);
+          }}>
+          Reintentar
+        </button>
+      </p>
+    );
+  const people = new Map(data.team.map(p => [p.key, p]));
+  for (const row of rows) people.set(row.person.key, row.person);
+  const list = [...people.values()];
+  const term = normalize(search);
+  const filtered = rows.filter(
+    r =>
+      (!member || r.person.key === member) &&
+      (!term ||
+        normalize(
+          [r.asset.name, r.asset.category, r.reason, r.person.name].join(' '),
+        ).includes(term)),
+  );
+  function move(offset: number) {
+    setWeek(offset ? shiftDay(monday, offset * 7) : '');
+    setDay('');
+    setSelected('');
+  }
+  function create(next: Draft) {
+    if (busy) return;
+    origin.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    setError('');
+    setDraft({
+      ...next,
+      start:
+        next.row?.start ??
+        (day >= today ? day : monday > today ? monday : today),
+    });
+    requestAnimationFrame(() => {
+      workspace.current
+        ?.querySelector<HTMLElement>('form [role="combobox"]')
+        ?.focus({ preventScroll: true });
+      workspace.current?.scrollIntoView({
+        block: 'start',
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          ? 'instant'
+          : 'smooth',
+      });
+    });
+  }
+  function cancel() {
+    setError('');
+    setDraft(null);
+    requestAnimationFrame(() => origin.current?.focus());
+  }
+  async function save(r: Inspection, remove = false) {
+    if (busy || r.done || !data) return;
+    setError('');
+    setBusy(true);
+    try {
+      let id = r.id;
+      const editing = !!draft?.row || remove;
+      const result = await getSupabaseClient().rpc(
+        'manage_extraordinary_inspection',
+        {
+          p_id: editing ? id : null,
+          p_property: propertyId,
+          p_asset: r.asset.key,
+          p_technician: r.person.key,
+          p_reason: r.reason,
+          p_start: r.start,
+          p_end: r.end,
+          p_delete: remove,
+        },
+      );
+      if (result.error) throw result.error;
+      id = result.data;
+      const rest = data.rows.filter(x => x.id !== id);
+      setData({
+        ...data,
+        rows: remove
+          ? rest
+          : [
+              {
+                id,
+                asset_id: r.asset.key,
+                technician_id: r.person.key,
+                reason: r.reason,
+                start_date: r.start,
+                end_date: r.end,
+                asset: { codigo: r.asset.name },
+                technician: {
+                  email: '',
+                  first_name: r.person.name,
+                  last_name: null,
+                },
+                response: null,
+              },
+              ...rest,
+            ],
+      });
+      setDraft(null);
+      setSelected('');
+      if (!remove) {
+        reset();
+        setSelected(id);
+        setWeek(weekOf(r.start <= today && today <= r.end ? today : r.start));
+        requestAnimationFrame(() =>
+          workspace.current
+            ?.querySelector<HTMLElement>('[data-active="true"] button')
+            ?.focus(),
+        );
+      }
+    } catch {
+      setError(
+        'No se pudo guardar. Actualiza la página y revisa la asignación.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  function reset() {
+    setError('');
+    setWeek('');
+    setDay('');
+    setStatus('');
+    setSearch('');
+    setMember('');
+    setSelected('');
+  }
+  return (
+    <section
+      ref={workspace}
+      aria-label="Inspecciones extraordinarias"
+      className={s.workspace}>
+      <div className={s.top}>
+        {!draft && (
+          <div className={s.weekHead}>
+            <div>
+              <button
+                type="button"
+                aria-label="Semana anterior"
+                onClick={() => move(-1)}>
+                <ChevronLeft size={17} />
+              </button>
+              <button type="button" onClick={() => move(0)}>
+                Hoy
+              </button>
+              <button
+                type="button"
+                aria-label="Semana siguiente"
+                onClick={() => move(1)}>
+                <ChevronRight size={17} />
+              </button>
             </div>
-          ))
+            <DateField
+              label="Ir a fecha"
+              caption={
+                day
+                  ? dateLabel(day, true)
+                  : dateLabel(
+                      monday,
+                      monday.slice(0, 4) !== sunday.slice(0, 4),
+                    ) +
+                    ' – ' +
+                    dateLabel(sunday, true)
+              }
+              value={day || (monday === weekOf(today) ? today : monday)}
+              allowClear={false}
+              onChange={d => {
+                setWeek(weekOf(d));
+                setDay(d);
+                setSelected('');
+              }}
+            />
+          </div>
+        )}
+
+        {!draft && (
+          <button
+            type="button"
+            className={s.primary}
+            disabled={busy || !targets.length || !data.team.length}
+            onClick={() =>
+              create({ technician: data.team.find(t => t.key === member)?.key })
+            }>
+            <Plus size={16} />
+            Nueva inspección
+          </button>
+        )}
+      </div>
+      {draft && (
+        <InspectionForm
+          busy={busy}
+          error={error}
+          draft={draft}
+          today={today}
+          team={data.team}
+          targets={targets}
+          cancel={cancel}
+          add={save}
+        />
+      )}
+      <div hidden={!!draft} className={s.results}>
+        {!!rows.length && (
+          <div className={s.filters}>
+            <label>
+              <Search size={16} />
+              <input
+                type="search"
+                placeholder="Buscar activo, motivo o técnico"
+                aria-label="Buscar inspecciones"
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+              />
+            </label>
+
+            <FilterPicker
+              className={s.picker}
+              label="Filtrar por técnico"
+              noun="técnico"
+              value={member}
+              onChange={setMember}
+              allLabel="Todos los técnicos"
+              options={list}
+            />
+          </div>
+        )}
+        {!draft && error && <p role="alert">{error}</p>}
+        {rows.length ? (
+          <InspectionViews
+            remove={r => save(r, true)}
+            busy={busy}
+            monday={monday}
+            day={day}
+            changeDay={d => {
+              setDay(d);
+              setWeek(monday);
+            }}
+            today={today}
+            rows={filtered}
+            status={status}
+            changeStatus={setStatus}
+            team={data.team}
+            create={create}
+            selected={selected}
+            select={setSelected}
+          />
         ) : (
-          <p>Aún no hay asignaciones.</p>
+          <div className={s.empty}>
+            {!targets.length
+              ? 'Este inmueble no tiene activos disponibles.'
+              : !data.team.length
+                ? 'Este inmueble no tiene técnicos asignados.'
+                : 'Aún no hay inspecciones extraordinarias en este inmueble.'}
+          </div>
         )}
       </div>
     </section>
