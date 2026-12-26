@@ -1,5 +1,7 @@
 'use client';
 
+import { Check, CloudCheck, LoaderCircle, RotateCw } from 'lucide-react';
+import ui from './checklist-edit.module.css';
 import { useEffect, useState } from 'react';
 import { applicableWeightPercentages } from '@/utils/checklist-score';
 import { questionLabel } from '@/lib/checklist-components';
@@ -8,11 +10,10 @@ import { useAdminSession } from '@/hooks/auth/use-admin-session';
 import { getSupabaseClient } from '@/lib/supabase-browser';
 import type { AdminEquipmentDetailRow } from '@/types/admin';
 
-export interface AssetQuestion {
-  id: string;
-  text: string;
-  weight: number | string | null;
-}
+import {
+  loadChecklistTemplate,
+  type AssetQuestion,
+} from '@/services/admin/checklist-applicability.service';
 
 export function AssetChecklistQuestions({
   equipment,
@@ -67,26 +68,6 @@ export function AssetChecklistQuestions({
   );
 }
 
-export async function loadAssetQuestions(propertyId: string, typeId: string) {
-  const db = getSupabaseClient();
-  const template = await db
-    .from('current_checklist_property_templates')
-    .select('questions')
-    .eq('property_id', propertyId)
-    .eq('equipamento_id', typeId)
-    .maybeSingle<{ questions: AssetQuestion[] }>();
-  if (template.error) throw template.error;
-  if (template.data) return template.data.questions;
-  const catalog = await db
-    .from('preguntas_equipamento')
-    .select('id, text:pregunta, weight:ponderado')
-    .eq('equipamento_id', typeId)
-    .eq('activa', true)
-    .order('orden');
-  if (catalog.error) throw catalog.error;
-  return catalog.data ?? [];
-}
-
 function QuestionSettings({
   assetId,
   propertyId,
@@ -110,11 +91,11 @@ function QuestionSettings({
           .select('checklist_excluded_question_ids')
           .eq('id', assetId)
           .single(),
-        loadAssetQuestions(propertyId, typeId),
+        loadChecklistTemplate(propertyId, typeId),
       ]);
       if (asset.error) throw asset.error;
       if (active) {
-        setQuestions(rows);
+        setQuestions(rows.questions);
         setExcluded(asset.data.checklist_excluded_question_ids);
       }
     }
@@ -160,67 +141,115 @@ export function AssetQuestionOptions({
   excluded: string[];
   onSaved: (ids: string[]) => void;
 }) {
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  const applicable = questions.filter(q => !excluded.includes(q.id));
+  const [status, setStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>(
+    'idle',
+  );
+  const [target, setTarget] = useState('');
+  const saving = status === 'saving';
+  useEffect(() => {
+    if (status !== 'saved') return;
+    const timer = window.setTimeout(() => setStatus('idle'), 3200);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+
+  const appliesTo = (id: string) =>
+    saving && target === id ? excluded.includes(id) : !excluded.includes(id);
+  const applicable = questions.filter(q => appliesTo(q.id));
   const percentages = applicableWeightPercentages(applicable);
-  async function setApplies(questionId: string, applies: boolean) {
-    setSaving(true);
-    setError('');
+  const base = applicableWeightPercentages(questions);
+  async function toggle(questionId: string) {
+    if (saving) return;
+    setTarget(questionId);
+    setStatus('saving');
     try {
       const result = await getSupabaseClient().rpc(
         'set_checklist_asset_question',
         {
           asset_id: assetId,
           question_id: questionId,
-          applies,
+          applies: excluded.includes(questionId),
         },
       );
-      if (result.error) throw result.error;
+      if (result.error || !Array.isArray(result.data)) throw result.error;
       onSaved(result.data);
+      setStatus('saved');
     } catch {
-      setError('No se pudo guardar el cambio. Vuelve a intentarlo.');
-    } finally {
-      setSaving(false);
+      setStatus('error');
     }
   }
 
   return (
-    <>
-      {error && (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
-      )}
-      <fieldset disabled={saving} className="space-y-2">
-        <legend className="mb-3 text-sm text-slate-600">
-          Aplican {applicable.length} de {questions.length} preguntas. Los
-          cambios se usan en los próximos checklists.
-        </legend>
-        {questions.map(question => (
-          <label
-            key={question.id}
-            className="flex items-start gap-3 text-sm text-slate-800">
-            <input
-              type="checkbox"
-              className="mt-0.5 accent-emerald-700"
-              disabled={
-                applicable.length === 1 && applicable[0].id === question.id
-              }
-              checked={!excluded.includes(question.id)}
-              onChange={event =>
-                void setApplies(question.id, event.target.checked)
-              }
-            />
-            <span className="flex-1">{questionLabel(question.text)}</span>
-            {percentages.has(question.id) && (
-              <span className="tabular-nums font-semibold text-emerald-800">
-                {percentages.get(question.id)}%
-              </span>
+    <fieldset className={ui.options}>
+      <legend>
+        <span>
+          {applicable.length} de {questions.length} preguntas aplican
+        </span>
+        <small role="status" data-state={status}>
+          {saving ? (
+            <>
+              <LoaderCircle size={15} aria-hidden />
+              Guardando…
+            </>
+          ) : status === 'saved' ? (
+            <>
+              <Check size={16} strokeWidth={2.5} aria-hidden />
+              Guardado
+            </>
+          ) : status === 'error' ? (
+            'Sin guardar'
+          ) : (
+            <>
+              <CloudCheck size={16} aria-hidden />
+              Guardado automático
+            </>
+          )}
+        </small>
+      </legend>
+      <div className={ui.optionHead}>
+        <span>Pregunta</span>
+        <span>Plantilla</span>
+        <span>Ajustado</span>
+        <span>Aplica</span>
+      </div>
+      {questions.map(question => {
+        const on = appliesTo(question.id);
+        const locked = on && applicable.length === 1;
+        return (
+          <div className={ui.rule} key={question.id} data-applies={on}>
+            <span>{questionLabel(question.text)}</span>
+            <span>
+              {base.has(question.id) ? base.get(question.id) + ' %' : '—'}
+            </span>
+            <strong>
+              {on
+                ? percentages.has(question.id)
+                  ? percentages.get(question.id) + ' %'
+                  : '—'
+                : 'No aplica'}
+            </strong>
+            <button
+              type="button"
+              role="switch"
+              aria-label={questionLabel(question.text)}
+              aria-checked={on}
+              disabled={locked && !saving}
+              aria-disabled={saving || locked}
+              title={locked ? 'Debe quedar al menos una pregunta' : undefined}
+              onClick={() => void toggle(question.id)}>
+              <i aria-hidden="true" />
+            </button>
+            {status === 'error' && target === question.id && (
+              <div role="alert" className={ui.retry}>
+                No se pudo guardar el cambio.
+                <button type="button" onClick={() => void toggle(question.id)}>
+                  <RotateCw size={13} aria-hidden />
+                  Reintentar
+                </button>
+              </div>
             )}
-          </label>
-        ))}
-      </fieldset>
-    </>
+          </div>
+        );
+      })}
+    </fieldset>
   );
 }
