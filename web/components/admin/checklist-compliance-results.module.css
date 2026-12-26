@@ -1,0 +1,131 @@
+.property {
+  container-type: inline-size;
+}
+.dateLabel {
+  display: none;
+}
+
+@container (width < 700px) {
+  .list {
+    position: relative;
+    overflow: visible;
+    border-top: 1px solid #dce7ea;
+  }
+  .list table,
+  .list tbody {
+    display: block;
+  }
+  .list thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .list tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'asset status'
+      'checklist checklist'
+      'due entry';
+    align-items: start;
+    gap: 5px 10px;
+    padding: 12px 14px;
+    font-size: 13px;
+    line-height: 1.4;
+    border-color: #dce7ea;
+  }
+  .list td {
+    padding: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .list a:focus-visible {
+    outline: 2px solid #11866c;
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  .list td:first-child {
+    grid-area: asset;
+  }
+  .list td:first-child a {
+    display: inline-block;
+    min-height: 24px;
+    color: #075748;
+    font-size: 14px;
+    font-weight: 700;
+    white-space: normal;
+  }
+  .list td:nth-child(2) {
+    grid-area: checklist;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+  }
+  .list td:nth-child(4) {
+    grid-area: status;
+    justify-self: end;
+  }
+  .list td:nth-child(3),
+  .list td:last-child {
+    padding-top: 4px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    line-height: 26px;
+    white-space: normal;
+  }
+  .list td:nth-child(3) {
+    grid-area: due;
+  }
+  .list td:last-child {
+    grid-area: entry;
+    text-align: right;
+  }
+  .dateLabel {
+    display: block;
+    font-weight: 600;
+    line-height: 16px;
+    color: #526879;
+  }
+  .list td:last-child a {
+    border: none;
+    padding: 0;
+    gap: 3px;
+    line-height: 26px;
+    vertical-align: top;
+    color: #00634d;
+  }
+}
+
+@container (width < 310px) {
+  .list tbody tr {
+    grid-template-areas:
+      'asset status'
+      'checklist checklist'
+      'due due'
+      'entry entry';
+    padding-inline: 10px;
+    row-gap: 3px;
+  }
+  .list td:nth-child(3),
+  .list td:last-child {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    padding: 0;
+    gap: 0 4px;
+  }
+  .list + div {
+    padding-inline: 8px;
+    gap: 4px;
+    text-align: center;
+  }
+  .list + div button {
+    padding-inline: 8px;
+  }
+}
