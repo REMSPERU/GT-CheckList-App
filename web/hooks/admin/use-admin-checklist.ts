@@ -1,3 +1,4 @@
+import { validDay } from '@/lib/checklist-period';
 import {
   useCallback,
   useDeferredValue,
@@ -15,8 +16,6 @@ import { useChecklistScheduleScope } from '@/hooks/admin/use-checklist-schedule-
 import {
   createAdminChecklistQuestion,
   deleteAdminChecklistSchedule,
-  deleteAdminChecklistWorkdayException,
-  getAdminChecklistWorkdayCalendar,
   listAdminChecklistScheduleEquipments,
   listAdminChecklistResponseFilterOptions,
   listAdminChecklistQuestions,
@@ -24,8 +23,6 @@ import {
   listAdminChecklistSchedules,
   saveAdminChecklistSchedule,
   updateAdminChecklistQuestion,
-  upsertAdminChecklistWorkdayConfig,
-  upsertAdminChecklistWorkdayException,
 } from '@/services/admin/checklist.service';
 import { listAdminEquipmentTypes } from '@/services/admin/equipment-types.service';
 import { listAdminProperties } from '@/services/admin/properties.service';
@@ -36,12 +33,11 @@ import type {
   AdminChecklistScheduleEquipmentItem,
   AdminChecklistScheduleFrequency,
   AdminChecklistScheduleRow,
-  AdminChecklistWorkdayExceptionRow,
   AdminEquipmentTypeRow,
   AdminPropertyRow,
 } from '@/types/admin';
 
-const RESPONSE_PAGE_SIZE = 20;
+export const RESPONSE_PAGE_SIZE = 20;
 const DEFAULT_SCHEDULE_FREQUENCY: AdminChecklistScheduleFrequency = 'DIARIA';
 
 export type AdminChecklistTab =
@@ -49,6 +45,7 @@ export type AdminChecklistTab =
   | 'responses'
   | 'questions'
   | 'schedule'
+  | 'inspections'
   | 'calendar';
 
 function getTodayInLima() {
@@ -92,6 +89,7 @@ export interface QuestionGroup {
 export function useAdminChecklist(
   activeTab: AdminChecklistTab,
   property?: AdminPropertyRow,
+  batchSchedule = false,
 ) {
   const { user } = useAdminSession();
   const includeLocation = !!user?.is_active && user.role === 'SUPERADMIN';
@@ -103,6 +101,7 @@ export function useAdminChecklist(
   const updateUrlParams = useCallback(
     (updates: Record<string, string | number | null>) => {
       const params = new URLSearchParams(searchParams.toString());
+      if (activeTab === 'responses') params.delete('respuesta');
       Object.entries(updates).forEach(([key, value]) => {
         if (value === null || value === '' || value === undefined) {
           params.delete(key);
@@ -112,7 +111,7 @@ export function useAdminChecklist(
       });
       router.replace(`${pathname}?${params.toString()}`, { scroll: false });
     },
-    [pathname, router, searchParams],
+    [pathname, router, searchParams, activeTab],
   );
 
   const [properties, setProperties] = useState<AdminPropertyRow[]>([]);
@@ -121,7 +120,8 @@ export function useAdminChecklist(
     [],
   );
   const selectedEquipmentType = searchParams.get('eqType') ?? '';
-  const selectedQuestionEquipmentType = searchParams.get('questionEqType') ?? '';
+  const selectedQuestionEquipmentType =
+    searchParams.get('questionEqType') ?? '';
   const [questions, setQuestions] = useState<AdminChecklistQuestionRow[]>([]);
   const [responses, setResponses] = useState<AdminChecklistResponseRow[]>([]);
   const [schedules, setSchedules] = useState<AdminChecklistScheduleRow[]>([]);
@@ -158,6 +158,24 @@ export function useAdminChecklist(
   >({});
   const page = Number(searchParams.get('page'));
   const responsePage = Number.isSafeInteger(page) && page > 0 ? page : 1;
+  const start = searchParams.get('desde') ?? '';
+  const end = searchParams.get('hasta') ?? '';
+  const valid =
+    validDay(start) && validDay(end) && start <= end && end <= getTodayInLima();
+  const fromDay = valid ? start : '';
+  const toDay = valid ? end : '';
+  const chosenDay = searchParams.get('dia') ?? '';
+  const submittedDay =
+    validDay(chosenDay) &&
+    chosenDay <= getTodayInLima() &&
+    (!valid || (chosenDay >= start && chosenDay <= end))
+      ? chosenDay
+      : '';
+  const slot = searchParams.get('hora') ?? '';
+  const submittedHour =
+    submittedDay && /^([0-9]|1[0-9]|2[0-3])$/.test(slot) ? Number(slot) : null;
+  const scopedSchedule =
+    activeTab === 'schedule' && !property && !!searchParams.get('inmueble');
   const responseSearch = searchParams.get('search') ?? '';
   const selectedBuildingName = searchParams.get('building') ?? '';
   const status = searchParams.get('status');
@@ -170,18 +188,6 @@ export function useAdminChecklist(
   const [responseTotal, setResponseTotal] = useState(0);
   const [savingQuestionId, setSavingQuestionId] = useState<string | null>(null);
   const [creatingQuestion, setCreatingQuestion] = useState(false);
-  const [calendarWorkDays, setCalendarWorkDays] = useState<number[]>([
-    1, 2, 3, 4, 5,
-  ]);
-  const [calendarExceptions, setCalendarExceptions] = useState<
-    AdminChecklistWorkdayExceptionRow[]
-  >([]);
-  const [calendarExceptionDate, setCalendarExceptionDate] = useState('');
-  const [calendarExceptionDescription, setCalendarExceptionDescription] =
-    useState('');
-  const [calendarExceptionIsWorkingDay, setCalendarExceptionIsWorkingDay] =
-    useState(false);
-  const [savingCalendar, setSavingCalendar] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -197,10 +203,18 @@ export function useAdminChecklist(
     return ids;
   }, [equipmentTypes, responseSystemId, split]);
   const responseScope = useMemo(() => {
+    if (
+      selectedEquipmentType &&
+      responseEquipmentTypeIds &&
+      !responseEquipmentTypeIds.includes(selectedEquipmentType)
+    ) {
+      return { equipmentTypeIds: [] };
+    }
     if (split && selectedEquipmentType === split.id) {
       return {
         equipmentTypeIds: [split.id, ...SPLIT_TYPES].filter(
-          id => !responseEquipmentTypeIds || responseEquipmentTypeIds.includes(id),
+          id =>
+            !responseEquipmentTypeIds || responseEquipmentTypeIds.includes(id),
         ),
       };
     }
@@ -214,34 +228,34 @@ export function useAdminChecklist(
     let isMounted = true;
 
     async function loadCatalogs() {
-      if (activeTab === 'compliance') return;
+      if (activeTab === 'compliance' || activeTab === 'calendar') return;
       setLoadingCatalogs(true);
       try {
         const supabase = getSupabaseClient();
-        const [
-          propertyResult,
-          equipmentResult,
-          scheduleResult,
-          calendarResult,
-        ] = await Promise.all([
-          property ? Promise.resolve([]) : listAdminProperties(supabase),
-          listAdminEquipmentTypes(supabase),
-          activeTab === 'schedule'
-            ? listAdminChecklistSchedules(supabase, property)
+        const [propertyResult, equipmentResult] = await Promise.all([
+          !property &&
+          !batchSchedule &&
+          (activeTab === 'schedule' || activeTab === 'inspections')
+            ? listAdminProperties(supabase)
             : Promise.resolve([]),
-          activeTab === 'calendar'
-            ? getAdminChecklistWorkdayCalendar(supabase)
-            : Promise.resolve(null),
+          scopedSchedule
+            ? Promise.resolve([])
+            : listAdminEquipmentTypes(supabase),
         ]);
-
+        if (!isMounted) return;
+        const scheduleResult =
+          activeTab === 'schedule' && !scopedSchedule && !batchSchedule
+            ? await listAdminChecklistSchedules(
+                supabase,
+                propertyResult,
+                equipmentResult,
+                property,
+              )
+            : [];
         if (isMounted) {
           setProperties(propertyResult);
           setEquipmentTypes(equipmentResult);
           setSchedules(scheduleResult);
-          if (calendarResult) {
-            setCalendarWorkDays(calendarResult.config.work_days);
-            setCalendarExceptions(calendarResult.exceptions);
-          }
         }
       } catch (error) {
         if (isMounted) {
@@ -261,7 +275,7 @@ export function useAdminChecklist(
     return () => {
       isMounted = false;
     };
-  }, [activeTab, property]);
+  }, [activeTab, property, scopedSchedule, batchSchedule]);
 
   useEffect(() => {
     if (!scheduleScope) {
@@ -292,7 +306,12 @@ export function useAdminChecklist(
     setScheduleEndDate(currentSchedule?.end_date ?? '');
     setScheduleIsActive(currentSchedule?.is_active ?? true);
     setScheduleWorkDays(currentSchedule?.work_days ?? []);
-  }, [scheduleScope, selectedSchedule, selectedScheduleEquipmentType, selectedScheduleProperty]);
+  }, [
+    scheduleScope,
+    selectedSchedule,
+    selectedScheduleEquipmentType,
+    selectedScheduleProperty,
+  ]);
 
   useEffect(() => {
     let isMounted = true;
@@ -302,7 +321,10 @@ export function useAdminChecklist(
 
       try {
         const supabase = getSupabaseClient();
-        const result = await listAdminChecklistResponseFilterOptions(supabase, responseScope);
+        const result = await listAdminChecklistResponseFilterOptions(
+          supabase,
+          responseScope,
+        );
 
         if (isMounted) setResponseFilterOptions(result);
       } catch (error) {
@@ -325,10 +347,15 @@ export function useAdminChecklist(
 
   useEffect(() => {
     let isMounted = true;
+    const controller = new AbortController();
 
     async function loadChecklistData() {
       if (activeTab === 'compliance') return;
-      if (activeTab === 'schedule') {
+      if (
+        activeTab === 'schedule' ||
+        activeTab === 'calendar' ||
+        activeTab === 'inspections'
+      ) {
         setIsLoading(false);
         return;
       }
@@ -350,15 +377,24 @@ export function useAdminChecklist(
           return;
         }
 
-        const responseResult = await listAdminChecklistResponses(supabase, {
-          page: responsePage,
-          pageSize: RESPONSE_PAGE_SIZE,
-          ...responseScope,
-          buildingName: selectedBuildingName || undefined,
-          search: deferredResponseSearch || undefined,
-          reviewStatus:
-            responseReviewStatus === 'all' ? undefined : responseReviewStatus,
-        }, includeLocation);
+        const responseResult = await listAdminChecklistResponses(
+          supabase,
+          {
+            page: responsePage,
+            pageSize: RESPONSE_PAGE_SIZE,
+            submittedDay,
+            submittedHour,
+            fromDay,
+            toDay,
+            ...responseScope,
+            buildingName: selectedBuildingName || undefined,
+            search: deferredResponseSearch || undefined,
+            reviewStatus:
+              responseReviewStatus === 'all' ? undefined : responseReviewStatus,
+          },
+          includeLocation,
+          controller.signal,
+        );
 
         if (isMounted) {
           setResponses(responseResult.items);
@@ -367,6 +403,8 @@ export function useAdminChecklist(
         }
       } catch (error) {
         if (isMounted) {
+          setResponses([]);
+          setResponseTotal(0);
           setErrorMessage(
             error instanceof Error
               ? error.message
@@ -382,11 +420,16 @@ export function useAdminChecklist(
 
     return () => {
       isMounted = false;
+      controller.abort();
     };
   }, [
     activeTab,
     includeLocation,
     deferredResponseSearch,
+    submittedDay,
+    submittedHour,
+    fromDay,
+    toDay,
     responseScope,
     selectedQuestionEquipmentType,
     responsePage,
@@ -525,6 +568,7 @@ export function useAdminChecklist(
     if (value) url.searchParams.set('search', value);
     else url.searchParams.delete('search');
     url.searchParams.set('page', '1');
+    url.searchParams.delete('respuesta');
     window.history.replaceState(null, '', url);
   }
 
@@ -570,7 +614,12 @@ export function useAdminChecklist(
 
   async function refreshSchedules() {
     const supabase = getSupabaseClient();
-    const result = await listAdminChecklistSchedules(supabase, property);
+    const result = await listAdminChecklistSchedules(
+      supabase,
+      properties,
+      equipmentTypes,
+      property,
+    );
     setSchedules(result);
   }
 
@@ -581,13 +630,6 @@ export function useAdminChecklist(
       selectedQuestionEquipmentType || undefined,
     );
     setQuestions(result);
-  }
-
-  async function refreshCalendar() {
-    const supabase = getSupabaseClient();
-    const result = await getAdminChecklistWorkdayCalendar(supabase);
-    setCalendarWorkDays(result.config.work_days);
-    setCalendarExceptions(result.exceptions);
   }
 
   async function handleSaveSchedule() {
@@ -707,7 +749,9 @@ export function useAdminChecklist(
       setSuccessMessage('Programación eliminada.');
     } catch (error) {
       setErrorMessage(
-        error instanceof Error ? error.message : 'No se pudo eliminar la programación.',
+        error instanceof Error
+          ? error.message
+          : 'No se pudo eliminar la programación.',
       );
     } finally {
       setSavingSchedule(false);
@@ -820,95 +864,6 @@ export function useAdminChecklist(
     }
   }
 
-  function toggleCalendarWorkDay(day: number) {
-    setCalendarWorkDays(current => {
-      if (current.includes(day)) {
-        return current.filter(item => item !== day);
-      }
-
-      return [...current, day].sort((a, b) => a - b);
-    });
-    setSuccessMessage(null);
-  }
-
-  async function handleSaveCalendarWorkDays() {
-    try {
-      setSavingCalendar(true);
-      setErrorMessage(null);
-      setSuccessMessage(null);
-
-      if (calendarWorkDays.length === 0) {
-        throw new Error('Selecciona al menos un dia laborable semanal.');
-      }
-
-      const supabase = getSupabaseClient();
-      await upsertAdminChecklistWorkdayConfig(supabase, calendarWorkDays);
-      await refreshCalendar();
-      setSuccessMessage('Calendario laborable global guardado correctamente.');
-    } catch (error) {
-      setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : 'No se pudo guardar el calendario laborable',
-      );
-    } finally {
-      setSavingCalendar(false);
-    }
-  }
-
-  async function handleSaveCalendarException() {
-    try {
-      setSavingCalendar(true);
-      setErrorMessage(null);
-      setSuccessMessage(null);
-
-      if (!calendarExceptionDate) {
-        throw new Error('Selecciona una fecha para la excepcion.');
-      }
-
-      const supabase = getSupabaseClient();
-      await upsertAdminChecklistWorkdayException(supabase, {
-        exceptionDate: calendarExceptionDate,
-        description: calendarExceptionDescription.trim() || null,
-        isWorkingDay: calendarExceptionIsWorkingDay,
-      });
-      await refreshCalendar();
-      setCalendarExceptionDate('');
-      setCalendarExceptionDescription('');
-      setCalendarExceptionIsWorkingDay(false);
-      setSuccessMessage('Excepcion del calendario guardada correctamente.');
-    } catch (error) {
-      setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : 'No se pudo guardar la excepcion del calendario',
-      );
-    } finally {
-      setSavingCalendar(false);
-    }
-  }
-
-  async function handleDeleteCalendarException(exceptionId: string) {
-    try {
-      setSavingCalendar(true);
-      setErrorMessage(null);
-      setSuccessMessage(null);
-
-      const supabase = getSupabaseClient();
-      await deleteAdminChecklistWorkdayException(supabase, exceptionId);
-      await refreshCalendar();
-      setSuccessMessage('Excepcion del calendario eliminada correctamente.');
-    } catch (error) {
-      setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : 'No se pudo eliminar la excepcion del calendario',
-      );
-    } finally {
-      setSavingCalendar(false);
-    }
-  }
-
   return {
     properties,
     loadingCatalogs,
@@ -929,6 +884,15 @@ export function useAdminChecklist(
     responseReviewStatus,
     handleResponseReviewStatusChange,
     responsePage,
+    fromDay,
+    toDay,
+    submittedDay,
+    submittedHour,
+    responseScope,
+    selectActivity: (dia: string, hora: number | null) =>
+      updateUrlParams({ dia, hora, page: 1 }),
+    setResponseDates: (desde: string, hasta: string) =>
+      updateUrlParams({ desde, hasta, dia: null, hora: null, page: 1 }),
     setResponsePage: (newPage: number) => {
       updateUrlParams({ page: newPage });
     },
@@ -990,19 +954,6 @@ export function useAdminChecklist(
     savingQuestionId,
     handleCreateQuestion,
     creatingQuestion,
-    calendarWorkDays,
-    toggleCalendarWorkDay,
-    handleSaveCalendarWorkDays,
-    calendarExceptions,
-    calendarExceptionDate,
-    setCalendarExceptionDate,
-    calendarExceptionDescription,
-    setCalendarExceptionDescription,
-    calendarExceptionIsWorkingDay,
-    setCalendarExceptionIsWorkingDay,
-    handleSaveCalendarException,
-    handleDeleteCalendarException,
-    savingCalendar,
     isLoading,
     errorMessage,
     successMessage,

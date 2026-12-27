@@ -27,6 +27,7 @@ import {
   Building2,
 } from 'lucide-react';
 
+import { fetchAllPropertyEquipos, type DBEquipo } from '@/services/admin/property-assets';
 import { getSupabaseClient } from '@/lib/supabase-browser';
 import {
   listAdminEquipmentTypes,
@@ -162,56 +163,9 @@ function SystemIcon({
   return <Building2 className={className} />;
 }
 
-interface DBEquipo {
-  checklist_parent_id: string | null;
-  id: string;
-  id_equipamento: string | null;
-  codigo: string | null;
-  ubicacion: string | null;
-  detalle_ubicacion: string | null;
-  estatus: string | null;
-}
-
 interface DBSystem {
   id: string;
   nombre: string;
-}
-
-async function fetchAllPropertyEquipos(
-  supabase: any,
-  propertyId: string,
-): Promise<DBEquipo[]> {
-  let allEquipos: DBEquipo[] = [];
-  let page = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const from = page * pageSize;
-    const to = from + pageSize - 1;
-
-    const { data, error } = await supabase
-      .from('equipos')
-      .select('id, id_equipamento, codigo, ubicacion, detalle_ubicacion, estatus, checklist_parent_id')
-      .order('id')
-      .eq('id_property', propertyId)
-      .range(from, to);
-
-    if (error) throw error;
-
-    if (!data || data.length === 0) {
-      break;
-    }
-
-    allEquipos = allEquipos.concat(data as DBEquipo[]);
-
-    if (data.length < pageSize) {
-      break;
-    }
-
-    page++;
-  }
-
-  return allEquipos;
 }
 
 const PropertyChecklistWorkspace = dynamic(() =>

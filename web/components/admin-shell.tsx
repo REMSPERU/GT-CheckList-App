@@ -149,7 +149,9 @@ export function AdminShell({ children }: AdminShellProps) {
         [
           '/admin/checklist/preguntas',
           '/admin/checklist/programaciones',
+          '/admin/checklist/configuracion',
           '/admin/checklist/calendario',
+          '/admin/checklist/extraordinarios',
         ].includes(pathname)
       )
         return true;
@@ -163,6 +165,8 @@ export function AdminShell({ children }: AdminShellProps) {
 
     if (
       pathname.startsWith('/admin/checklist/programaciones') ||
+      pathname.startsWith('/admin/checklist/configuracion') ||
+      pathname.startsWith('/admin/checklist/extraordinarios') ||
       pathname.startsWith('/admin/checklist/calendario')
     ) {
       return !getGemaPermissions(user.role).canScheduleChecklists;

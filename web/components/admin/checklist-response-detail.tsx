@@ -74,7 +74,7 @@ function AdminChecklistResponseDetailContent() {
           /^\/admin\/checklist(?:\/respuestas)?(?:\?|$)/.test(returnToParam))
       ? returnToParam
       : returnToParam &&
-          /^\/admin\/checklist\/cumplimiento(?:\?|$)/.test(returnToParam)
+          /^\/admin\/checklist\/(?:cumplimiento|extraordinarios)(?:\?|$)/.test(returnToParam)
         ? returnToParam
         : '/admin/checklist/respuestas';
 
@@ -205,7 +205,7 @@ function backLabel(href: string) {
     href.startsWith('/admin/checklist/cumplimiento')
   )
     return 'Volver a Cumplimiento';
-  if (section === 'extraordinarios') return 'Volver a Inspecciones extraordinarias';
+  if (section === 'extraordinarios' || href.startsWith('/admin/checklist/extraordinarios')) return 'Volver a Inspecciones extraordinarias';
   if (href.includes('?tab=operatividad')) return 'Volver a Operatividad';
   if (href.startsWith('/admin/equipos/') || href.includes('/especialidad/'))
     return 'Volver al activo';

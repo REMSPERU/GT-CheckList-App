@@ -1,5 +1,6 @@
 import type {
   ChecklistWindow,
+  PortfolioType,
   Counts,
 } from '@/services/admin/checklist-compliance.service';
 
@@ -22,6 +23,50 @@ export function total(counts: Counts) {
 export function checklistCompletion(counts: Counts) {
   const planned = total(counts);
   return planned ? (100 * done(counts)) / planned : 0;
+}
+
+export interface ChecklistTypeGroup {
+  key: string;
+  periods: PortfolioType[];
+  counts: Counts;
+}
+
+export function groupChecklistPeriods(rows: PortfolioType[]) {
+  const groups = new Map<string, ChecklistTypeGroup>();
+  for (const row of rows) {
+    const key = JSON.stringify([
+      row.property_id,
+      row.system_id,
+      row.category,
+      row.component,
+    ]);
+    let group = groups.get(key);
+    if (!group) {
+      group = { key, periods: [], counts: empty() };
+      groups.set(key, group);
+    }
+    group.periods.push(row);
+    // Un activo puede tener varias obligaciones en el rango.
+    add(group.counts, row);
+  }
+  for (const { periods } of groups.values()) {
+    periods.sort(
+      (a, b) =>
+        b.period_start.localeCompare(a.period_start) ||
+        a.frequency.localeCompare(b.frequency),
+    );
+  }
+  return [...groups.values()].sort(
+    (a, b) =>
+      b.counts.pending - a.counts.pending ||
+      b.counts.overdue - a.counts.overdue ||
+      a.periods[0].category.localeCompare(b.periods[0].category, 'es') ||
+      a.periods[0].property_name.localeCompare(
+        b.periods[0].property_name,
+        'es',
+      ) ||
+      a.key.localeCompare(b.key),
+  );
 }
 
 interface Breakdown {

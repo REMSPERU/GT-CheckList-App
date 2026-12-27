@@ -2,13 +2,22 @@ import { shiftDay, validDay } from '@/lib/checklist-period';
 import type { getAdminChecklistWorkdayCalendar } from '@/services/admin/checklist.service';
 import type { AdminChecklistScheduleRow } from '@/types/admin';
 
-const cycleDays = { DIARIA: 1, INTERDIARIA: 2, SEMANAL: 7, QUINCENAL: 15 };
+const cycleDays = { DIARIA: 1, INTERDIARIA: 2, SEMANAL: 7 };
 
 function cycleBounds(
   frequency: AdminChecklistScheduleRow['frequency'],
   origin: string,
   day: string,
 ) {
+  if (frequency === 'QUINCENAL') {
+    const month = day.slice(0, 8);
+    const last = new Date(
+      Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)), 0),
+    );
+    return day.slice(8) <= '15'
+      ? { start: month + '01', end: month + '15' }
+      : { start: month + '16', end: last.toISOString().slice(0, 10) };
+  }
   if (frequency !== 'MENSUAL') {
     const stride = cycleDays[frequency];
     const elapsed = (Date.parse(day) - Date.parse(origin)) / 86400000;
@@ -46,7 +55,14 @@ export function scheduleWindow(
     return null;
 
   function enabled(date: string) {
-    const exception = calendar.exceptions.find(e => e.exception_date === date);
+    const exception =
+      calendar.exceptions.find(
+        e => e.exception_date === date && e.property_id === rule.property_id,
+      ) ??
+      calendar.exceptions.find(
+        e => e.exception_date === date && !e.property_id,
+      );
+    if (exception?.property_id) return exception.is_working_day;
     if (exception?.is_working_day === false) return false;
     const weekday = new Date(date).getUTCDay() || 7;
     if (rule.work_days) return rule.work_days.includes(weekday);
@@ -57,8 +73,12 @@ export function scheduleWindow(
 
   if (!enabled(day)) return null;
   const cycle = cycleBounds(rule.frequency, rule.start_date, day);
-  let start = cycle.start;
-  let end = shiftDay(start, rule.execution_range_days - 1);
+  let start = cycle.start < rule.start_date ? rule.start_date : cycle.start;
+  // Historical rules store 15 even when the calendar half has 13, 14 or 16 days.
+  let end =
+    rule.frequency === 'QUINCENAL'
+      ? cycle.end
+      : shiftDay(start, rule.execution_range_days - 1);
   if (end > cycle.end) end = cycle.end;
   if (rule.end_date && end > rule.end_date) end = rule.end_date;
   if (day > end) return null;

@@ -1,3 +1,4 @@
+import { collectPages } from './collect-pages';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import type {
@@ -12,6 +13,7 @@ import type {
   AdminChecklistScheduleFrequency,
   AdminChecklistScheduleRow,
   AdminPropertyRow,
+  AdminEquipmentTypeRow,
   AdminChecklistScheduleUpsertInput,
   AdminChecklistWorkdayConfigRow,
   AdminChecklistWorkdayExceptionRow,
@@ -23,8 +25,11 @@ import {
   type ChecklistResponseQueryRow,
 } from './admin-query-helpers';
 import { getChecklistResponseLocations } from './checklist-locations.service';
+import {
+  propertyChecklistGroups,
+  type ChecklistAsset,
+} from '@/lib/checklist-components';
 import { listAdminEquipmentTypes } from './equipment-types.service';
-import { listAdminProperties } from './properties.service';
 
 interface ChecklistScheduleQueryRow {
   id: string;
@@ -192,7 +197,9 @@ export async function listAdminChecklistQuestions(
   for (let from = 0; ; from += pageSize) {
     let query = supabase
       .from('preguntas_equipamento')
-      .select('id, equipamento_id, pregunta, orden, activa, ponderado, updated_at')
+      .select(
+        'id, equipamento_id, pregunta, orden, activa, ponderado, updated_at',
+      )
       .order('orden')
       .order('id');
     if (equipamentoId) query = query.eq('equipamento_id', equipamentoId);
@@ -217,6 +224,13 @@ export async function listAdminChecklistQuestions(
       updated_at: item.updated_at,
     };
   });
+}
+
+export function responseSearchTerm(search: string) {
+  return search
+    .trim()
+    .replace(/[(),"]/g, ' ')
+    .replace(/[%_]/g, '\\$&');
 }
 
 function checklistResponseQuery<Columns extends string>(
@@ -253,7 +267,7 @@ function checklistResponseQuery<Columns extends string>(
   }
 
   if (filters.search?.trim()) {
-    const term = filters.search.trim().replace(/[%_]/g, '\\$&');
+    const term = responseSearchTerm(filters.search);
     query = query.or(
       [
         `building_name.ilike.%${term}%`,
@@ -330,9 +344,12 @@ async function readPropertyResponses(
   const from = typeof args.p_from === 'string' ? args.p_from : '';
   const to = typeof args.p_to === 'string' ? args.p_to : '';
   const calendarDays = page.days;
-  const days = from || to
-    ? calendarDays.filter(({ day }) => (!from || day >= from) && (!to || day <= to))
-    : calendarDays;
+  const days =
+    from || to
+      ? calendarDays.filter(
+          ({ day }) => (!from || day >= from) && (!to || day <= to),
+        )
+      : calendarDays;
   return { ...page, items, calendarDays, days };
 }
 
@@ -384,7 +401,12 @@ function nextMidnight(day: string) {
 
 export async function listAdminChecklistResponses(
   supabase: SupabaseClient,
-  filters: AdminChecklistResponseFilters & { submittedDay?: string },
+  filters: AdminChecklistResponseFilters & {
+    submittedDay?: string;
+    submittedHour?: number | null;
+    fromDay?: string;
+    toDay?: string;
+  },
   includeLocation = false,
   signal?: AbortSignal,
 ): Promise<AdminPaginatedResult<AdminChecklistResponseRow>> {
@@ -420,10 +442,24 @@ export async function listAdminChecklistResponses(
     filters,
   );
   if (signal) query.abortSignal(signal);
-  if (filters.submittedDay) {
+  if (filters.fromDay && filters.toDay && !filters.submittedDay) {
     query
-      .gte('submitted_at', filters.submittedDay + 'T00:00:00-05:00')
-      .lt('submitted_at', nextMidnight(filters.submittedDay));
+      .gte('submitted_at', filters.fromDay + 'T00:00:00-05:00')
+      .lt('submitted_at', nextMidnight(filters.toDay));
+  }
+  if (filters.submittedDay) {
+    const day = filters.submittedDay;
+    const hour = filters.submittedHour;
+    if (hour == null)
+      query
+        .gte('submitted_at', day + 'T00:00:00-05:00')
+        .lt('submitted_at', nextMidnight(day));
+    else {
+      const start = Date.parse(day + 'T00:00:00-05:00') + hour * 3600000;
+      query
+        .gte('submitted_at', new Date(start).toISOString())
+        .lt('submitted_at', new Date(start + 3600000).toISOString());
+    }
   }
 
   const { data, error, count } = await query.range(from, to);
@@ -434,6 +470,7 @@ export async function listAdminChecklistResponses(
   );
   await Promise.all([
     hydrateAnswerWeights(supabase, items),
+    attachAuthors(supabase, items),
     includeLocation && attachChecklistLocations(supabase, items),
   ]);
 
@@ -445,39 +482,67 @@ export async function listAdminChecklistResponses(
 
 export async function listAdminChecklistSchedules(
   supabase: SupabaseClient,
+  properties: AdminPropertyRow[],
+  equipmentTypes: AdminEquipmentTypeRow[],
   property?: AdminPropertyRow,
 ): Promise<AdminChecklistScheduleRow[]> {
-  let scheduleQuery = supabase.from('checklist_schedules').select(SCHEDULE_COLUMNS);
-  let equipmentQuery = supabase.from('equipos').select('id_property, id_equipamento');
-  if (property) {
-    scheduleQuery = scheduleQuery.eq('property_id', property.id);
-    equipmentQuery = equipmentQuery.eq('id_property', property.id);
-  }
-  const [properties, equipmentTypes, schedulesResult, equipmentResult] =
-    await Promise.all([
-      property ? Promise.resolve([property]) : listAdminProperties(supabase),
-      listAdminEquipmentTypes(supabase),
-      scheduleQuery.order('updated_at', { ascending: false }).limit(500),
-      equipmentQuery.limit(10000),
-    ]);
-
-  const { data, error } = schedulesResult;
-  if (error) throw error;
-  if (equipmentResult.error) throw equipmentResult.error;
-
-  const propertiesById = new Map(properties.map(item => [item.id, item]));
+  const propertiesById = new Map(
+    (property ? [property] : properties).map(item => [item.id, item]),
+  );
   const equipmentTypesById = new Map(
     equipmentTypes.map(item => [item.id, item]),
   );
-  const equipmentCounts = new Map<string, number>();
-  (equipmentResult.data ?? []).forEach(item => {
-    if (!item.id_property || !item.id_equipamento) return;
-    const key = `${item.id_property}:${item.id_equipamento}`;
-    equipmentCounts.set(key, (equipmentCounts.get(key) ?? 0) + 1);
-  });
+  const rules: ChecklistScheduleQueryRow[] = [];
+  const size = 1000;
+  while (true) {
+    let query = supabase.from('checklist_schedules').select(SCHEDULE_COLUMNS);
+    if (property) query = query.eq('property_id', property.id);
+    const { data, error } = await query
+      .order('updated_at', { ascending: false })
+      .order('id')
+      .range(rules.length, rules.length + size - 1);
+    if (error) throw error;
+    rules.push(...((data ?? []) as ChecklistScheduleQueryRow[]));
+    if (!data || data.length < size) break;
+  }
 
-  return ((data ?? []) as ChecklistScheduleQueryRow[]).map(item => {
+  const visible = rules.filter(row => propertiesById.has(row.property_id));
+  const sites = [...new Set(visible.map(row => row.property_id))];
+  const targets = new Map<string, { count: number; category?: string }>();
+  // Read only scheduled sites. Apply the same parent and component rules as the property editor.
+  for (let i = 0; i < sites.length; i += 24) {
+    const assets = new Map<string, ChecklistAsset[]>();
+    for (let offset = 0; ; offset += size) {
+      const { data, error } = await supabase
+        .from('equipos')
+        .select('id, id_property, id_equipamento, estatus, checklist_parent_id')
+        .in('id_property', sites.slice(i, i + 24))
+        .order('id')
+        .range(offset, offset + size - 1);
+      if (error) throw error;
+      for (const row of data ?? []) {
+        const list = assets.get(row.id_property) ?? [];
+        list.push({ ...row, codigo: null });
+        assets.set(row.id_property, list);
+      }
+      if (!data || data.length < size) break;
+    }
+    for (const [site, rows] of assets) {
+      for (const group of propertyChecklistGroups(rows, equipmentTypes)) {
+        for (const target of group.targets) {
+          const key = site + ':' + target.id;
+          targets.set(key, {
+            count: (targets.get(key)?.count ?? 0) + target.assets.size,
+            category: equipmentTypesById.get(group.value)?.systemName,
+          });
+        }
+      }
+    }
+  }
+
+  return visible.map(item => {
     const property = propertiesById.get(item.property_id);
+    const target = targets.get(item.property_id + ':' + item.equipamento_id);
     const equipmentType = equipmentTypesById.get(item.equipamento_id);
 
     return {
@@ -486,7 +551,8 @@ export async function listAdminChecklistSchedules(
       equipamento_id: item.equipamento_id,
       propertyName: property?.name ?? 'Inmueble sin nombre',
       equipmentName: equipmentType?.nombre ?? 'Tipo sin nombre',
-      systemName: equipmentType?.systemName ?? 'Sin especialidad',
+      systemName:
+        target?.category ?? equipmentType?.systemName ?? 'Sin categoría',
       frequency: item.frequency,
       occurrences_per_day: item.occurrences_per_day,
       execution_range_days: item.execution_range_days ?? 1,
@@ -498,8 +564,7 @@ export async function listAdminChecklistSchedules(
       is_active: item.is_active,
       work_days: item.work_days ?? null,
       updated_at: item.updated_at,
-      equipmentCount:
-        equipmentCounts.get(`${item.property_id}:${item.equipamento_id}`) ?? 0,
+      equipmentCount: target?.count ?? 0,
     };
   });
 }
@@ -517,7 +582,8 @@ export async function deleteAdminChecklistSchedule(
     .select('id')
     .maybeSingle();
   if (error) throw new Error(error.message);
-  if (!data) throw new Error('La programación ya no existe o no pudo eliminarse.');
+  if (!data)
+    throw new Error('La programación ya no existe o no pudo eliminarse.');
 }
 
 export async function getAdminChecklistSchedule(
@@ -650,17 +716,17 @@ export async function listAdminChecklistScheduleEquipments(
     equipamentoId: string;
   },
 ): Promise<AdminChecklistScheduleEquipmentItem[]> {
-  const { data, error } = await supabase
-    .from('equipos')
-    .select('id, codigo, ubicacion, detalle_ubicacion')
-    .eq('id_property', input.propertyId)
-    .eq('id_equipamento', input.equipamentoId)
-    .order('codigo', { ascending: true })
-    .limit(250);
-
-  if (error) throw error;
-
-  return (data ?? []) as AdminChecklistScheduleEquipmentItem[];
+  return collectPages((from, to) =>
+    supabase
+      .from('equipos')
+      .select('id, codigo, ubicacion, detalle_ubicacion')
+      .eq('id_property', input.propertyId)
+      .eq('id_equipamento', input.equipamentoId)
+      .or('estatus.is.null,estatus.neq.INACTIVO')
+      .order('codigo')
+      .order('id')
+      .range(from, to),
+  );
 }
 
 export async function getAdminChecklistScheduleProgress(
@@ -821,30 +887,9 @@ export async function getAdminChecklistResponseById(
 
   const response = mapChecklistResponse(data as ChecklistResponseQueryRow);
 
-  // Fetch user name via separate query to avoid foreign key / relationship errors
-  if (response.user_created) {
-    try {
-      const { data: userData } = await supabase
-        .from('users')
-        .select('first_name, last_name')
-        .eq('id', response.user_created)
-        .maybeSingle();
-
-      if (userData) {
-        const first = (userData as any).first_name ?? '';
-        const last = (userData as any).last_name ?? '';
-        const name = `${first} ${last}`.trim();
-        if (name) {
-          response.user_created_name = name;
-        }
-      }
-    } catch (err) {
-      console.error('Error fetching user info:', err);
-    }
-  }
-
   await Promise.all([
     hydrateAnswerWeights(supabase, [response]),
+    attachAuthors(supabase, [response]),
     includeLocation && attachChecklistLocations(supabase, [response]),
   ]);
   return response;
@@ -879,9 +924,37 @@ function mapChecklistResponse(
     verification: item.respuestas_json?.verification
       ? { ...item.respuestas_json.verification, location: null }
       : undefined,
-    estado_operatividad: item.respuestas_json?.resumen?.estado_operatividad ?? null,
-    stand_by_verificado: item.respuestas_json?.resumen?.stand_by_verificado === true,
+    estado_operatividad:
+      item.respuestas_json?.resumen?.estado_operatividad ?? null,
+    stand_by_verificado:
+      item.respuestas_json?.resumen?.stand_by_verificado === true,
   };
+}
+
+async function attachAuthors(
+  supabase: SupabaseClient,
+  items: AdminChecklistResponseRow[],
+) {
+  const ids = [
+    ...new Set(
+      items.flatMap(row => (row.user_created ? [row.user_created] : [])),
+    ),
+  ];
+  if (!ids.length) return;
+  const { data } = await supabase
+    .from('users')
+    .select('id, first_name, last_name')
+    .in('id', ids);
+  const names = new Map(
+    (data ?? []).map(person => [
+      person.id,
+      [person.first_name, person.last_name].filter(Boolean).join(' ').trim(),
+    ]),
+  );
+  for (const row of items) {
+    const name = row.user_created && names.get(row.user_created);
+    if (name) row.user_created_name = name;
+  }
 }
 
 async function attachChecklistLocations(
@@ -894,7 +967,8 @@ async function attachChecklistLocations(
   const locations = await getChecklistResponseLocations(supabase, ids);
   for (const row of responses) {
     if (row.verification && row.client_submission_id) {
-      row.verification.location = locations.get(row.client_submission_id) ?? null;
+      row.verification.location =
+        locations.get(row.client_submission_id) ?? null;
     }
   }
 }
@@ -938,39 +1012,36 @@ async function hydrateAnswerWeights(
 
 export async function listAdminChecklistResponseFilterOptions(
   supabase: SupabaseClient,
-  filters: Pick<AdminChecklistResponseFilters, 'equipamentoId' | 'equipmentTypeIds'>,
+  filters: Pick<
+    AdminChecklistResponseFilters,
+    'equipamentoId' | 'equipmentTypeIds'
+  >,
 ): Promise<AdminChecklistResponseFilterOptions> {
   if (filters.equipmentTypeIds?.length === 0) return { buildings: [] };
 
-  let buildingQuery = supabase
-    .from('checklist_response')
-    .select('building_name')
-    .not('building_name', 'is', null)
-    .order('building_name', { ascending: true })
-    .limit(2000);
-
-  if (filters.equipamentoId) {
-    buildingQuery = buildingQuery.eq('equipamento_id', filters.equipamentoId);
+  // Advance by name so repeated responses cannot crowd later properties out of the filter.
+  const names = new Set<string>();
+  let cursor: string | undefined;
+  while (true) {
+    let query = supabase
+      .from('checklist_response')
+      .select('building_name')
+      .not('building_name', 'is', null)
+      .order('building_name')
+      .limit(1000);
+    if (cursor !== undefined) query = query.gt('building_name', cursor);
+    if (filters.equipamentoId)
+      query = query.eq('equipamento_id', filters.equipamentoId);
+    if (filters.equipmentTypeIds)
+      query = query.in('equipamento_id', filters.equipmentTypeIds);
+    const { data, error } = await query;
+    if (error) throw error;
+    for (const item of data ?? [])
+      if (item.building_name) names.add(item.building_name);
+    if (!data || data.length < 1000) break;
+    cursor = data[data.length - 1].building_name;
   }
-  if (filters.equipmentTypeIds) {
-    buildingQuery = buildingQuery.in('equipamento_id', filters.equipmentTypeIds);
-  }
-
-  const buildingResult = await buildingQuery;
-
-  if (buildingResult.error) throw buildingResult.error;
-
-  const buildings = Array.from(
-    new Set(
-      ((buildingResult.data ?? []) as { building_name: string | null }[])
-        .map(item => item.building_name)
-        .filter((value): value is string => !!value),
-    ),
-  ).map(value => ({ value, label: value }));
-
-  return {
-    buildings,
-  };
+  return { buildings: Array.from(names, value => ({ value, label: value })) };
 }
 
 export async function updateAdminChecklistQuestion(
@@ -990,9 +1061,7 @@ export async function updateAdminChecklistQuestion(
       !Number.isFinite(parsedWeight) ||
       parsedWeight <= 0)
   ) {
-    throw new Error(
-      'El peso de cada pregunta activa debe ser mayor al 0 %.',
-    );
+    throw new Error('El peso de cada pregunta activa debe ser mayor al 0 %.');
   }
 
   const questionText = input.pregunta.trim();
@@ -1045,21 +1114,37 @@ export async function getAdminChecklistWorkdayCalendar(
   config: AdminChecklistWorkdayConfigRow;
   exceptions: AdminChecklistWorkdayExceptionRow[];
 }> {
-  const [configResult, exceptionsResult] = await Promise.all([
+  const [configResult, exceptions, siteDays] = await Promise.all([
     supabase
       .from('checklist_workday_config')
       .select('id, work_days, updated_at')
       .eq('id', GLOBAL_WORKDAY_CONFIG_ID)
       .maybeSingle(),
-    supabase
-      .from('checklist_workday_exceptions')
-      .select('id, exception_date, description, is_working_day, updated_at')
-      .order('exception_date', { ascending: true }),
+    collectPages((from, to) =>
+      supabase
+        .from('checklist_workday_exceptions')
+        .select(
+          'id, exception_date, description, is_working_day, updated_at, kind',
+        )
+        .order('exception_date')
+        .range(from, to),
+    ),
+    collectPages((from, to) =>
+      supabase
+        .from('checklist_property_days')
+        .select(
+          'property_id,exception_date,description,is_working_day,kind,updated_at',
+        )
+        .order('exception_date')
+        .order('property_id')
+        .range(from, to),
+    ),
   ]);
-
   if (configResult.error) throw configResult.error;
-  if (exceptionsResult.error) throw exceptionsResult.error;
-
+  const overrides = siteDays.map(e => ({
+    ...e,
+    id: e.property_id + ':' + e.exception_date,
+  }));
   const configData = configResult.data as {
     id: string;
     work_days: number[] | null;
@@ -1074,8 +1159,7 @@ export async function getAdminChecklistWorkdayCalendar(
         : [1, 2, 3, 4, 5],
       updated_at: configData?.updated_at ?? null,
     },
-    exceptions: (exceptionsResult.data ??
-      []) as AdminChecklistWorkdayExceptionRow[],
+    exceptions: [...overrides, ...exceptions],
   };
 }
 
@@ -1095,35 +1179,33 @@ export async function upsertAdminChecklistWorkdayConfig(
   if (error) throw error;
 }
 
-export async function upsertAdminChecklistWorkdayException(
+export async function saveCalendarDay(
   supabase: SupabaseClient,
-  input: {
-    exceptionDate: string;
-    description: string | null;
-    isWorkingDay: boolean;
-  },
-): Promise<void> {
-  const { error } = await supabase.from('checklist_workday_exceptions').upsert(
-    {
-      exception_date: input.exceptionDate,
-      description: input.description,
-      is_working_day: input.isWorkingDay,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: 'exception_date' },
+  day: string,
+  sites: string[] | null,
+  kind: 'working' | 'off' | 'holiday' | 'inherit',
+  description: string,
+  dates: AdminChecklistWorkdayExceptionRow[],
+) {
+  const previous = Object.fromEntries(
+    (sites ?? ['general']).map(id => [
+      id,
+      dates.find(
+        e => e.exception_date === day && (e.property_id ?? 'general') === id,
+      )?.updated_at ?? null,
+    ]),
   );
-
-  if (error) throw error;
-}
-
-export async function deleteAdminChecklistWorkdayException(
-  supabase: SupabaseClient,
-  exceptionId: string,
-): Promise<void> {
-  const { error } = await supabase
-    .from('checklist_workday_exceptions')
-    .delete()
-    .eq('id', exceptionId);
-
-  if (error) throw error;
+  const { error } = await supabase.rpc('save_checklist_day', {
+    p_day: day,
+    p_sites: sites,
+    p_kind: kind,
+    p_description: description,
+    p_previous: previous,
+  });
+  if (error)
+    throw new Error(
+      error.code === '40001'
+        ? 'El calendario cambió. Actualiza la página antes de guardar.'
+        : 'No se pudieron guardar los cambios. Revisa la selección.',
+    );
 }

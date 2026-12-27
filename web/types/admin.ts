@@ -242,6 +242,8 @@ export interface AdminChecklistWorkdayConfigRow {
 }
 
 export interface AdminChecklistWorkdayExceptionRow {
+  property_id?: string;
+  kind: 'national' | 'holiday' | 'custom';
   id: string;
   exception_date: string;
   description: string | null;

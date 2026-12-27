@@ -92,7 +92,7 @@ La existencia de una reserva no borra la falla de otro equipo. Con tres bombas i
 
 - Rige la hora de Lima. A las 00:00 del 13 se cierra el 12 y ese resultado se muestra durante el 13. Un registro exactamente a las 00:00 ya pertenece al día nuevo.
 - Cada equipo o componente aporta su última respuesta ordinaria del período vigente al finalizar el día evaluado. Se respetan la programación y su fecha de inicio. La ventana para llenar el checklist puede ser más corta que su frecuencia.
-- La fecha de inicio de la programación determina el primer día de cada período. Un período semanal dura siete días y solo comienza en lunes si la programación también comienza en lunes. La frecuencia quincenal usa intervalos de quince días.
+- Salvo en las quincenas, la fecha de inicio de la programación determina el primer día de cada período. Un período semanal dura siete días y solo comienza en lunes si la programación también comienza en lunes. Las quincenas van del 1 al 15 y del 16 al último día del mes. La fecha de inicio determina desde cuándo se admite el registro.
 - En una semana, 15 de 30 registrados al tercer día y dos más el cuarto dan 17 de 30 al cierre del cuarto día. En la nueva semana se empieza de nuevo. Si el lunes se hacen dos, el martes se muestran los resultados de esos dos. Se conserva el historial anterior.
 - Se aplica el mismo principio a las frecuencias diaria, interdiaria, quincenal y mensual. Los meses cortos respetan el último día posible del mes. El cambio de período no habilita el llenado retroactivo.
 - Los checklists extraordinarios y las inspecciones del ambiente se registran por separado. La operatividad usa las programaciones ordinarias de equipos y componentes.

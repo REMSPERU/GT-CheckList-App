@@ -14,7 +14,7 @@ interface AssignmentRow {
   reason: string;
   start_date: string;
   end_date: string;
-  asset: { codigo: string } | null;
+  asset: { codigo: string; id_property: string } | null;
   technician: Pick<
     TechnicianOption,
     'email' | 'first_name' | 'last_name'
@@ -23,21 +23,28 @@ interface AssignmentRow {
 }
 
 export async function getAssignments(
-  propertyId: string,
+  propertyId: string | { start: string; end: string; signal: AbortSignal },
   offset = 0,
   size = 25,
 ) {
-  const { data, error } = await getSupabaseClient()
+  let query = getSupabaseClient()
     .from('extraordinary_checklist_assignments')
     .select(
       `
       id,reason,start_date,end_date,technician_id,asset_id,
-      asset:equipos!inner(codigo),
+      asset:equipos!inner(codigo,id_property),
       technician:users!extraordinary_checklist_assignments_technician_id_fkey(email,first_name,last_name),
       response:checklist_response(id)
     `,
-    )
-    .eq('asset.id_property', propertyId)
+    );
+  if (typeof propertyId === 'string')
+    query = query.eq('asset.id_property', propertyId);
+  else
+    query = query
+      .lte('start_date', propertyId.end)
+      .gte('end_date', propertyId.start)
+      .abortSignal(propertyId.signal);
+  const { data, error } = await query
     .order('created_at', { ascending: false })
     .order('id')
     .range(offset, offset + size - 1)

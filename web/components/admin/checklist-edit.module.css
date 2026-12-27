@@ -662,3 +662,24 @@ span.saved {
     transform: translateY(3px);
   }
 }
+
+.form li .order {
+  display: grid;
+  justify-items: center;
+  line-height: 16px;
+}
+.form li .order button {
+  display: grid;
+  place-items: center;
+  color: #21665a;
+  width: 22px;
+  height: 16px;
+  padding: 0;
+  border-radius: 4px;
+}
+.form li .order button:disabled {
+  visibility: hidden;
+}
+.form li .order button:hover {
+  background: #e6f4ef;
+}
