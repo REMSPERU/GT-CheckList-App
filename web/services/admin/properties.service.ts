@@ -1,3 +1,4 @@
+import { collectPages } from './collect-pages';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import type { HvacSnapshot } from '@/lib/hvac-services';
@@ -63,7 +64,7 @@ export async function listAdminProperties(
       'id, code, name, address, city, image_url, floor, basement, is_active',
     )
     .order('name', { ascending: true })
-    .limit(250);
+    .order('id');
 
   if (status === 'active') {
     query = query.eq('is_active', true);
@@ -96,11 +97,7 @@ export async function listAdminProperties(
     }
   }
 
-  const { data, error } = await query;
-
-  if (error) throw error;
-
-  return (data ?? []) as AdminPropertyRow[];
+  return collectPages((from, to) => query.range(from, to));
 }
 
 /** Active property scope used exclusively by the equipment inventory. */
