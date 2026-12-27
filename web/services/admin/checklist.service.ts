@@ -1,3 +1,4 @@
+import { collectPages } from './collect-pages';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import type {
@@ -1045,21 +1046,37 @@ export async function getAdminChecklistWorkdayCalendar(
   config: AdminChecklistWorkdayConfigRow;
   exceptions: AdminChecklistWorkdayExceptionRow[];
 }> {
-  const [configResult, exceptionsResult] = await Promise.all([
+  const [configResult, exceptions, siteDays] = await Promise.all([
     supabase
       .from('checklist_workday_config')
       .select('id, work_days, updated_at')
       .eq('id', GLOBAL_WORKDAY_CONFIG_ID)
       .maybeSingle(),
-    supabase
-      .from('checklist_workday_exceptions')
-      .select('id, exception_date, description, is_working_day, updated_at')
-      .order('exception_date', { ascending: true }),
+    collectPages((from, to) =>
+      supabase
+        .from('checklist_workday_exceptions')
+        .select(
+          'id, exception_date, description, is_working_day, updated_at, kind',
+        )
+        .order('exception_date')
+        .range(from, to),
+    ),
+    collectPages((from, to) =>
+      supabase
+        .from('checklist_property_days')
+        .select(
+          'property_id,exception_date,description,is_working_day,kind,updated_at',
+        )
+        .order('exception_date')
+        .order('property_id')
+        .range(from, to),
+    ),
   ]);
-
   if (configResult.error) throw configResult.error;
-  if (exceptionsResult.error) throw exceptionsResult.error;
-
+  const overrides = siteDays.map(e => ({
+    ...e,
+    id: e.property_id + ':' + e.exception_date,
+  }));
   const configData = configResult.data as {
     id: string;
     work_days: number[] | null;
@@ -1074,8 +1091,7 @@ export async function getAdminChecklistWorkdayCalendar(
         : [1, 2, 3, 4, 5],
       updated_at: configData?.updated_at ?? null,
     },
-    exceptions: (exceptionsResult.data ??
-      []) as AdminChecklistWorkdayExceptionRow[],
+    exceptions: [...overrides, ...exceptions],
   };
 }
 
@@ -1093,6 +1109,37 @@ export async function upsertAdminChecklistWorkdayConfig(
   );
 
   if (error) throw error;
+}
+
+export async function saveCalendarDay(
+  supabase: SupabaseClient,
+  day: string,
+  sites: string[] | null,
+  kind: 'working' | 'off' | 'holiday' | 'inherit',
+  description: string,
+  dates: AdminChecklistWorkdayExceptionRow[],
+) {
+  const previous = Object.fromEntries(
+    (sites ?? ['general']).map(id => [
+      id,
+      dates.find(
+        e => e.exception_date === day && (e.property_id ?? 'general') === id,
+      )?.updated_at ?? null,
+    ]),
+  );
+  const { error } = await supabase.rpc('save_checklist_day', {
+    p_day: day,
+    p_sites: sites,
+    p_kind: kind,
+    p_description: description,
+    p_previous: previous,
+  });
+  if (error)
+    throw new Error(
+      error.code === '40001'
+        ? 'El calendario cambió. Actualiza la página antes de guardar.'
+        : 'No se pudieron guardar los cambios. Revisa la selección.',
+    );
 }
 
 export async function upsertAdminChecklistWorkdayException(

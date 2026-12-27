@@ -238,6 +238,7 @@ function dayScopes(
 }
 
 function Week({
+  propertyId,
   rows,
   today,
   select,
@@ -246,6 +247,7 @@ function Week({
   date,
   setDate,
 }: ViewProps & {
+  propertyId: string;
   query: string;
   date?: string;
   setDate: (day?: string) => void;
@@ -294,9 +296,12 @@ function Week({
         const window = scheduleWindow(scope.rule, day, calendar);
         return window ? [{ scope, window }] : [];
       });
-    const exception = calendar.exceptions.find(
-      e => e.exception_date === day && !e.is_working_day,
-    );
+    const special =
+      calendar.exceptions.find(
+        e => e.property_id === propertyId && e.exception_date === day,
+      ) ??
+      calendar.exceptions.find(e => !e.property_id && e.exception_date === day);
+    const exception = special && !special.is_working_day ? special : undefined;
     return { day, title, records, exception };
   });
   const current = week.find(entry => entry.day === selected)!;
@@ -758,6 +763,7 @@ export default function PropertySchedules({
         <div className={s.view} key={view}>
           {view === 'semana' ? (
             <Week
+              propertyId={property.id}
               {...props}
               history={history}
               query={query}
