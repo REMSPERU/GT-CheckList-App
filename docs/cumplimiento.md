@@ -7,6 +7,8 @@ En **Inmuebles → Checklists → Resumen**, Hoy muestra las programaciones vige
 - El porcentaje es el total de checklists realizados, incluidos los fuera de plazo, dividido entre todos los programados. Incluye los que aún tienen plazo.
 - Cada ejecución programada cuenta una vez. Si el activo tiene subcomponentes con programación propia, cuenta cada checklist de subcomponente. Los extraordinarios no entran en este indicador.
 - Al abrir un rango, un mismo checklist semanal, quincenal o mensual aparece una vez con su último estado del período consultado. Sumar cierres diarios duplicaría trabajo.
+- Las quincenas van del 1 al 15 y del 16 al último día del mes, en hora de Lima. El inicio de la programación, los días laborables y el horario limitan cuándo se puede responder sin desplazar la quincena. Se usa la fecha de registro, incluso si la sincronización fue posterior.
+- Cumplimiento general agrupa los registros por tipo de checklist e inmueble. Si hay un solo período, se muestran sus fechas en la fila y al abrirla se accede directamente a los activos. Si hay varios, al abrir la fila se muestran los períodos del más reciente al más antiguo. Cada período muestra sus propios activos. Si un activo se revisa en varios períodos, cada revisión cuenta por separado en el total del tipo. La fecha de vencimiento puede adelantarse por días no laborables.
 - Un pendiente sigue en plazo. Un vencido terminó su plazo sin respuesta. Para distinguir «A tiempo» de «Fuera de plazo» se usa la hora de registro y la ventana de su programación.
 - Si se permiten varias ejecuciones, se toman las primeras respuestas hasta el límite programado, ordenadas por registro y luego por identificador.
 
