@@ -18,6 +18,7 @@ export interface Inspection {
   reason: string;
   done: boolean;
   href?: string;
+  manageHref?: string;
 }
 export interface Draft {
   row?: Inspection;
@@ -59,7 +60,7 @@ function period(r: Inspection) {
 }
 interface Props {
   busy: boolean;
-  remove: (r: Inspection) => void;
+  remove?: (r: Inspection) => void;
   monday: string;
   day: string;
   changeDay: (d: string) => void;
@@ -68,7 +69,7 @@ interface Props {
   status: string;
   changeStatus: (v: string) => void;
   team: Person[];
-  create: (d: Draft) => void;
+  create?: (d: Draft) => void;
   selected: string;
   select: (id: string) => void;
 }
@@ -90,7 +91,7 @@ function Technician({
   return (
     <span className={s.name}>
       {person.name}
-      {team.some(t => t.key === person.key) && (
+      {create && team.some(t => t.key === person.key) && (
         <button
           type="button"
           className={s.assign}
@@ -121,7 +122,12 @@ function Detail({
           <small>Plazo</small>
           {period(row)}
         </div>
-        {!row.done && (
+        {row.manageHref && !row.done && (
+          <Link href={row.manageHref}>
+            Gestionar <ChevronRight size={14} />
+          </Link>
+        )}
+        {!row.done && !row.manageHref && create && remove && (
           <div className={s.actions}>
             {confirm ? (
               <>
@@ -170,9 +176,6 @@ function Detail({
     </>
   );
 }
-export function weekOf(today: string) {
-  return shiftDay(today, -((new Date(today + 'T12:00:00').getDay() + 6) % 7));
-}
 const weekdays = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 function List({
   remove,
@@ -216,7 +219,7 @@ function List({
         <p className={s.empty}>
           {day
             ? 'Sin inspecciones para este día.'
-            : 'Sin inspecciones esta semana con estos filtros.'}
+            : 'Sin inspecciones esta semana.'}
         </p>
       )}
       {rows.slice(current * 10, current * 10 + 10).map(row => {

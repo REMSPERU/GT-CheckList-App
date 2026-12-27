@@ -2,7 +2,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus, Search, X } from 'lucide-react';
 import { getSupabaseClient } from '@/lib/supabase-browser';
-import { useLimaDay } from '@/hooks/use-checklist-report';
+import { useInspectionDates, weekOf } from '@/hooks/admin/use-inspection-dates';
+import { useSearchParams } from 'next/navigation';
 import { shiftDay } from '@/lib/checklist-period';
 import {
   propertyChecklistHref,
@@ -18,7 +19,6 @@ import {
   type Inspection,
   type Person,
   type Draft,
-  weekOf,
 } from './inspection-views';
 import s from './inspection-workspace.module.css';
 
@@ -207,18 +207,18 @@ export default function ExtraordinaryChecklists({
   propertyId,
   assets,
   types,
+  global = false,
 }: {
+  global?: boolean;
   propertyId: string;
   assets: ChecklistAsset[];
   types: AdminEquipmentTypeRow[];
 }) {
   const workspace = useRef<HTMLElement>(null);
   const origin = useRef<HTMLElement | null>(null);
-  const today = useLimaDay();
-  const [week, setWeek] = useState('');
-  const [day, setDay] = useState('');
-  const monday = week || weekOf(today);
-  const sunday = shiftDay(monday, 6);
+  const params = useSearchParams();
+  const { today, monday, sunday, day, changeWeek, setDay } =
+    useInspectionDates(global);
   const dateLabel = (d: string, year = false) =>
     new Date(d + 'T12:00:00')
       .toLocaleDateString('es-PE', {
@@ -231,11 +231,17 @@ export default function ExtraordinaryChecklists({
   const [attempt, retry] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(() =>
+    global && params.get('nueva') === '1'
+      ? { start: day >= today ? day : monday > today ? monday : today }
+      : null,
+  );
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
   const [member, setMember] = useState('');
-  const [selected, setSelected] = useState('');
+  const [selected, setSelected] = useState(() =>
+    global ? (params.get('inspeccion') ?? '') : '',
+  );
   useEffect(() => {
     let live = true;
     load(propertyId)
@@ -268,7 +274,13 @@ export default function ExtraordinaryChecklists({
   const rows = useMemo(() => {
     if (!data) return [];
     const byId = new Map(targets.map(t => [t.key, t]));
-    const back = propertyChecklistHref(propertyId, 'extraordinarios');
+    const back = global
+      ? '/admin/checklist/extraordinarios?inmueble=' +
+        propertyId +
+        '&semana=' +
+        monday +
+        (day ? '&dia=' + day : '')
+      : propertyChecklistHref(propertyId, 'extraordinarios');
     return data.rows.map<Inspection>(r => ({
       id: r.id,
       asset: byId.get(r.asset_id) ?? {
@@ -282,10 +294,15 @@ export default function ExtraordinaryChecklists({
       reason: r.reason,
       done: !!r.response,
       href: r.response
-        ? propertyChecklistResponseHref(propertyId, r.response.id, back)
+        ? global
+          ? '/admin/checklist/' +
+            r.response.id +
+            '?returnTo=' +
+            encodeURIComponent(back)
+          : propertyChecklistResponseHref(propertyId, r.response.id, back)
         : undefined,
     }));
-  }, [data, targets, propertyId]);
+  }, [data, targets, propertyId, global, monday, day]);
   if (data === undefined) return <p role="status">Cargando inspecciones…</p>;
   if (!data)
     return (
@@ -300,6 +317,14 @@ export default function ExtraordinaryChecklists({
         </button>
       </p>
     );
+  if (global && draft && !draft.row && (!targets.length || !data.team.length))
+    return (
+      <div className={s.empty}>
+        {!targets.length
+          ? 'Este inmueble no tiene activos disponibles.'
+          : 'Este inmueble no tiene técnicos asignados.'}
+      </div>
+    );
   const people = new Map(data.team.map(p => [p.key, p]));
   for (const row of rows) people.set(row.person.key, row.person);
   const list = [...people.values()];
@@ -313,8 +338,7 @@ export default function ExtraordinaryChecklists({
         ).includes(term)),
   );
   function move(offset: number) {
-    setWeek(offset ? shiftDay(monday, offset * 7) : '');
-    setDay('');
+    changeWeek(offset ? shiftDay(monday, offset * 7) : '');
     setSelected('');
   }
   function create(next: Draft) {
@@ -345,6 +369,7 @@ export default function ExtraordinaryChecklists({
   function cancel() {
     setError('');
     setDraft(null);
+    if (global) changeWeek(monday, day);
     requestAnimationFrame(() => origin.current?.focus());
   }
   async function save(r: Inspection, remove = false) {
@@ -382,7 +407,7 @@ export default function ExtraordinaryChecklists({
                 reason: r.reason,
                 start_date: r.start,
                 end_date: r.end,
-                asset: { codigo: r.asset.name },
+                asset: { codigo: r.asset.name, id_property: propertyId },
                 technician: {
                   email: '',
                   first_name: r.person.name,
@@ -395,10 +420,15 @@ export default function ExtraordinaryChecklists({
       });
       setDraft(null);
       setSelected('');
+      if (remove && global) changeWeek(monday, day);
       if (!remove) {
-        reset();
+        setStatus('');
+        setSearch('');
+        setMember('');
         setSelected(id);
-        setWeek(weekOf(r.start <= today && today <= r.end ? today : r.start));
+        changeWeek(
+          weekOf(r.start <= today && today <= r.end ? today : r.start),
+        );
         requestAnimationFrame(() =>
           workspace.current
             ?.querySelector<HTMLElement>('[data-active="true"] button')
@@ -413,15 +443,7 @@ export default function ExtraordinaryChecklists({
       setBusy(false);
     }
   }
-  function reset() {
-    setError('');
-    setWeek('');
-    setDay('');
-    setStatus('');
-    setSearch('');
-    setMember('');
-    setSelected('');
-  }
+
   return (
     <section
       ref={workspace}
@@ -462,7 +484,6 @@ export default function ExtraordinaryChecklists({
               value={day || (monday === weekOf(today) ? today : monday)}
               allowClear={false}
               onChange={d => {
-                setWeek(weekOf(d));
                 setDay(d);
                 setSelected('');
               }}
@@ -521,16 +542,13 @@ export default function ExtraordinaryChecklists({
           </div>
         )}
         {!draft && error && <p role="alert">{error}</p>}
-        {rows.length ? (
+        {rows.length || (targets.length && data.team.length) ? (
           <InspectionViews
             remove={r => save(r, true)}
             busy={busy}
             monday={monday}
             day={day}
-            changeDay={d => {
-              setDay(d);
-              setWeek(monday);
-            }}
+            changeDay={setDay}
             today={today}
             rows={filtered}
             status={status}
