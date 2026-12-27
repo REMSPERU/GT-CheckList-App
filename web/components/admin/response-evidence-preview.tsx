@@ -1,5 +1,6 @@
 'use client';
 
+import { percent } from './property-metrics';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
@@ -27,7 +28,7 @@ type Row = AdminChecklistResponseRow;
 interface PreviewProps {
   sameDay: boolean;
   items: Row[];
-  propertyId: string;
+  propertyId?: string;
   location: boolean;
   returnTo: string;
   open: string;
@@ -192,17 +193,17 @@ export function ResponseEvidencePreview({
     });
   }, [current, row?.id]);
   if (!row) return null;
-  const { tone, label } = responseOutcome(row);
+  const { tone, label, score } = responseOutcome(row);
   const alert = location && row.verification?.location?.status;
   const period =
     row.frequency === 'EXTRAORDINARIA'
       ? 'Extraordinaria'
       : (frequency[row.frequency ?? ''] ?? row.frequency);
-  const href = propertyChecklistResponseHref(
-    propertyId,
-    row.id,
-    returnTo + '&respuesta=' + row.id,
-  );
+  const back =
+    returnTo + (returnTo.includes('?') ? '&' : '?') + 'respuesta=' + row.id;
+  const href = propertyId
+    ? propertyChecklistResponseHref(propertyId, row.id, back)
+    : '/admin/checklist/' + row.id + '?returnTo=' + encodeURIComponent(back);
   return (
     <div className={s.inbox}>
       <div className={s.tray} role="group" aria-label="Seleccionar respuesta">
@@ -226,12 +227,20 @@ export function ResponseEvidencePreview({
                 <time dateTime={item.submitted_at ?? undefined}>
                   {date ? clock.format(date) : '—'}
                 </time>
-                <span>{authorName(item)}</span>
+                <span
+                  title={
+                    propertyId ? undefined : (item.building_name ?? undefined)
+                  }>
+                  {propertyId
+                    ? authorName(item)
+                    : item.building_name || 'Sin inmueble'}
+                </span>
                 <span className={s.rowStatus} title={result.label}>
                   <span className={s.shortDay}>
                     {date && !sameDay ? day : ''}
                   </span>
                   <span className="sr-only">{result.label}</span>
+                  <b className={s.percent}>{percent(result.score)}</b>
                   <i aria-hidden />
                 </span>
               </button>
@@ -244,7 +253,13 @@ export function ResponseEvidencePreview({
           <div aria-live="polite">
             <h3>{row.equipo_codigo || 'Sin código'}</h3>
             <p>
-              {[row.equipamento_nombre, period].filter(Boolean).join(' · ')}
+              {[
+                !propertyId && row.building_name,
+                row.equipamento_nombre,
+                period,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
             </p>
           </div>
           <Link prefetch={false} href={href}>
@@ -256,6 +271,9 @@ export function ResponseEvidencePreview({
           <div className={s.data}>
             <div className={s.outcome}>
               <span>{label}</span>
+              {score !== null && (
+                <strong className={s.percent}>{percent(score)}</strong>
+              )}
             </div>
             <dl>
               <div>
@@ -266,6 +284,20 @@ export function ResponseEvidencePreview({
                 <dt>Registro</dt>
                 <dd>{limaTimestamp(row.submitted_at)}</dd>
               </div>
+              {!propertyId && (
+                <div>
+                  <dt>Evidencias</dt>
+                  <dd>
+                    {row.total_photos === 1
+                      ? '1 foto'
+                      : (row.total_photos ?? 0) + ' fotos'}{' '}
+                    ·{' '}
+                    {row.total_observed === 1
+                      ? '1 observación'
+                      : (row.total_observed ?? 0) + ' observaciones'}
+                  </dd>
+                </div>
+              )}
               {tone !== 'down' &&
                 tone !== 'reserve' &&
                 !!row.answers.length && (
