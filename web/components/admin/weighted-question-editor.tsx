@@ -1,4 +1,4 @@
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2, ChevronUp, ChevronDown } from 'lucide-react';
 import { componentQuestion } from '@/lib/checklist-components';
 import ui from './checklist-edit.module.css';
 export interface QuestionDraft {
@@ -53,11 +53,18 @@ export function questionStats(rows: QuestionDraft[]) {
   return { totalUnits, valid, weights };
 }
 interface Props {
+  reorder?: boolean;
   rows: QuestionDraft[];
   saving: boolean;
   change: (rows: QuestionDraft[]) => void;
 }
-export function QuestionEditor({ rows, saving, change }: Props) {
+export function QuestionEditor({ rows, saving, change, reorder }: Props) {
+  function move(index: number, delta: number) {
+    const next = rows.slice();
+    const [item] = next.splice(index, 1);
+    next.splice(index + delta, 0, item);
+    change(next);
+  }
   function updateQuestion(
     id: string,
     field: 'text' | 'percent',
@@ -82,7 +89,27 @@ export function QuestionEditor({ rows, saving, change }: Props) {
           const { title, prefix, text } = componentQuestion(q.text);
           return (
             <li key={q.id}>
-              <span>{index + 1}</span>
+              {reorder ? (
+                <span className={ui.order}>
+                  <button
+                    type="button"
+                    aria-label={'Subir pregunta ' + (index + 1)}
+                    disabled={saving || !index}
+                    onClick={() => move(index, -1)}>
+                    <ChevronUp size={14} />
+                  </button>
+                  {index + 1}
+                  <button
+                    type="button"
+                    aria-label={'Bajar pregunta ' + (index + 1)}
+                    disabled={saving || index === rows.length - 1}
+                    onClick={() => move(index, 1)}>
+                    <ChevronDown size={14} />
+                  </button>
+                </span>
+              ) : (
+                <span>{index + 1}</span>
+              )}
               <label className={ui.question}>
                 {title && <small>{title}</small>}
                 <span data-value={text}>
