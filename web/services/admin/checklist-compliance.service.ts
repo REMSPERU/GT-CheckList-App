@@ -17,6 +17,15 @@ interface Scope {
 }
 export type Group = Counts & Scope;
 
+export interface PortfolioType extends Counts, Scope {
+  period_start: string;
+  period_end: string;
+  category: string;
+  component: string | null;
+  frequency: string;
+  assets: number;
+}
+
 export interface DailyProgress {
   day: string;
   assets: number;
@@ -42,6 +51,7 @@ interface Option {
 }
 export interface ComplianceReport {
   groups: Group[];
+  types: PortfolioType[];
   days: DailyProgress[];
   properties: Option[];
   systems: Option[];
@@ -66,16 +76,24 @@ export async function getChecklistCompliance(
   filters: ComplianceFilters,
   signal: AbortSignal,
   scoped = false,
+  detail?: PortfolioType,
 ): Promise<ComplianceReport> {
   const { data, error } = await db
     .rpc(
-      !scoped ? 'get_checklist_compliance' : 'get_property_checklist_report',
+      !scoped ? 'get_checklist_portfolio' : 'get_property_checklist_report',
       {
         p_from: filters.from,
         p_to: filters.to,
-        p_property: filters.property || null,
-        p_system: filters.system || null,
-        p_frequency: filters.frequency || null,
+        p_property: (detail ? detail.property_id : filters.property) || null,
+        p_system: (detail ? detail.system_id : filters.system) || null,
+        p_frequency: (detail ? detail.frequency : filters.frequency) || null,
+        ...(detail && {
+          p_detail: {
+            category: detail.category,
+            component: detail.component,
+            period_start: detail.period_start,
+          },
+        }),
         p_status: filters.status || null,
         p_day: filters.day || null,
         p_page: filters.page,
@@ -86,6 +104,7 @@ export async function getChecklistCompliance(
   if (error || !data) throw error ?? new Error('Consulta sin resultado');
   return {
     groups: data.groups ?? [],
+    types: data.types ?? [],
     days: data.days ?? [],
     properties: data.properties ?? [],
     systems: data.systems ?? [],

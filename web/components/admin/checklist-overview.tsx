@@ -11,7 +11,6 @@ import { getSupabaseClient } from '@/lib/supabase-browser';
 import { componentLabel } from '@/lib/checklist-components';
 import {
   done,
-  checklistCompletion,
   total,
   summarizeChecklists,
   windowKey,
@@ -24,12 +23,11 @@ import {
 } from '@/lib/property-checklist-routes';
 import {
   getPropertyChecklistOverview,
-  type Counts,
   type ChecklistWindow,
 } from '@/services/admin/checklist-compliance.service';
 import { ChecklistPeriodPicker } from './checklist-period-picker';
 import { Frame, Pager, frequency } from './checklist-review';
-import { percent } from './property-metrics';
+import { CountColumns, SummaryRing } from './checklist-summary';
 import review from './checklist-review.module.css';
 import s from './checklist-overview.module.css';
 import op from './operation-views.module.css';
@@ -235,18 +233,6 @@ function Pending({
   );
 }
 
-function CountColumns({ counts }: { counts: Counts }) {
-  return (
-    <>
-      <span>
-        {n(done(counts))} de {n(total(counts))}
-      </span>
-      <span>{n(counts.pending)}</span>
-      <span>{n(counts.overdue)}</span>
-    </>
-  );
-}
-
 function Categories({ data }: { data: ChecklistSummary }) {
   return (
     <div className={s.breakdown}>
@@ -273,90 +259,6 @@ function Categories({ data }: { data: ChecklistSummary }) {
           ))}
         </details>
       ))}
-    </div>
-  );
-}
-
-function SummaryRing({
-  data,
-  filter,
-  onFilter,
-}: {
-  data: ChecklistSummary;
-  filter: string;
-  onFilter: (status: string) => void;
-}) {
-  const { all } = data;
-  const count = total(all);
-  const segments = [
-    {
-      status: 'on_time',
-      label: all.late ? 'A tiempo' : 'Realizados',
-      value: all.on_time,
-      color: '#5cdbb1',
-    },
-    ...(all.late
-      ? [
-          {
-            status: 'late',
-            label: 'Fuera de plazo',
-            value: all.late,
-            color: '#8abdfa',
-          },
-        ]
-      : []),
-    {
-      status: 'pending',
-      label: 'Pendientes',
-      value: all.pending,
-      color: '#ffbc57',
-    },
-    {
-      status: 'overdue',
-      label: 'Vencidos',
-      value: all.overdue,
-      color: '#ff7674',
-    },
-  ];
-  let offset = 0;
-  const gradient = segments
-    .map(({ value, color }) => {
-      const start = offset;
-      offset += value;
-      return (
-        color + ' ' + ratio(start, count) + '% ' + ratio(offset, count) + '%'
-      );
-    })
-    .join(',');
-  return (
-    <div className={op.stats + ' ' + s.stats}>
-      <div
-        className={op.ring}
-        style={{ background: 'conic-gradient(' + gradient + ')' }}>
-        <div>
-          <b>{percent(checklistCompletion(all))}</b>
-          <span>
-            {n(done(all))} de {n(count)}
-          </span>
-        </div>
-      </div>
-      <div
-        className={op.filters}
-        role="group"
-        aria-label="Estado de los checklists">
-        {segments.map(({ status, label, value, color }) => (
-          <button
-            key={status}
-            type="button"
-            disabled={!value && filter !== status}
-            aria-pressed={filter === status}
-            onClick={() => onFilter(filter === status ? '' : status)}>
-            <i aria-hidden style={{ background: color }} />
-            <span>{label}</span>
-            <strong>{n(value)}</strong>
-          </button>
-        ))}
-      </div>
     </div>
   );
 }
@@ -474,7 +376,7 @@ function OverviewContent({
   return (
     <>
       <div className={op.base + ' ' + s.dashboard}>
-        <SummaryRing data={data} filter={filter} onFilter={filterBy} />
+        <SummaryRing all={data.all} filter={filter} onFilter={filterBy} />
         <div className={op.work + ' ' + s.content}>
           {current && data.pending.length > 0 && !showAssets && pending}
           {results}
