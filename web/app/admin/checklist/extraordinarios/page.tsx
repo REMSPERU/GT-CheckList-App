@@ -1,5 +1,5 @@
-import { redirect } from 'next/navigation';
+import { AdminChecklistRoutePage } from '@/components/admin/admin-checklist-workspace';
 
 export default function ExtraordinaryChecklistsPage() {
-  redirect('/admin/inmuebles');
+  return <AdminChecklistRoutePage activeTab="inspections" />;
 }
