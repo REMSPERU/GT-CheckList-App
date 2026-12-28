@@ -2,9 +2,14 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 import { requireWebSession } from '@/services/auth/server-auth.service';
 
+// Ejecutar junto al proyecto Supabase (us-west-2) para reducir viajes entre regiones.
+export const preferredRegion = 'pdx1';
+
 export async function GET(request: NextRequest) {
   try {
+    const start = performance.now();
     const { user, supabase } = await requireWebSession(request);
+    const sessionMs = Math.round(performance.now() - start);
     // Solo al entrar directamente al inventario. Si falla el resumen, la pantalla
     // conserva su propia consulta y el estado de la sesión sigue siendo válido.
     const inventory =
@@ -17,7 +22,12 @@ export async function GET(request: NextRequest) {
         : undefined;
     return NextResponse.json(
       { user, inventory },
-      { headers: { 'Cache-Control': 'no-store' } },
+      {
+        headers: {
+          'Cache-Control': 'no-store',
+          'Server-Timing': 'session;dur=' + sessionMs,
+        },
+      },
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : '';

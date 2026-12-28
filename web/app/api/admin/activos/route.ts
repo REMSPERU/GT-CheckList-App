@@ -1,6 +1,9 @@
 import type { NextRequest } from 'next/server';
 import { requireSuperAdminSession } from '@/services/auth/server-auth.service';
 
+// Ejecutar junto al proyecto Supabase (us-west-2) para reducir viajes entre regiones.
+export const preferredRegion = 'pdx1';
+
 async function authorize(req: NextRequest) {
   return requireSuperAdminSession(req).catch(() => null);
 }
