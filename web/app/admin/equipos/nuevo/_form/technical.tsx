@@ -1,0 +1,224 @@
+'use client';
+import { Parts, groups } from './parts';
+import { yearField } from './catalog';
+import { useId, useState } from 'react';
+import {
+  identifier,
+  fields,
+  fromAsset,
+  applyEdits,
+  type Values,
+} from './inventory';
+import s from './form.module.css';
+export function Technical({
+  type,
+  values,
+  set,
+  brands,
+  initial,
+}: {
+  type: string;
+  values: Values;
+  set: (v: Values) => void;
+  brands: string[];
+  initial?: Values;
+}) {
+  const brandList = useId();
+  const update = (key: string, value: string) =>
+    set({
+      ...values,
+      ...(key === 'tipo' ? { sub_tipo: '' } : {}),
+      [key]: value,
+    });
+  return (
+    <div className={s.grid}>
+      {fields(type, values)
+        .filter(f => initial || f.key !== identifier(type)?.key)
+        .map(
+          ({
+            key,
+            label,
+            options,
+            unit,
+            numeric,
+            example,
+            names,
+            required,
+          }) => {
+            const name =
+              key === 'marca' ||
+              key.startsWith('marca_') ||
+              key.endsWith('_marca');
+            const year = yearField(key);
+            return (
+              <div key={key} className={s.control}>
+                <span>
+                  {label}
+                  {required ? ' *' : ''}
+                </span>
+                {options && !unit ? (
+                  <select
+                    required={required}
+                    aria-label={label}
+                    value={values[key] ?? ''}
+                    onChange={e => update(key, e.target.value)}>
+                    <option value="">
+                      {required ? 'Seleccionar' : 'Sin confirmar'}
+                    </option>
+                    {values[key] && !options.includes(values[key]) && (
+                      <option value={values[key]}>{values[key]}</option>
+                    )}
+                    {options.map(o => (
+                      <option key={o} value={o}>
+                        {names?.[o] ?? o}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <div className={s.combo}>
+                    <input
+                      aria-label={label}
+                      list={name ? brandList : undefined}
+                      placeholder={
+                        example ??
+                        (name
+                          ? 'Elegir o escribir'
+                          : year
+                            ? 'AAAA'
+                            : numeric
+                              ? '—'
+                              : label.includes('Modelo')
+                                ? 'Según placa'
+                                : '')
+                      }
+                      value={values[key] ?? ''}
+                      type={numeric ? 'number' : 'text'}
+                      min={year ? 1900 : key === 'cantidad_compresor' ? 1 : 0}
+                      max={year ? new Date().getFullYear() : undefined}
+                      step={year || key === 'cantidad_compresor' ? 1 : 'any'}
+                      onChange={e => update(key, e.target.value)}
+                    />
+                    {unit &&
+                      (options ? (
+                        <select
+                          aria-label={'Unidad de ' + label}
+                          required={
+                            !!values[key] &&
+                            (!initial ||
+                              initial[key] !== values[key] ||
+                              !!initial[unit])
+                          }
+                          value={values[unit] ?? ''}
+                          onChange={e => update(unit, e.target.value)}>
+                          <option value="">Unidad</option>
+                          {options.map(o => (
+                            <option key={o}>{o}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span>{unit}</span>
+                      ))}
+                  </div>
+                )}
+              </div>
+            );
+          },
+        )}
+      <datalist id={brandList}>
+        {brands.map(b => (
+          <option value={b} key={b} />
+        ))}
+      </datalist>
+    </div>
+  );
+}
+
+export function EditAssetFields({
+  type,
+  original,
+  onChange,
+}: {
+  type: string;
+  original: Record<string, unknown>;
+  onChange: (next: Record<string, unknown>) => void;
+}) {
+  const parsed = fromAsset({ equipment_detail: original }, type, true);
+  const initial: Values = {
+    ...parsed.values,
+    serie: String(original.serie ?? ''),
+  };
+  const extra = identifier(type);
+  const unit = extra?.key === 'numero_unidad';
+  const [unitNumber, setUnit] = useState(String(original.numero_unidad ?? ''));
+  const [parts, setParts] = useState<Record<string, unknown>>(() =>
+    Object.fromEntries(
+      groups(type)
+        .filter(g => Array.isArray(original[g.key]))
+        .map(g => [g.key, original[g.key]]),
+    ),
+  );
+  function commit(next: Values, nested: Record<string, unknown>, num: string) {
+    const d: Record<string, unknown> = {
+      ...applyEdits(original, type, initial, next),
+      ...nested,
+    };
+    if (unit && num !== String(original.numero_unidad ?? '')) {
+      if (num) d.numero_unidad = Number(num);
+      else delete d.numero_unidad;
+    }
+    onChange(d);
+  }
+  const [values, setValues] = useState(initial);
+  const set = (next: Values) => {
+    setValues(next);
+    commit(next, parts, unitNumber);
+  };
+  return (
+    <div className={s.root} style={{ padding: 0 }}>
+      <label className={s.control} style={{ marginBottom: 14 }}>
+        N.º de serie
+        <input
+          value={values.serie}
+          maxLength={100}
+          onChange={e => set({ ...values, serie: e.target.value })}
+        />
+      </label>
+      {unit && (
+        <label className={s.control}>
+          N.º de unidad
+          <input
+            type="number"
+            min={1}
+            value={unitNumber}
+            onChange={e => {
+              setUnit(e.target.value);
+              commit(values, parts, e.target.value);
+            }}
+          />
+        </label>
+      )}
+      {parsed.warnings
+        .filter(w => !values[w.key])
+        .map(w => (
+          <p key={w.key} className={s.warning}>
+            {w.message}
+          </p>
+        ))}
+      <Technical
+        type={type}
+        values={values}
+        initial={initial}
+        set={set}
+        brands={[]}
+      />
+      <Parts
+        type={type}
+        data={parts}
+        change={p => {
+          setParts(p);
+          commit(values, p, unitNumber);
+        }}
+      />
+    </div>
+  );
+}

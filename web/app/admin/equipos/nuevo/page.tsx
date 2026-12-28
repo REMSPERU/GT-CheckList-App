@@ -1,136 +1,352 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { type FormEvent, useEffect, useState } from 'react';
+import { fold, HVAC } from './_form/inventory';
+import { AssetForm, type Drafts } from './_form/asset-form';
+import s from './_form/form.module.css';
+import {
+  ArrowLeft,
+  ChevronDown,
+  ChevronRight,
+  Check,
+  Search,
+  Wind,
+  ShieldCheck,
+  DoorOpen,
+  ArrowUpDown,
+  Cpu,
+  Zap,
+  Droplets,
+  Layers,
+} from 'lucide-react';
+import { useMemo, useEffect, useState, useRef } from 'react';
 
 import { Alert } from '@/components/ui/alert';
-import { SearchableSelectField } from '@/components/ui/searchable-select-field';
-import { SelectField } from '@/components/ui/select-field';
 import { useAdminSession } from '@/hooks/auth/use-admin-session';
 import { getSupabaseClient } from '@/lib/supabase-browser';
-import { isPumpType, PUMP_TYPES, usesPumpTypes } from '@/lib/equipment-pump-types';
-import { UBICACION_OPTIONS } from '@/lib/ubicacion';
 import { listAdminEquipmentTypes } from '@/services/admin/equipment-types.service';
 import { listAdminEquipmentProperties } from '@/services/admin/properties.service';
 import type { AdminEquipmentTypeRow, AdminPropertyRow } from '@/types/admin';
 import { getGemaPermissions } from '../../../../../types/gema-role';
 
 export default function NewEquipmentPage() {
-  const router = useRouter();
   const { user, isCheckingSession } = useAdminSession();
-  const canCreate = getGemaPermissions(user?.role ?? null).canManageAssets;
+  const allowed = getGemaPermissions(user?.role ?? null).canManageAssets;
+  if (isCheckingSession) return <p className="p-6">Cargando…</p>;
+  if (!allowed)
+    return <p className="p-6">Tu rol no permite registrar activos.</p>;
+  return <NewAsset key={user?.id} />;
+}
+function NewAsset() {
+  const [drafts, setDrafts] = useState<Drafts>({});
   const [properties, setProperties] = useState<AdminPropertyRow[]>([]);
   const [types, setTypes] = useState<AdminEquipmentTypeRow[]>([]);
   const [propertyId, setPropertyId] = useState('');
-  const [typeId, setTypeId] = useState('');
-  const [pumpType, setPumpType] = useState('');
-  const hasPumpType = usesPumpTypes(types.find(type => type.id === typeId)?.abreviatura);
-  const [code, setCode] = useState('');
-  const [location, setLocation] = useState('');
-  const [detail, setDetail] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
+  const [category, setCategory] = useState('');
+  const [initialType, setInitialType] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
   useEffect(() => {
-    if (!canCreate) return;
     let active = true;
     const client = getSupabaseClient();
-    void Promise.all([listAdminEquipmentProperties(client), listAdminEquipmentTypes(client)])
-      .then(([propertyRows, typeRows]) => {
-        if (active) { setProperties(propertyRows); setTypes(typeRows); }
+    const params = new URLSearchParams(window.location.search);
+    Promise.all([
+      listAdminEquipmentProperties(client),
+      listAdminEquipmentTypes(client),
+    ])
+      .then(([sites, catalog]) => {
+        if (!active) return;
+        const items = catalog
+          .filter(t => !['SPL-EVP', 'SPL-CND'].includes(t.abreviatura ?? ''))
+          .map(t =>
+            ['INA', 'EXM', 'EXA'].includes(t.abreviatura ?? '') && !t.systemId
+              ? { ...t, systemName: HVAC }
+              : t,
+          );
+        const visible = sites.filter(p => p.is_active);
+        const selected = items.find(
+          t => t.id === params.get('type') || t.nombre === params.get('type'),
+        );
+        const group =
+          selected?.systemName ??
+          items.find(t => t.systemName === params.get('category'))?.systemName;
+        setProperties(visible);
+        setTypes(items);
+        setPropertyId(
+          visible.find(p => p.id === params.get('propertyId'))?.id ??
+            (visible.length === 1 ? visible[0].id : ''),
+        );
+        setCategory(group ?? '');
+        setInitialType(selected?.id ?? '');
+        if (!visible.length || !items.length)
+          setError('No hay inmuebles o tipos de activo disponibles.');
       })
-      .catch(() => { if (active) setError('No se pudo cargar el catálogo de activos.'); });
-    return () => { active = false; };
-  }, [canCreate]);
-
-  if (isCheckingSession) return <p className="p-6">Cargando…</p>;
-  if (!canCreate) return <p className="p-6">Tu rol no permite registrar activos.</p>;
-
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (hasPumpType && !isPumpType(pumpType)) return;
-    setSubmitting(true);
-    setError(null);
-    try {
-      const { data: id, error: failure } = await getSupabaseClient().rpc(hasPumpType ? 'create_gema_web_pump' : 'create_gema_web_equipment', {
-        p_property_id: propertyId, p_equipment_type_id: typeId, p_code: code,
-        p_location: location, p_location_detail: detail,
-        ...(hasPumpType ? { p_pump_type: pumpType } : {}),
+      .catch(() => {
+        if (active) setError('No se pudo cargar el catálogo de activos.');
       });
-      if (failure) throw failure;
-      router.push(`/admin/equipos/${id}/edit`);
-    } catch (failure) {
-      setError(typeof failure === 'object' && failure !== null && 'message' in failure
-        ? String(failure.message) : 'No se pudo registrar el activo.');
-      setSubmitting(false);
-    }
-  }
-
+    return () => {
+      active = false;
+    };
+  }, []);
+  const property = properties.find(p => p.id === propertyId);
+  const categories = [...new Set(types.map(t => t.systemName))].sort((a, b) =>
+    a.localeCompare(b, 'es'),
+  );
+  const scoped = useMemo(
+    () => types.filter(t => t.systemName === category),
+    [category, types],
+  );
+  const sites = properties.map(p => ({
+    id: p.id,
+    name: p.name,
+    description: p.address ?? p.city ?? '',
+    code: p.code ?? '',
+  }));
+  const groups = categories.map(name => {
+    const group = types.filter(t => t.systemName === name);
+    return {
+      id: name,
+      name,
+      description: group.length === 1 ? '1 tipo' : group.length + ' tipos',
+      children: group.map(t => ({
+        id: t.id,
+        name: t.nombre,
+        code: t.abreviatura ?? '',
+      })),
+    };
+  });
+  const pickCategory = (name: string, kind = '') => {
+    if (name === category && !kind) return;
+    setCategory(name);
+    setInitialType(kind);
+  };
+  const ready = !!property && !!category;
+  const sitePicker = (
+    <Directory
+      title="Inmueble"
+      rows={sites}
+      selected={propertyId}
+      choose={setPropertyId}
+      disabled={busy}
+      compact={!!ready}
+    />
+  );
+  const groupPicker = (
+    <Directory
+      title="Categoría"
+      rows={groups}
+      selected={category}
+      selectedType={initialType}
+      choose={pickCategory}
+      disabled={busy}
+      compact={!!ready}
+    />
+  );
   return (
-    <main className="mx-auto grid max-w-3xl gap-4 p-6">
-      <h1 className="text-xl font-bold text-slate-900">Nuevo activo</h1>
-      <Alert>{error}</Alert>
-      <form onSubmit={save} className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-5">
-        <label className="grid gap-1 text-sm font-semibold">
-          Inmueble
-          <SearchableSelectField
-            value={propertyId} onChange={setPropertyId} ariaLabel="Inmueble del activo"
-            placeholder="Selecciona un inmueble"
-            options={properties.map(item => ({ value: item.id, label: item.name }))}
-          />
-        </label>
-        <label className="grid gap-1 text-sm font-semibold">
-          Tipo de activo
-          <SearchableSelectField
-            value={typeId}
-            onChange={value => {
-              setTypeId(value);
-              setPumpType('');
-            }}
-            ariaLabel="Tipo de activo"
-            placeholder="Selecciona un tipo"
-            options={types.map(type => ({ value: type.id, label: `${type.systemName} · ${type.nombre}` }))}
-          />
-        </label>
-        {hasPumpType && (
-          <label className="grid gap-1 text-sm font-semibold">
-            Tipo de bomba
-            <SelectField
-              value={pumpType}
-              onChange={setPumpType}
-              ariaLabel="Tipo de bomba"
-              options={[
-                { value: '', label: 'Selecciona un tipo de bomba' },
-                ...PUMP_TYPES.map(type => ({ value: type, label: type })),
-              ]}
-            />
-          </label>
-        )}
-        <label className="grid gap-1 text-sm font-semibold">
-          Código de inventario
-          <input className="min-h-11 rounded-lg border border-slate-300 px-3"
-            required minLength={3} maxLength={50} value={code}
-            onChange={event => setCode(event.target.value.toUpperCase())} />
-        </label>
-        <label className="grid gap-1 text-sm font-semibold">
-          Ubicación
-          <SelectField value={location} onChange={setLocation} ariaLabel="Ubicación"
-            options={[{ value: '', label: 'Selecciona una ubicación' }, ...UBICACION_OPTIONS]} />
-        </label>
-        <label className="grid gap-1 text-sm font-semibold">
-          Detalle de ubicación
-          <input className="min-h-11 rounded-lg border border-slate-300 px-3"
-            maxLength={200} value={detail} onChange={event => setDetail(event.target.value)} />
-        </label>
-        <div className="flex items-center justify-between">
-          <Link href="/admin/equipos" className="text-sm font-semibold text-slate-700">Cancelar</Link>
-          <button type="submit" disabled={submitting || !propertyId || !typeId || !location || (hasPumpType && !isPumpType(pumpType))}
-            className="rounded-lg bg-[#072e27] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
-            {submitting ? 'Registrando…' : 'Registrar activo'}
-          </button>
+    <main className={s.root}>
+      <div className={s.top}>
+        <div>
+          <Link href="/admin/equipos" className={s.back}>
+            <ArrowLeft size={15} /> Activos
+          </Link>
+          <h1>Nuevo activo</h1>
         </div>
-      </form>
+      </div>
+      {error ? (
+        <Alert>{error}</Alert>
+      ) : !types.length ? (
+        <p role="status">Cargando catálogo…</p>
+      ) : ready && property ? (
+        <>
+          <div className={s.scope}>
+            {sitePicker}
+            {groupPicker}
+          </div>
+          <AssetForm
+            drafts={drafts}
+            setDrafts={setDrafts}
+            key={property.id + category + initialType}
+            property={property}
+            types={scoped}
+            busy={busy}
+            setBusy={setBusy}
+            initialType={initialType}
+          />
+        </>
+      ) : (
+        <div className={s.directory}>
+          {sitePicker}
+          {groupPicker}
+        </div>
+      )}
     </main>
+  );
+}
+const icons: Record<string, typeof Wind> = {
+  [HVAC]: Wind,
+  'Instalaciones eléctricas': Zap,
+  'Instalaciones sanitarias': Droplets,
+  'Instalaciones de seguridad': ShieldCheck,
+  'Control de accesos': DoorOpen,
+  'Equipos electrónicos': Cpu,
+  'Elevación y transporte': ArrowUpDown,
+};
+interface Row {
+  id: string;
+  name: string;
+  description: string;
+  code?: string;
+  children?: { id: string; name: string; code: string }[];
+}
+function Directory({
+  rows,
+  title,
+  selected,
+  choose,
+  selectedType,
+  disabled,
+  compact,
+}: {
+  rows: Row[];
+  title: string;
+  selected: string;
+  selectedType?: string;
+  choose: (id: string, type?: string) => void;
+  disabled: boolean;
+  compact: boolean;
+}) {
+  const [q, query] = useState('');
+  const [open, toggle] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const current = rows.find(r => r.id === selected);
+  const selection = current?.children?.find(t => t.id === selectedType);
+  const term = fold(q);
+  const site = title === 'Inmueble';
+  useEffect(() => {
+    if (!open) return;
+    field.current?.focus();
+    function outside(e: PointerEvent) {
+      if (!root.current?.contains(e.target as Node)) toggle(false);
+    }
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [open]);
+  const results = rows.flatMap<Row & { type?: string }>(row => {
+    if (
+      fold(
+        [row.name, row.code, site ? row.description : ''].join(' '),
+      ).includes(term)
+    )
+      return [row];
+    return (row.children ?? [])
+      .filter(t => fold(t.name + ' ' + t.code).includes(term))
+      .map(t => ({
+        id: row.id,
+        name: t.name,
+        description: row.name,
+        type: t.id,
+      }));
+  });
+  return (
+    <div
+      className={s.picker}
+      ref={root}
+      onBlur={e => {
+        if (!e.currentTarget.contains(e.relatedTarget)) toggle(false);
+      }}
+      onKeyDown={e => {
+        if (e.key === 'Escape') {
+          toggle(false);
+          button.current?.focus();
+        }
+      }}>
+      {compact && (
+        <>
+          <span>{title}</span>
+          <button
+            type="button"
+            ref={button}
+            disabled={disabled}
+            aria-expanded={open}
+            aria-label={title + ' · ' + current?.name}
+            onClick={() => {
+              query('');
+              toggle(!open);
+            }}
+            className={s.trigger}>
+            <span>{current?.name}</span>
+            <ChevronDown size={16} />
+          </button>
+        </>
+      )}
+      {(!compact || open) && (
+        <section className={compact ? s.pop : s.panel}>
+          <div className={s.find}>
+            {!compact && (
+              <h2>
+                {title}
+                <small>
+                  {current ? (
+                    <span className={s.chosen}>
+                      {selection?.name ?? current.name}
+                    </span>
+                  ) : (
+                    rows.length
+                  )}
+                </small>
+              </h2>
+            )}
+            <div className={s.search}>
+              <Search size={16} />
+              <input
+                ref={field}
+                type="search"
+                aria-label={site ? 'Inmueble del activo' : 'Categoría'}
+                placeholder={
+                  site
+                    ? 'Nombre, código o dirección'
+                    : 'Categoría, tipo de activo o sigla'
+                }
+                value={q}
+                onChange={e => query(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className={s.choices} key={term}>
+            {!results.length && <p className={s.block}>Sin coincidencias</p>}
+            {results.map(r => {
+              const active =
+                r.id === selected && (!r.type || r.type === selectedType);
+              const Icon = compact && active ? Check : (icons[r.id] ?? Layers);
+              return (
+                <button
+                  type="button"
+                  key={r.type ?? r.id}
+                  title={compact ? r.name : undefined}
+                  aria-pressed={active}
+                  onClick={() => {
+                    choose(r.id, r.type);
+                    toggle(false);
+                    query('');
+                  }}>
+                  {!site && <Icon size={18} strokeWidth={1.7} />}
+                  <span>
+                    {r.name}
+                    {(site || r.type) && r.description && (
+                      <small>{r.description}</small>
+                    )}
+                  </span>
+                  {!site && !r.type && <small>{r.description}</small>}
+                  {active && (site || !compact) && <Check size={17} />}
+                  {!active && !compact && <ChevronRight size={15} />}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+    </div>
   );
 }

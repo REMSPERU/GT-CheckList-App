@@ -1,288 +1,185 @@
 'use client';
-
-import React, { useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { Save, ArrowLeft, Loader2 } from 'lucide-react';
-import type { AdminEquipmentDetailRow } from '@/types/admin';
+import { useState, useRef, useEffect } from 'react';
+import { ArrowRight, X } from 'lucide-react';
 import { getSupabaseClient } from '@/lib/supabase-browser';
-import { updateAdminEquipment } from '@/services/admin/equipments.service';
-import { DynamicJsonEditor } from './dynamic-json-editor';
-import { SelectField } from '@/components/ui/select-field';
-import {
-  getEquipmentDetailType,
-  isPumpType,
-  PUMP_TYPES,
-  setPumpType,
-  usesPumpTypes,
-} from '@/lib/equipment-pump-types';
 import { UBICACION_OPTIONS } from '@/lib/ubicacion';
-
-interface EquipmentFormProps {
-  equipment: AdminEquipmentDetailRow;
-  backHref: string;
-}
-
-export function EquipmentForm({ equipment, backHref }: EquipmentFormProps) {
-  const router = useRouter();
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  // Form State
-  const [codigo, setCodigo] = useState(equipment.codigo ?? '');
-  const [ubicacion, setUbicacion] = useState(equipment.ubicacion ?? '');
-  const [detalleUbicacion, setDetalleUbicacion] = useState(
-    equipment.detalle_ubicacion ?? '',
-  );
-  const [estatus, setEstatus] = useState(equipment.estatus ?? 'Operativo');
-  const [config, setConfig] = useState(equipment.config ?? false);
-  const [equipmentDetail, setEquipmentDetail] = useState<unknown>(
-    equipment.equipment_detail ?? {},
-  );
-
-  const hasPumpType = usesPumpTypes(equipment.equipmentAbbreviation);
-  const pumpDetail =
-    equipmentDetail &&
-    typeof equipmentDetail === 'object' &&
-    !Array.isArray(equipmentDetail)
-      ? (equipmentDetail as Record<string, unknown>)
-      : {};
-  const pumpType = getEquipmentDetailType(
-    pumpDetail,
-    equipment.equipmentAbbreviation,
-  );
-  const { tipo: originalPumpType, ...otherPumpDetails } = pumpDetail;
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!ubicacion) {
-      setError('Selecciona una ubicación válida.');
-      return;
-    }
-    setIsSubmitting(true);
-    setError(null);
-
+import { updateAdminEquipment } from '@/services/admin/equipments.service';
+import type { AdminEquipmentDetailRow as Asset } from '@/types/admin';
+import { EditAssetFields } from '@/app/admin/equipos/nuevo/_form/technical';
+import { detail, identity, specs, typeOf } from './equipment-detail/fields';
+import s from './equipment-detail/styles.module.css';
+export function EquipmentForm({
+  asset,
+  apply,
+  close,
+}: {
+  asset: Asset;
+  apply: (a: Asset) => void;
+  close: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState('');
+  useEffect(() => {
+    const node = dialog.current;
+    node?.showModal();
+    return () => node?.close();
+  }, []);
+  const [next, change] = useState(asset);
+  const before: Record<string, string> = {
+      ...identity(asset),
+      ...specs(asset),
+    },
+    after: Record<string, string> = { ...identity(next), ...specs(next) };
+  const modified = Array.from(
+    new Set([...Object.keys(before), ...Object.keys(after)]),
+  ).filter(k => before[k] !== after[k]);
+  const dirty =
+    !!modified.length ||
+    JSON.stringify(detail(next)) !== JSON.stringify(detail(asset));
+  async function submit() {
+    if (saving || !dirty) return;
+    setSaving(true);
+    setProblem('');
     try {
-      const supabase = getSupabaseClient();
-      await updateAdminEquipment(supabase, equipment.id, {
-        codigo: codigo || null,
-        ubicacion: ubicacion || null,
-        detalle_ubicacion: detalleUbicacion || null,
-        estatus: estatus || null,
-        config: config,
-        equipment_detail: equipmentDetail,
-      });
-
-      // Refresca la vista y regresa a la página de detalles
-      router.push(backHref);
-      router.refresh();
-    } catch (err) {
-      console.error('Error al actualizar el activo:', err);
-      setError(
-        err instanceof Error ? err.message : 'Error desconocido al actualizar',
+      const result = await updateAdminEquipment(
+        getSupabaseClient(),
+        asset,
+        next,
       );
-      setIsSubmitting(false);
+      apply(result);
+    } catch (err) {
+      setProblem(
+        err instanceof Error ? err.message : 'No se pudo guardar el activo.',
+      );
+      setSaving(false);
     }
-  };
-
+  }
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="grid gap-6 px-8 pb-8 pt-4 max-[640px]:px-[14px]">
-      <header className="flex flex-col gap-4 border-b border-slate-200/60 pb-5">
-        <div className="flex items-center justify-between">
+    <dialog
+      ref={dialog}
+      aria-label="Editar activo"
+      className={s.drawer}
+      onCancel={ev => {
+        ev.preventDefault();
+        if (!saving) close();
+      }}>
+      <form
+        className={s.editor}
+        onSubmit={ev => {
+          ev.preventDefault();
+          void submit();
+        }}>
+        <fieldset disabled={saving} className={s.inputs}>
+          <div className={s.caption}>
+            <h2>Editar activo</h2>{' '}
+            <button type="button" onClick={close} aria-label="Cerrar">
+              <X size={18} />
+            </button>
+          </div>
+
+          <div className={s.mini}>
+            {asset.codigo} · {asset.equipmentName}
+          </div>
+
+          <div className={s.identify}>
+            <label>
+              Código
+              <input
+                required
+                maxLength={50}
+                value={next.codigo ?? ''}
+                pattern={
+                  asset.codigo === next.codigo
+                    ? undefined
+                    : '[A-Z0-9]+(-[A-Z0-9]+)+'
+                }
+                title="Usa letras mayúsculas y números separados por guiones"
+                onChange={ev =>
+                  change({
+                    ...next,
+                    codigo: ev.target.value.trim().toUpperCase(),
+                  })
+                }
+              />
+            </label>
+            <label>
+              Nivel
+              <select
+                value={next.ubicacion ?? ''}
+                onChange={ev =>
+                  change({ ...next, ubicacion: ev.target.value })
+                }>
+                <option value="">Sin ubicación</option>
+                {next.ubicacion &&
+                  !UBICACION_OPTIONS.some(o => o.value === next.ubicacion) && (
+                    <option>{next.ubicacion}</option>
+                  )}
+                {UBICACION_OPTIONS.map(o => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Zona o ambiente
+              <input
+                maxLength={200}
+                value={next.detalle_ubicacion ?? ''}
+                onChange={ev =>
+                  change({ ...next, detalle_ubicacion: ev.target.value })
+                }
+              />
+            </label>
+          </div>
+
+          <div className={s.editFields}>
+            <h3>Ficha técnica</h3>
+            <EditAssetFields
+              original={detail(asset)}
+              type={typeOf(asset)}
+              onChange={d => change({ ...next, equipment_detail: d })}
+            />
+          </div>
+          {modified.length > 0 && (
+            <div className={s.compare}>
+              <h3>Cambios</h3>
+              {modified.map(key => (
+                <div key={key}>
+                  <span>{key}</span>
+                  <span>{before[key] || '—'}</span>
+                  <ArrowRight size={14} />
+                  <b>{after[key] || '—'}</b>
+                </div>
+              ))}
+            </div>
+          )}
+        </fieldset>
+        <div className={s.footer}>
+          {problem ? (
+            <p role="alert" className={s.failure}>
+              {problem}
+            </p>
+          ) : (
+            asset.codigo !== next.codigo && (
+              <small>
+                Al cambiar el código deberás volver a imprimir el QR.
+              </small>
+            )
+          )}
           <button
             type="button"
-            onClick={() => router.push(backHref)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 px-3.5 py-2 text-xs font-bold text-slate-600 transition-all duration-200 hover:-translate-x-0.5 active:translate-x-0 active:scale-95 shadow-sm border border-slate-200/40 cursor-pointer">
-            <ArrowLeft className="w-3.5 h-3.5" />
+            disabled={saving}
+            className={s.cancel}
+            onClick={close}>
             Cancelar
           </button>
-
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-xs font-bold text-white transition-all duration-200 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
-            {isSubmitting ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Save className="w-3.5 h-3.5" />
-            )}
-            {isSubmitting ? 'Guardando...' : 'Guardar Cambios'}
+          <button className={s.primary} disabled={!dirty || saving}>
+            {saving ? 'Guardando…' : 'Guardar cambios'}
           </button>
         </div>
-
-        <div className="space-y-1">
-          <h1 className="m-0 text-xl font-black tracking-tight text-slate-800 font-mono">
-            Editar Activo: {equipment.codigo ?? 'Sin código'}
-          </h1>
-          <p className="m-0 text-xs font-semibold text-slate-500">
-            {equipment.propertyName} · {equipment.equipmentName}
-          </p>
-        </div>
-      </header>
-
-      {error && (
-        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-600 font-medium">
-          {error}
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-        {/* Información Básica */}
-        <div className="space-y-6">
-          <div className="rounded-[22px] border border-slate-200/80 bg-white shadow-sm overflow-hidden p-6 space-y-4">
-            <h2 className="text-[13px] font-black uppercase tracking-[0.12em] text-slate-800 border-b border-slate-100 pb-3">
-              Información Básica
-            </h2>
-
-            <div className="space-y-4">
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                  Código del Activo
-                </label>
-                <input
-                  type="text"
-                  value={codigo}
-                  onChange={e => setCodigo(e.target.value)}
-                  className="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                  Estatus
-                </label>
-                <select
-                  disabled={['INACTIVO', 'DADO DE BAJA'].includes(
-                    estatus.toUpperCase(),
-                  )}
-                  value={estatus}
-                  onChange={e => setEstatus(e.target.value)}
-                  className="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 bg-white">
-                  <option value="Operativo">Operativo</option>
-                  <option value="Inoperativo">Inoperativo</option>
-                  <option value="En Mantenimiento">En Mantenimiento</option>
-                  <option value="Observado">Observado</option>
-                  {![
-                    'Operativo',
-                    'Inoperativo',
-                    'En Mantenimiento',
-                    'Observado',
-                  ].includes(estatus) && (
-                    <option value={estatus}>{estatus}</option>
-                  )}
-                </select>
-              </div>
-
-              <div className="flex items-center gap-2 pt-2">
-                <input
-                  type="checkbox"
-                  id="config"
-                  checked={config}
-                  onChange={e => setConfig(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-                />
-                <label
-                  htmlFor="config"
-                  className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                  ¿Configurado?
-                </label>
-              </div>
-            </div>
-          </div>
-
-          <div className="rounded-[22px] border border-slate-200/80 bg-white shadow-sm overflow-hidden p-6 space-y-4">
-            <h2 className="text-[13px] font-black uppercase tracking-[0.12em] text-slate-800 border-b border-slate-100 pb-3">
-              Ubicación
-            </h2>
-
-            <div className="space-y-4">
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                  Zona / Sector
-                </label>
-                <select
-                  value={ubicacion}
-                  onChange={e => setUbicacion(e.target.value)}
-                  className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500">
-                  <option value="">Selecciona una ubicación</option>
-                  {UBICACION_OPTIONS.map(option => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                  Detalle de Ubicación
-                </label>
-                <textarea
-                  value={detalleUbicacion}
-                  onChange={e => setDetalleUbicacion(e.target.value)}
-                  rows={3}
-                  className="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Detalles Técnicos */}
-        <div className="rounded-[22px] border border-slate-200/80 bg-white shadow-sm overflow-hidden p-6 space-y-4">
-          <div className="border-b border-slate-100 pb-3">
-            <h2 className="text-[13px] font-black uppercase tracking-[0.12em] text-slate-800">
-              Detalles Técnicos (Dinámicos)
-            </h2>
-            <p className="mt-1 text-[10px] font-semibold text-slate-400">
-              Edita los valores técnicos específicos de este activo.
-            </p>
-          </div>
-
-          {hasPumpType && (
-            <label className="grid gap-1 text-sm font-semibold">
-              Tipo de bomba
-              <SelectField
-                ariaLabel="Tipo de bomba"
-                value={pumpType}
-                onChange={value => {
-                  if (isPumpType(value))
-                    setEquipmentDetail(setPumpType(pumpDetail, value));
-                }}
-                options={[
-                  ...(pumpType
-                    ? []
-                    : [{ value: '', label: 'Pendiente de clasificar' }]),
-                  ...PUMP_TYPES.map(type => ({ value: type, label: type })),
-                ]}
-              />
-              {!pumpType &&
-                typeof originalPumpType === 'string' &&
-                originalPumpType.trim() && (
-                  <span className="text-xs font-normal text-slate-600">
-                    Valor registrado: {originalPumpType}
-                  </span>
-                )}
-            </label>
-          )}
-          <DynamicJsonEditor
-            data={hasPumpType ? otherPumpDetails : equipmentDetail}
-            onChange={details => {
-              setEquipmentDetail(
-                hasPumpType
-                  ? {
-                      ...(details as Record<string, unknown>),
-                      ...(originalPumpType === undefined
-                        ? {}
-                        : { tipo: originalPumpType }),
-                    }
-                  : details,
-              );
-            }}
-          />
-        </div>
-      </div>
-    </form>
+      </form>
+    </dialog>
   );
 }
