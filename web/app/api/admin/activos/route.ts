@@ -47,6 +47,22 @@ export async function GET(req: NextRequest) {
     if (error) return new Response(null, { status: 503 });
     return Response.json(data, { headers });
   }
+  if (req.nextUrl.searchParams.has('catalog')) {
+    const { data, error } = await supabase
+      .rpc('gema_asset_catalog')
+      .abortSignal(req.signal);
+    if (error || !Array.isArray(data))
+      return new Response(null, { status: 503 });
+    const actor =
+      [user.first_name, user.last_name].filter(Boolean).join(' ') || user.email;
+    return new Response(new Blob([JSON.stringify(data)]).stream(), {
+      headers: {
+        ...headers,
+        'Content-Type': 'application/json',
+        'X-Inventory-Actor': encodeURIComponent(actor),
+      },
+    });
+  }
   // Rangos disjuntos sobre la clave primaria. Evitan duplicar o saltar filas al cambiar el inventario.
   async function block(n: number) {
     const { data, error } = await supabase
@@ -76,6 +92,69 @@ export async function GET(req: NextRequest) {
       ...headers,
       'Content-Type': 'application/json',
       'X-Inventory-Actor': encodeURIComponent(actor),
+    },
+  });
+}
+
+// Validar la sesión también al abrir el formulario, aunque la lista ya esté cargada.
+export async function POST(req: NextRequest) {
+  const session = await authorize(req);
+  if (!session) return new Response(null, { status: 403 });
+  const view = req.nextUrl.searchParams.get('view');
+  if (view === 'groups' || view === 'page') {
+    const filters = await req.json().catch(() => null);
+    if (
+      !filters ||
+      typeof filters.q !== 'string' ||
+      !Array.isArray(filters.missing) ||
+      (view === 'page' &&
+        (!Array.isArray(filters.keys) ||
+          !filters.keys.length ||
+          !Number.isSafeInteger(filters.offset) ||
+          filters.offset < 0 ||
+          !Number.isSafeInteger(filters.limit) ||
+          filters.limit < 1 ||
+          filters.limit > 1000))
+    ) {
+      return new Response(null, { status: 400 });
+    }
+    const { supabase, user } = session;
+    const { data, error } = await supabase
+      .rpc(
+        view === 'groups' ? 'gema_inventory_groups' : 'gema_inventory_page',
+        { filters },
+      )
+      .abortSignal(req.signal);
+    if (error || !data) return new Response(null, { status: 503 });
+    const actor =
+      [user.first_name, user.last_name].filter(Boolean).join(' ') || user.email;
+    return Response.json(data, {
+      headers: {
+        'Cache-Control': 'private, no-store',
+        'X-Inventory-Actor': encodeURIComponent(actor),
+      },
+    });
+  }
+  const ids: unknown = await req.json().catch(() => null);
+  if (
+    !Array.isArray(ids) ||
+    !ids.length ||
+    !ids.every(
+      id =>
+        typeof id === 'string' &&
+        /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id),
+    )
+  ) {
+    return new Response(null, { status: 400 });
+  }
+  const { data, error } = await session.supabase
+    .rpc('gema_asset_preflight', { ids })
+    .abortSignal(req.signal);
+  if (error || !Array.isArray(data)) return new Response(null, { status: 503 });
+  return new Response(new Blob([JSON.stringify(data)]).stream(), {
+    headers: {
+      'Cache-Control': 'private, no-store',
+      'Content-Type': 'application/json',
     },
   });
 }
