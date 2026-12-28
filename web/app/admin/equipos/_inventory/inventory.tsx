@@ -546,7 +546,16 @@ function Workspace() {
             </button>
           )}
           <Link
-            href="/admin/equipos/nuevo"
+            href={{
+              pathname: '/admin/equipos/nuevo',
+              query: {
+                ...(many.length === 1 && scoped[0]?.siteId
+                  ? { propertyId: scoped[0].siteId }
+                  : {}),
+                ...(cat && { category: cat }),
+                ...(type && { type }),
+              },
+            }}
             target="_blank"
             className={s.primary}>
             <Plus size={16} />

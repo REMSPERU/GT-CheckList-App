@@ -294,7 +294,16 @@ function AdminEquipmentsContent() {
             />
             {getGemaPermissions(user?.role ?? null).canManageAssets ? (
               <Link
-                href="/admin/equipos/nuevo"
+                href={{
+                  pathname: '/admin/equipos/nuevo',
+                  query: {
+                    ...(equipments.propertyIds.length === 1
+                      ? { propertyId: equipments.propertyIds[0] }
+                      : {}),
+                    ...(selectedSystem && { category: selectedSystem.nombre }),
+                    ...(selectedType && { type: selectedType.id }),
+                  },
+                }}
                 className="flex h-9 items-center gap-2 rounded-lg bg-[#072e27] px-3 text-xs font-semibold text-white no-underline">
                 <Plus size={15} /> Nuevo activo
               </Link>
