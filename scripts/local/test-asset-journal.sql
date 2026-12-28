@@ -27,6 +27,13 @@ begin
  a:=public.gema_asset_journal(request||'{"q":"QA-JOURNAL-01","kind":"Cambio de código"}'::jsonb);
  assert a#>>'{rows,0,extra,before,codigo}'='QA-JOURNAL-01';
  assert a#>>'{rows,0,extra,after,codigo}'='QA-JOURNAL-02';
+ assert not has_table_privilege('authenticated','gema_internal.journal_codes','select');
+ assert not has_table_privilege('anon','gema_internal.journal_codes','select');
+ assert not exists (
+   select from public.equipos_historial h full join gema_internal.journal_codes c using(id)
+   where h.id is null or c.id is null
+      or (h.old_data->>'codigo',h.new_data->>'codigo') is distinct from (c.previous,c.current_code)
+ );
  assert not has_function_privilege('authenticated','public.gema_asset_journal(jsonb)','execute');
  assert not has_function_privilege('anon','public.gema_asset_journal(jsonb)','execute');
  raise notice 'OK historial, cambios de código, evidencia de cancelación, baja única, reemplazo, paginación y privilegios';
