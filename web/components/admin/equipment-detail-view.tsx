@@ -1,10 +1,12 @@
 'use client';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo, useId } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import QRCode from 'react-qr-code';
 import {
   ArrowLeft,
+  PanelLeftOpen,
+  PanelLeftClose,
   Printer,
   ArrowUpRight,
   ChevronRight,
@@ -37,21 +39,22 @@ import { ElectricalPanelDetail } from './electrical-panel-detail';
 import { QrPrintCard } from './qr/qr-print-card';
 import { specs, detail, typeOf } from './equipment-detail/fields';
 import {
+  checklistChildren,
   checklistTargets,
   ChecklistPlan,
   RelatedAsset,
   useAssetMovement,
 } from './equipment-detail/asset-context';
+import { EquipmentDetailLoading } from './equipment-detail/loading';
 import s from './equipment-detail/styles.module.css';
 
 type Peer = Pick<Asset, 'id' | 'codigo' | 'ubicacion' | 'detalle_ubicacion'>;
 
 type RecordSet = {
   asset: Asset;
-  checks: Inspection[] | null;
-  targets: Awaited<ReturnType<typeof checklistTargets>> | null;
+  checks?: Inspection[] | null;
+  targets: ReturnType<typeof checklistTargets> | null;
   photo: string;
-  peers: Peer[];
 };
 const date = (v: string | null) =>
   v
@@ -84,75 +87,90 @@ function orderPeers(peers: Peer[]) {
     compareCodes.compare(a.codigo ?? '', b.codigo ?? ''),
   );
 }
-async function listPeers(asset: Asset, signal: AbortSignal) {
-  const rows: Peer[] = [];
-  const size = 500;
-  for (let start = 0; ; start += size) {
-    const { data, error } = await getSupabaseClient()
+
+const PAGE_SIZE = 60;
+async function listPeers(property: string, type: string, signal: AbortSignal) {
+  const load = async (start: number, size: number) => {
+    const { data, error, count } = await getSupabaseClient()
       .from('equipos')
-      .select('id,codigo,ubicacion,detalle_ubicacion,estatus')
-      .eq('id_property', asset.id_property)
-      .eq('id_equipamento', asset.id_equipamento)
+      .select(
+        'id,codigo,ubicacion,detalle_ubicacion,estatus',
+        start === 0 ? { count: 'exact' } : {},
+      )
+      .eq('id_property', property)
+      .eq('id_equipamento', type)
       .order('codigo')
       .order('id')
       .range(start, start + size - 1)
       .abortSignal(signal);
     if (error) throw error;
-    rows.push(
-      ...data.filter(
-        p =>
-          p.id === asset.id ||
-          !['INACTIVO', 'DADO DE BAJA'].includes(
-            p.estatus?.trim().toUpperCase(),
-          ),
-      ),
+    return { data, count };
+  };
+  const { data: rows, count } = await load(0, 1000);
+  const size = rows.length;
+  // La primera respuesta determina el límite real de filas de la API.
+  if (!size || !count || size >= count) return rows;
+  for (let start = size; start < count; start += 2 * size) {
+    const pages = await Promise.all(
+      [start, start + size]
+        .filter(offset => offset < count)
+        .map(offset => load(offset, size)),
     );
-    if (data.length < size) return orderPeers(rows);
+    for (const page of pages) rows.push(...page.data);
   }
+  return rows;
 }
-async function read(
-  id: string,
-  signal: AbortSignal,
-  previous?: RecordSet,
-): Promise<RecordSet> {
-  const client = getSupabaseClient();
-  const asset = await getAdminEquipmentById(client, id);
-  if (!asset?.id_property || !asset.id_equipamento)
-    throw Error('Activo no disponible');
-  const targets = checklistTargets(asset, signal).catch(() => null);
-  const checks = listAdminChecklistResponses(
-    client,
-    { assetId: id, page: 1, pageSize: 5 },
-    false,
-    signal,
-  )
-    .then(d => d.items)
-    .catch(() => null);
-  if (
-    previous &&
-    previous.asset.id_property === asset.id_property &&
-    previous.asset.id_equipamento === asset.id_equipamento
-  ) {
-    return { ...previous, asset, targets: await targets, checks: await checks };
-  }
-  const [picture, peers] = await Promise.all([
-    client
-      .from('properties')
-      .select('image_url')
-      .eq('id', asset.id_property)
-      .abortSignal(signal)
-      .maybeSingle(),
-    listPeers(asset, signal).catch(() => [asset]),
-  ]);
-  const photo = picture.data?.image_url ?? '';
+
+function useDirectory(asset: Asset | undefined, open: boolean) {
+  const property = asset?.id_property,
+    type = asset?.id_equipamento;
+  const [directory, set] = useState<{
+    property: string;
+    type: string;
+    rows: Awaited<ReturnType<typeof listPeers>> | null;
+  }>();
+
+  const rows =
+    directory && directory.property === property && directory.type === type
+      ? directory.rows
+      : undefined;
+  useEffect(() => {
+    if (!open || !property || !type || rows !== undefined) return;
+    const ctrl = new AbortController();
+    listPeers(property, type, ctrl.signal)
+      .catch(() => null)
+      .then(result => {
+        if (!ctrl.signal.aborted) set({ property, type, rows: result });
+      });
+    return () => ctrl.abort();
+  }, [open, property, type, rows]);
+  const peers = useMemo(
+    () =>
+      orderPeers(
+        (rows ?? []).filter(
+          p =>
+            p.id === asset?.id ||
+            !['INACTIVO', 'DADO DE BAJA'].includes(
+              p.estatus?.trim().toUpperCase() ?? '',
+            ),
+        ),
+      ),
+    [asset?.id, rows],
+  );
   return {
-    asset,
-    targets: await targets,
-    checks: await checks,
-    photo: /^https?:\/\//.test(photo) ? photo : '',
     peers,
+    loading: rows === undefined,
+    unavailable: rows === null,
+    retry: () => set(undefined),
+    update: (next: Asset) =>
+      set(d =>
+        d?.rows
+          ? { ...d, rows: d.rows.map(p => (p.id === next.id ? next : p)) }
+          : d,
+      ),
   };
 }
+
 export function EquipmentDetailView({
   embeddedBack,
   onReturn,
@@ -173,18 +191,23 @@ export function EquipmentDetailView({
         : path.split('/').filter(Boolean).at(-1)) ?? '';
   const historyOpen = search.get('historial') === '1';
   const [revision, refresh] = useState(0);
-  const previous = useRef<RecordSet | undefined>(undefined);
+  const panelId = useId();
+  const toggle = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const [exploring, explore] = useState(false);
+  const [page, setPage] = useState<number | null>(null);
 
   const [data, loaded] = useState<RecordSet>();
+  const { peers, loading, unavailable, retry, update } = useDirectory(
+    data?.asset,
+    open,
+  );
   const [error, failed] = useState(false);
 
   const [editing, edit] = useState(search.get('editar') === '1');
   const [settings, configure] = useState(false);
   const permissions = getGemaPermissions(user?.role ?? null);
   const admin = user?.role === 'SUPERADMIN';
-  const movement = useAssetMovement(id, admin);
+  const movement = useAssetMovement(id, admin && !isCheckingSession);
   function closeEditor() {
     edit(false);
     if (search.has('editar')) {
@@ -211,12 +234,34 @@ export function EquipmentDetailView({
   useEffect(() => {
     if (!allowed) return;
     const controller = new AbortController();
-    read(id, controller.signal, previous.current)
-      .then(v => {
-        if (!controller.signal.aborted) {
-          previous.current = v;
-          loaded(v);
-        }
+    const { signal } = controller;
+    const client = getSupabaseClient();
+    const checks = listAdminChecklistResponses(
+      client,
+      { assetId: id, page: 1, pageSize: 5 },
+      false,
+      signal,
+    )
+      .then(d => d.items)
+      .catch(() => null);
+    Promise.all([
+      getAdminEquipmentById(client, id, signal),
+      checklistChildren(id, signal).catch(() => null),
+    ])
+      .then(async ([asset, children]) => {
+        if (!asset?.id_property || !asset.id_equipamento)
+          throw Error('Activo no disponible');
+        const targets = children ? checklistTargets(asset, children) : null;
+        if (signal.aborted) return;
+        const image = asset.propertyImageUrl ?? '';
+        loaded({
+          asset,
+          targets,
+          photo: /^https?:\/\//.test(image) ? image : '',
+        });
+        const results = await checks;
+        if (!signal.aborted)
+          loaded(d => (d?.asset.id === id ? { ...d, checks: results } : d));
       })
       .catch(() => {
         if (!controller.signal.aborted) failed(true);
@@ -234,10 +279,10 @@ export function EquipmentDetailView({
       row = active.getBoundingClientRect();
     if (row.top < bounds.top || row.bottom > bounds.bottom)
       box.scrollTop += row.top - bounds.top - (bounds.height - row.height) / 2;
-  }, [currentId, open, filter, exploring]);
+  }, [currentId, open, filter, peers, page]);
   function go(nextId: string) {
-    if (editing) return;
-    setOpen(false);
+    if (editing || nextId === id) return;
+    setPage(null);
     failed(false);
     notify('');
     configure(false);
@@ -254,7 +299,9 @@ export function EquipmentDetailView({
         : 'smooth',
     });
   }
-  if (isCheckingSession || !allowed || !data)
+  if (isCheckingSession || (allowed && !data && !error))
+    return <EquipmentDetailLoading />;
+  if (!allowed || !data)
     return (
       <div className={s.root}>
         {error ? (
@@ -271,14 +318,12 @@ export function EquipmentDetailView({
               Volver a Activos
             </Link>
           </>
-        ) : !isCheckingSession && !allowed ? (
-          'Acceso restringido.'
         ) : (
-          'Cargando ficha…'
+          'Acceso restringido.'
         )}
       </div>
     );
-  const { asset, checks, peers, photo, targets } = data;
+  const { asset, checks, photo, targets } = data;
   const components = targets?.filter(t => t.id !== asset.id) ?? [];
   const plan = (
     <ChecklistPlan key={'plan-' + asset.id} asset={asset} targets={targets} />
@@ -315,20 +360,22 @@ export function EquipmentDetailView({
     ? peers.filter(p => fold(p.codigo + ' ' + place(p)).includes(term))
     : peers;
   const index = matches.findIndex(p => p.id === id);
+  const currentPage = Math.max(
+    0,
+    Math.min(
+      page ?? Math.floor(index / PAGE_SIZE),
+      Math.ceil(matches.length / PAGE_SIZE) - 1,
+    ),
+  );
+  const start = currentPage * PAGE_SIZE;
   const editor = editing && !waiting && permissions.canEditAssets && (
     <EquipmentForm
       key={e.id}
       asset={e}
       close={closeEditor}
       apply={next => {
-        const updated = {
-          ...data,
-          asset: next,
-          peers: peers.map(p => (p.id === next.id ? next : p)),
-        };
-        if (next.codigo !== asset.codigo) orderPeers(updated.peers);
-        previous.current = updated;
-        loaded(updated);
+        update(next);
+        loaded(d => d && { ...d, asset: next });
         closeEditor();
         onSaved?.();
         notify('Cambios guardados');
@@ -369,25 +416,16 @@ export function EquipmentDetailView({
         </button>
       )}
       <button
-        className={s.mobile}
+        type="button"
+        className={s.explore}
         aria-expanded={open}
-        onClick={() => setOpen(!open)}>
-        <span>{asset.equipmentName}</span>
-        <ChevronDown size={15} />
+        ref={toggle}
+        aria-controls={panelId}
+        onClick={() => setOpen(v => !v)}>
+        {open ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
+        {open ? 'Ocultar activos' : 'Mostrar activos'}
       </button>
-      {onReturn && (
-        <button
-          type="button"
-          className={s.explore}
-          aria-expanded={exploring}
-          onClick={() => explore(!exploring)}>
-          {exploring
-            ? 'Ocultar lista'
-            : asset.equipmentName + ' (' + peers.length + ')'}
-          <ChevronDown size={15} />
-        </button>
-      )}
-      {index >= 0 && (!onReturn || exploring || open) && (
+      {index >= 0 && open && (
         <nav aria-label="Recorrer activos">
           <button
             aria-label="Activo anterior"
@@ -423,41 +461,102 @@ export function EquipmentDetailView({
         </div>
       )}
       {nav}
-      <div className={s.workbench} data-focused={!!onReturn && !exploring}>
-        <aside className={s.directory} data-open={open}>
-          <div className={s.find}>
-            <h2>
-              {asset.equipmentName}
-              <small>
-                {filter ? matches.length + ' de ' : ''}
-                {peers.length}
-              </small>
-            </h2>
-            <label>
-              <Search size={16} />
-              <input
-                aria-label="Buscar activo"
-                placeholder="Código o ubicación"
-                type="search"
-                value={filter}
-                onChange={ev => query(ev.target.value)}
-              />
-            </label>
-          </div>
-          <div ref={directory} className={s.list}>
-            {!matches.length && <p className={s.empty}>Sin coincidencias</p>}
-            {matches.map(p => (
-              <button
-                key={p.id}
-                aria-pressed={p.id === id}
-                onClick={() => go(p.id)}>
-                <span>
-                  {p.codigo}
-                  <small>{place(p)}</small>
-                </span>
-                <ChevronRight size={15} />
-              </button>
-            ))}
+      <div className={s.workbench} data-focused={!open}>
+        <aside
+          id={panelId}
+          aria-label="Activos del mismo tipo e inmueble"
+          onKeyDown={event => {
+            if (event.key === 'Escape' && !filter) {
+              setOpen(false);
+              toggle.current?.focus({ preventScroll: true });
+            }
+          }}
+          className={s.rail}
+          aria-hidden={!open}
+          inert={!open}>
+          <div className={s.directory}>
+            {(open || peers.length > 0) && (
+              <>
+                <div className={s.find}>
+                  <h2>
+                    {asset.equipmentName}
+                    {!loading && !unavailable && (
+                      <small>
+                        {filter ? matches.length + ' de ' : ''}
+                        {peers.length}
+                      </small>
+                    )}
+                  </h2>
+                  <p className={s.scope}>{asset.propertyName}</p>
+                  <label>
+                    <Search size={16} />
+                    <input
+                      aria-label="Buscar activo"
+                      placeholder="Código o ubicación"
+                      type="search"
+                      value={filter}
+                      onChange={ev => {
+                        query(ev.target.value);
+                        setPage(null);
+                      }}
+                    />
+                  </label>
+                </div>
+                <div ref={directory} className={s.list}>
+                  {loading ? (
+                    <p className={s.empty} role="status">
+                      Cargando activos…
+                    </p>
+                  ) : unavailable ? (
+                    <button onClick={retry}>Reintentar carga</button>
+                  ) : (
+                    !matches.length && (
+                      <p className={s.empty}>Sin coincidencias</p>
+                    )
+                  )}
+                  {matches.slice(start, start + PAGE_SIZE).map(p => (
+                    <button
+                      key={p.id}
+                      aria-pressed={p.id === id}
+                      onClick={() => go(p.id)}>
+                      <span>
+                        {p.codigo}
+                        <small>{place(p)}</small>
+                      </span>
+                      <ChevronRight size={15} />
+                    </button>
+                  ))}
+                </div>
+                {matches.length > PAGE_SIZE && (
+                  <div className={s.pages}>
+                    <button
+                      type="button"
+                      aria-label="Página anterior"
+                      disabled={!currentPage}
+                      onClick={() => {
+                        setPage(currentPage - 1);
+                        directory.current?.scrollTo(0, 0);
+                      }}>
+                      <ChevronLeft size={16} />
+                    </button>
+                    <span>
+                      {start + 1}–{Math.min(matches.length, start + PAGE_SIZE)}{' '}
+                      de {matches.length}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Página siguiente"
+                      disabled={start + PAGE_SIZE >= matches.length}
+                      onClick={() => {
+                        setPage(currentPage + 1);
+                        directory.current?.scrollTo(0, 0);
+                      }}>
+                      <ChevronRight size={16} />
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
           </div>
         </aside>
         <div className={s.content}>
@@ -498,7 +597,7 @@ export function EquipmentDetailView({
             <RelatedAsset
               key={'link-' + asset.id}
               asset={asset}
-              event={movement}
+              event={waiting ? null : movement}
             />
             {components.length > 0 && (
               <section className={s.paper}>
@@ -512,7 +611,8 @@ export function EquipmentDetailView({
                 ))}
               </section>
             )}
-            {(!components.length || checks?.length !== 0) && (
+            {(!components.length ||
+              (checks !== undefined && checks?.length !== 0)) && (
               <Checks
                 key={'checks-' + e.id}
                 asset={e}
@@ -764,7 +864,7 @@ function Checks({
   checks,
 }: {
   asset: Asset;
-  checks: Inspection[] | null;
+  checks?: Inspection[] | null;
   parent: boolean;
 }) {
   const latest = checks?.[0];
@@ -773,7 +873,7 @@ function Checks({
     a => !a.status_ok && a.observacion,
   )?.observacion;
   return (
-    <section className={s.paper}>
+    <section className={s.paper} aria-busy={checks === undefined}>
       <div className={s.caption}>
         <h2>
           {parent
@@ -796,9 +896,11 @@ function Checks({
       </div>
       {!latest ? (
         <p className={s.empty}>
-          {checks
-            ? 'Sin checklists registrados'
-            : 'No se pudieron consultar los checklists.'}
+          {checks === undefined
+            ? 'Consultando…'
+            : checks
+              ? 'Sin checklists registrados'
+              : 'No se pudieron consultar los checklists.'}
         </p>
       ) : (
         <>

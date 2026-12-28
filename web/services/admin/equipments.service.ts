@@ -33,6 +33,7 @@ type AdminEquipmentRawRow = EquipmentQueryRow & {
 };
 
 type AdminPropertyDetailRow = {
+  image_url?: string | null;
   id?: string | null;
   name?: string | null;
   code?: string | null;
@@ -969,35 +970,35 @@ export async function listAdminEquipmentsForQr(
 export async function getAdminEquipmentById(
   supabase: SupabaseClient,
   equipmentId: string,
-): Promise<AdminEquipmentDetailRow | null> {
-  const { data, error } = await supabase
+  signal?: AbortSignal,
+): Promise<
+  (AdminEquipmentDetailRow & { propertyImageUrl: string | null }) | null
+> {
+  const query = supabase
     .from('equipos')
-    .select('*, properties!inner(id)')
-    .eq('id', equipmentId)
-    .maybeSingle();
-
+    .select(
+      `
+      *,
+      properties!inner(id,name,code,city,address,maintenance_priority,is_active,image_url),
+      equipamentos(nombre,abreviatura,Frecuencia,sistemas(nombre))
+    `,
+    )
+    .eq('id', equipmentId);
+  if (signal) query.abortSignal(signal);
+  const { data, error } = await query.maybeSingle<
+    AdminEquipmentRawRow & {
+      properties: AdminPropertyDetailRow;
+      equipamentos: {
+        nombre: string | null;
+        abreviatura: string | null;
+        Frecuencia: string | null;
+        sistemas: { nombre: string | null } | null;
+      } | null;
+    }
+  >();
   if (error) throw error;
   if (!data) return null;
-
-  const row = data as AdminEquipmentRawRow;
-  const [propertyResult, equipmentTypes] = await Promise.all([
-    row.id_property
-      ? supabase
-          .from('properties')
-          .select('*')
-          .eq('id', row.id_property)
-          .maybeSingle()
-      : Promise.resolve({ data: null, error: null }),
-    listAdminEquipmentTypes(supabase),
-  ]);
-
-  if (propertyResult.error) throw propertyResult.error;
-
-  const property = propertyResult.data as AdminPropertyDetailRow | null;
-  const equipmentType = row.id_equipamento
-    ? equipmentTypes.find(item => item.id === row.id_equipamento)
-    : null;
-
+  const { properties: property, equipamentos: equipmentType, ...row } = data;
   return {
     id: row.id,
     id_property: row.id_property,
@@ -1014,6 +1015,7 @@ export async function getAdminEquipmentById(
     updated: row.updated ?? null,
     created_by: row.created_by ?? null,
     updated_by: row.updated_by ?? null,
+    propertyImageUrl: property.image_url ?? null,
     propertyName: property?.name ?? 'Sin inmueble',
     propertyCode: property?.code ?? null,
     propertyCity: property?.city ?? null,
@@ -1022,8 +1024,10 @@ export async function getAdminEquipmentById(
     propertyIsActive: property?.is_active ?? null,
     equipmentName: equipmentType?.nombre ?? 'Sin tipo',
     equipmentAbbreviation: equipmentType?.abreviatura ?? null,
-    equipmentFrequency: equipmentType?.frecuencia ?? null,
-    systemName: equipmentType?.systemName ?? null,
+    equipmentFrequency: equipmentType?.Frecuencia ?? null,
+    systemName: equipmentType
+      ? (equipmentType.sistemas?.nombre ?? 'Sin especialidad')
+      : null,
     rawData: row,
   };
 }

@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { useAdminSession } from '@/hooks/auth/use-admin-session';
 import dynamic from 'next/dynamic';
+import { EquipmentDetailLoading } from '@/components/admin/equipment-detail/loading';
 import { useSearchParams } from 'next/navigation';
 import { getSupabaseClient } from '@/lib/supabase-browser';
 import Link from 'next/link';
@@ -91,11 +92,7 @@ const Detail = dynamic(
       m => m.EquipmentDetailView,
     ),
   {
-    loading: () => (
-      <p role="status" className="p-6">
-        Cargando ficha…
-      </p>
-    ),
+    loading: EquipmentDetailLoading,
   },
 );
 
