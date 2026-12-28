@@ -1,9 +1,17 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { categoryName } from '@/lib/checklist-components';
-import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import { EquipmentDetailView } from '@/components/admin/equipment-detail-view';
 import { EquipmentExcelTable } from '@/components/admin/equipment-excel-table';
 import { ViewModeToggle } from '@/components/admin/view-mode-toggle';
@@ -34,12 +42,7 @@ import {
   updateAdminEquipmentTypeImage,
 } from '@/services/admin/equipment-types.service';
 import { getAdminProperty } from '@/services/admin/properties.service';
-import { getAdminEquipmentById } from '@/services/admin/equipments.service';
-import type {
-  AdminEquipmentTypeRow,
-  AdminPropertyRow,
-  AdminEquipmentDetailRow,
-} from '@/types/admin';
+import type { AdminEquipmentTypeRow, AdminPropertyRow } from '@/types/admin';
 import { uploadEquipmentTypePhoto } from '@/utils/upload-image';
 
 // Curated system images mapping function
@@ -165,7 +168,7 @@ interface DBEquipo {
   ubicacion: string | null;
   detalle_ubicacion: string | null;
   estatus: string | null;
-  equipment_detail?: any;
+  equipment_detail?: Record<string, unknown> | null;
 }
 
 interface DynamicColumn {
@@ -264,13 +267,24 @@ function getDynamicColumns(equipos: DBEquipo[]): DynamicColumn[] {
   }));
 }
 
-
-
 function SpecialtyDetailContent() {
+  const { propertyId, typeId } = useParams<{
+    propertyId: string;
+    typeId: string;
+  }>();
+  const selected = useSearchParams().get('equipmentId');
+  if (selected) {
+    return (
+      <EquipmentDetailView
+        embeddedBack={`/admin/inmuebles/${propertyId}/especialidad/${typeId}`}
+      />
+    );
+  }
+  return <SpecialtyList />;
+}
+
+function SpecialtyList() {
   const params = useParams<{ propertyId: string; typeId: string }>();
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const equipmentIdParam = searchParams.get('equipmentId');
 
   const [property, setProperty] = useState<AdminPropertyRow | null>(null);
   const [equipmentType, setEquipmentType] =
@@ -280,7 +294,7 @@ function SpecialtyDetailContent() {
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [selectedTipo, setSelectedTipo] = useState('');
-  const [selectedSubtipo, setSelectedSubtipo] = useState('');
+  const [subtipo, setSelectedSubtipo] = useState('');
 
   const abbreviation = equipmentType?.abreviatura;
   const getEquipoTipo = useCallback(
@@ -288,7 +302,9 @@ function SpecialtyDetailContent() {
     [abbreviation],
   );
 
-  const getEquipoSubtipo = (detail: any): string | undefined => {
+  const getEquipoSubtipo = (
+    detail?: Record<string, unknown> | null,
+  ): string | undefined => {
     if (!detail || typeof detail !== 'object') return undefined;
     const rawSubtipo =
       detail.subtipo ||
@@ -302,22 +318,6 @@ function SpecialtyDetailContent() {
       ? rawSubtipo.trim()
       : undefined;
   };
-
-  const filteredEquipos = useMemo(() => {
-    return equipos.filter(equipo => {
-      const detail = equipo.equipment_detail;
-      const t = getEquipoTipo(detail);
-      const st = getEquipoSubtipo(detail);
-
-      if (selectedTipo && t !== selectedTipo) return false;
-      if (selectedSubtipo && st !== selectedSubtipo) return false;
-      return true;
-    });
-  }, [equipos, selectedTipo, selectedSubtipo, getEquipoTipo]);
-
-  const dynamicColumns = useMemo(() => {
-    return getDynamicColumns(filteredEquipos);
-  }, [filteredEquipos]);
 
   const distinctTipos = useMemo(() => {
     const types = new Set<string>();
@@ -341,15 +341,23 @@ function SpecialtyDetailContent() {
     return Array.from(subtypes).sort((a, b) => a.localeCompare(b));
   }, [equipos, selectedTipo, getEquipoTipo]);
 
-  useEffect(() => {
-    if (
-      selectedSubtipo &&
-      distinctSubtipos.length > 0 &&
-      !distinctSubtipos.includes(selectedSubtipo)
-    ) {
-      setSelectedSubtipo('');
-    }
-  }, [distinctSubtipos, selectedSubtipo]);
+  const selectedSubtipo = distinctSubtipos.includes(subtipo) ? subtipo : '';
+
+  const filteredEquipos = useMemo(() => {
+    return equipos.filter(equipo => {
+      const detail = equipo.equipment_detail;
+      const t = getEquipoTipo(detail);
+      const st = getEquipoSubtipo(detail);
+
+      if (selectedTipo && t !== selectedTipo) return false;
+      if (selectedSubtipo && st !== selectedSubtipo) return false;
+      return true;
+    });
+  }, [equipos, selectedTipo, selectedSubtipo, getEquipoTipo]);
+
+  const dynamicColumns = useMemo(() => {
+    return getDynamicColumns(filteredEquipos);
+  }, [filteredEquipos]);
 
   const handleTipoChangeInmueble = (newTipo: string) => {
     setSelectedTipo(newTipo);
@@ -428,7 +436,10 @@ function SpecialtyDetailContent() {
         if (!isMounted) return;
 
         setProperty(propRes);
-        setEquipmentType({ ...currentType, nombre: categoryName(currentType.nombre) });
+        setEquipmentType({
+          ...currentType,
+          nombre: categoryName(currentType.nombre),
+        });
         setEquipos((equiposData ?? []) as DBEquipo[]);
       } catch (error) {
         if (isMounted) {
@@ -567,190 +578,184 @@ function SpecialtyDetailContent() {
         </span>
       </header>
 
-      {equipmentIdParam ? (
-        <EquipmentDetailSection
-          equipmentId={equipmentIdParam}
-          onBack={() =>
-            router.push(
-              `/admin/inmuebles/${property.id}/especialidad/${equipmentType.id}`,
-            )
-          }
-        />
-      ) : (
-        <div className="grid gap-5">
-          <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-            <div className="relative min-h-[220px] overflow-hidden bg-slate-950">
-              <img
-                src={
-                  equipmentType.image_url ||
-                  getSystemImage(equipmentType.systemName)
-                }
-                alt={equipmentType.nombre}
-                className="absolute inset-0 h-full w-full object-cover opacity-45"
-              />
-              <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(132,204,22,0.35),transparent_34%),linear-gradient(135deg,rgba(4,18,14,0.96),rgba(12,60,46,0.78))]" />
+      <div className="grid gap-5">
+        <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+          <div className="relative min-h-[220px] overflow-hidden bg-slate-950">
+            <Image
+              fill
+              unoptimized
+              src={
+                equipmentType.image_url ||
+                getSystemImage(equipmentType.systemName)
+              }
+              alt={equipmentType.nombre}
+              className="absolute inset-0 h-full w-full object-cover opacity-45"
+            />
+            <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(132,204,22,0.35),transparent_34%),linear-gradient(135deg,rgba(4,18,14,0.96),rgba(12,60,46,0.78))]" />
 
-              {/* Banner Photo Upload Button */}
-              <button
-                type="button"
-                onClick={() => eqFileInputRef.current?.click()}
-                disabled={isSaving}
-                className="absolute top-5 right-5 z-20 flex items-center gap-2 rounded-xl bg-black/55 px-4 py-2.5 text-xs font-black text-white hover:bg-black/75 transition shadow border border-white/10 backdrop-blur-md">
-                {isSaving ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    <span>Procesando...</span>
-                  </>
-                ) : (
-                  <>
-                    <Camera className="h-3.5 w-3.5" />
-                    <span>Cambiar Foto</span>
-                  </>
-                )}
-              </button>
+            {/* Banner Photo Upload Button */}
+            <button
+              type="button"
+              onClick={() => eqFileInputRef.current?.click()}
+              disabled={isSaving}
+              className="absolute top-5 right-5 z-20 flex items-center gap-2 rounded-xl bg-black/55 px-4 py-2.5 text-xs font-black text-white hover:bg-black/75 transition shadow border border-white/10 backdrop-blur-md">
+              {isSaving ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span>Procesando...</span>
+                </>
+              ) : (
+                <>
+                  <Camera className="h-3.5 w-3.5" />
+                  <span>Cambiar Foto</span>
+                </>
+              )}
+            </button>
 
-              <div className="relative grid gap-5 px-5 pb-6 pt-20 text-white lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
-                <div className="grid gap-3">
-                  <div className="flex flex-wrap items-center gap-2 text-[10px] font-black uppercase tracking-widest text-emerald-100/90">
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 backdrop-blur">
-                      <SystemIcon systemName={equipmentType.systemName} className="h-3.5 w-3.5 text-emerald-400" />
-                      <span>{equipmentType.systemName}</span>
-                    </span>
-                    <span className="rounded-full border border-emerald-500/30 bg-emerald-950/70 px-3 py-1 text-emerald-200">
-                      {equipmentType.frecuencia || 'Sin frecuencia'}
-                    </span>
-                  </div>
-                  <div>
-                    <h2 className="m-0 text-2xl font-black leading-tight tracking-[-0.04em] md:text-3xl">
-                      {equipmentType.nombre}
-                    </h2>
-                    <p className="m-0 mt-2 max-w-2xl text-sm font-semibold leading-relaxed text-white/75">
-                      Activos de esta especialidad dentro de {property.name}.
-                    </p>
-                  </div>
+            <div className="relative grid gap-5 px-5 pb-6 pt-20 text-white lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
+              <div className="grid gap-3">
+                <div className="flex flex-wrap items-center gap-2 text-[10px] font-black uppercase tracking-widest text-emerald-100/90">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 backdrop-blur">
+                    <SystemIcon
+                      systemName={equipmentType.systemName}
+                      className="h-3.5 w-3.5 text-emerald-400"
+                    />
+                    <span>{equipmentType.systemName}</span>
+                  </span>
+                  <span className="rounded-full border border-emerald-500/30 bg-emerald-950/70 px-3 py-1 text-emerald-200">
+                    {equipmentType.frecuencia || 'Sin frecuencia'}
+                  </span>
                 </div>
-
-                <div className="grid grid-cols-2 gap-3 md:min-w-[260px]">
-                  <div className="rounded-2xl border border-white/10 bg-white/10 p-4 backdrop-blur-md">
-                    <strong className="block text-2xl font-black leading-none">
-                      {equipos.length.toLocaleString('en-US')}
-                    </strong>
-                    <span className="mt-1 block text-[10px] font-black uppercase tracking-wider text-white/60">
-                      Activos
-                    </span>
-                  </div>
-                  <div className="rounded-2xl border border-white/10 bg-white/10 p-4 backdrop-blur-md">
-                    <strong className="block text-2xl font-black leading-none">
-                      {equipmentType.abreviatura || 'N/A'}
-                    </strong>
-                    <span className="mt-1 block text-[10px] font-black uppercase tracking-wider text-white/60">
-                      Código tipo
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="grid gap-4 p-5">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
                 <div>
-                  <h3 className="m-0 text-base font-black text-slate-950">
-                    Equipos registrados
-                  </h3>
-                  <p className="m-0 mt-0.5 text-xs font-semibold text-slate-500">
-                    Lista filtrada por inmueble y tipo de equipo.
+                  <h2 className="m-0 text-2xl font-black leading-tight tracking-[-0.04em] md:text-3xl">
+                    {equipmentType.nombre}
+                  </h2>
+                  <p className="m-0 mt-2 max-w-2xl text-sm font-semibold leading-relaxed text-white/75">
+                    Activos de esta especialidad dentro de {property.name}.
                   </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-3">
-                  {/* Selector de Layout Modular */}
-                  <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
+              </div>
 
-                  {showTipoFilter && distinctTipos.length > 0 && (
-                    <div className="w-full min-w-0 sm:w-[180px]">
-                      <SearchableSelect
-                        value={selectedTipo}
-                        options={tipoOptions}
-                        onChange={handleTipoChangeInmueble}
-                        placeholder="Todos los tipos"
-                      />
-                    </div>
-                  )}
-                  {selectedTipo && distinctSubtipos.length > 0 && (
-                    <div className="w-full min-w-0 sm:w-[180px]">
-                      <SearchableSelect
-                        value={selectedSubtipo}
-                        options={subtipoOptions}
-                        onChange={setSelectedSubtipo}
-                        placeholder="Todos los subtipos"
-                      />
-                    </div>
-                  )}
-                  <span className="rounded-full bg-emerald-50 px-3 py-1 text-[10px] font-black uppercase tracking-wider text-emerald-800 ring-1 ring-emerald-100">
-                    {property.code || property.name}
+              <div className="grid grid-cols-2 gap-3 md:min-w-[260px]">
+                <div className="rounded-2xl border border-white/10 bg-white/10 p-4 backdrop-blur-md">
+                  <strong className="block text-2xl font-black leading-none">
+                    {equipos.length.toLocaleString('en-US')}
+                  </strong>
+                  <span className="mt-1 block text-[10px] font-black uppercase tracking-wider text-white/60">
+                    Activos
+                  </span>
+                </div>
+                <div className="rounded-2xl border border-white/10 bg-white/10 p-4 backdrop-blur-md">
+                  <strong className="block text-2xl font-black leading-none">
+                    {equipmentType.abreviatura || 'N/A'}
+                  </strong>
+                  <span className="mt-1 block text-[10px] font-black uppercase tracking-wider text-white/60">
+                    Código tipo
                   </span>
                 </div>
               </div>
-
-              {equipos.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/50 p-8 text-center text-slate-500 font-semibold shadow-inner">
-                  No se encontraron equipos registrados para esta especialidad.
-                </div>
-              ) : (
-                <>
-                  {filteredEquipos.length === 0 ? (
-                    <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/50 p-8 text-center text-slate-500 font-semibold shadow-inner animate-in fade-in duration-200">
-                      No se encontraron equipos que coincidan con el tipo
-                      seleccionado.
-                    </div>
-                  ) : viewMode === 'grid' ? (
-                    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,250px),1fr))] gap-3 animate-in fade-in duration-200">
-                      {filteredEquipos.map(equipo => (
-                        <Link
-                          key={equipo.id}
-                          href={`/admin/inmuebles/${property.id}/especialidad/${equipmentType.id}?equipmentId=${equipo.id}`}
-                          className="group block rounded-2xl border border-slate-200 bg-slate-50/60 p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-200 hover:bg-white hover:shadow-md text-left no-underline">
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-emerald-800 ring-1 ring-slate-200 transition group-hover:ring-emerald-200">
-                              <Cpu className="h-5 w-5" />
-                            </div>
-                            <span className="rounded-full bg-white px-2.5 py-1 text-[9px] font-black uppercase tracking-wider text-slate-500 ring-1 ring-slate-200">
-                              {equipo.estatus || 'Sin estado'}
-                            </span>
-                          </div>
-                          <div className="mt-4 grid gap-2">
-                            <strong className="text-sm font-black text-slate-950">
-                              {equipo.codigo || 'Sin código'}
-                            </strong>
-                            <div className="grid gap-1 text-[11px] font-semibold text-slate-500">
-                              <span className="inline-flex items-center gap-1.5">
-                                <MapPin className="h-3.5 w-3.5 text-slate-400" />
-                                {formatUbicacion(equipo.ubicacion)}
-                              </span>
-                              {equipo.detalle_ubicacion ? (
-                                <span className="inline-flex items-start gap-1.5">
-                                  <Info className="mt-0.5 h-3.5 w-3.5 text-slate-400" />
-                                  {equipo.detalle_ubicacion}
-                                </span>
-                              ) : null}
-                            </div>
-                          </div>
-                        </Link>
-                      ))}
-                    </div>
-                  ) : (
-                    <EquipmentExcelTable
-                      equipos={filteredEquipos}
-                      propertyId={property.id}
-                      equipmentTypeId={equipmentType.id}
-                      dynamicColumns={dynamicColumns}
-                    />
-                  )}
-                </>
-              )}
             </div>
           </div>
+
+          <div className="grid gap-4 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+              <div>
+                <h3 className="m-0 text-base font-black text-slate-950">
+                  Equipos registrados
+                </h3>
+                <p className="m-0 mt-0.5 text-xs font-semibold text-slate-500">
+                  Lista filtrada por inmueble y tipo de equipo.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                {/* Selector de Layout Modular */}
+                <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
+
+                {showTipoFilter && distinctTipos.length > 0 && (
+                  <div className="w-full min-w-0 sm:w-[180px]">
+                    <SearchableSelect
+                      value={selectedTipo}
+                      options={tipoOptions}
+                      onChange={handleTipoChangeInmueble}
+                      placeholder="Todos los tipos"
+                    />
+                  </div>
+                )}
+                {selectedTipo && distinctSubtipos.length > 0 && (
+                  <div className="w-full min-w-0 sm:w-[180px]">
+                    <SearchableSelect
+                      value={selectedSubtipo}
+                      options={subtipoOptions}
+                      onChange={setSelectedSubtipo}
+                      placeholder="Todos los subtipos"
+                    />
+                  </div>
+                )}
+                <span className="rounded-full bg-emerald-50 px-3 py-1 text-[10px] font-black uppercase tracking-wider text-emerald-800 ring-1 ring-emerald-100">
+                  {property.code || property.name}
+                </span>
+              </div>
+            </div>
+
+            {equipos.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/50 p-8 text-center text-slate-500 font-semibold shadow-inner">
+                No se encontraron equipos registrados para esta especialidad.
+              </div>
+            ) : (
+              <>
+                {filteredEquipos.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/50 p-8 text-center text-slate-500 font-semibold shadow-inner animate-in fade-in duration-200">
+                    No se encontraron equipos que coincidan con el tipo
+                    seleccionado.
+                  </div>
+                ) : viewMode === 'grid' ? (
+                  <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,250px),1fr))] gap-3 animate-in fade-in duration-200">
+                    {filteredEquipos.map(equipo => (
+                      <Link
+                        key={equipo.id}
+                        href={`/admin/inmuebles/${property.id}/especialidad/${equipmentType.id}?equipmentId=${equipo.id}`}
+                        className="group block rounded-2xl border border-slate-200 bg-slate-50/60 p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-200 hover:bg-white hover:shadow-md text-left no-underline">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-emerald-800 ring-1 ring-slate-200 transition group-hover:ring-emerald-200">
+                            <Cpu className="h-5 w-5" />
+                          </div>
+                          <span className="rounded-full bg-white px-2.5 py-1 text-[9px] font-black uppercase tracking-wider text-slate-500 ring-1 ring-slate-200">
+                            {equipo.estatus || 'Sin estado'}
+                          </span>
+                        </div>
+                        <div className="mt-4 grid gap-2">
+                          <strong className="text-sm font-black text-slate-950">
+                            {equipo.codigo || 'Sin código'}
+                          </strong>
+                          <div className="grid gap-1 text-[11px] font-semibold text-slate-500">
+                            <span className="inline-flex items-center gap-1.5">
+                              <MapPin className="h-3.5 w-3.5 text-slate-400" />
+                              {formatUbicacion(equipo.ubicacion)}
+                            </span>
+                            {equipo.detalle_ubicacion ? (
+                              <span className="inline-flex items-start gap-1.5">
+                                <Info className="mt-0.5 h-3.5 w-3.5 text-slate-400" />
+                                {equipo.detalle_ubicacion}
+                              </span>
+                            ) : null}
+                          </div>
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+                ) : (
+                  <EquipmentExcelTable
+                    equipos={filteredEquipos}
+                    propertyId={property.id}
+                    equipmentTypeId={equipmentType.id}
+                    dynamicColumns={dynamicColumns}
+                  />
+                )}
+              </>
+            )}
+          </div>
         </div>
-      )}
+      </div>
 
       {/* Hidden file inputs always mounted on the DOM */}
       <input
@@ -761,68 +766,6 @@ function SpecialtyDetailContent() {
         className="hidden"
       />
     </main>
-  );
-}
-
-interface EquipmentDetailSectionProps {
-  equipmentId: string;
-  onBack: () => void;
-}
-
-function EquipmentDetailSection({
-  equipmentId,
-  onBack,
-}: EquipmentDetailSectionProps) {
-  const [equipment, setEquipment] = useState<AdminEquipmentDetailRow | null>(
-    null,
-  );
-  const [isLoading, setIsLoading] = useState(true);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  useEffect(() => {
-    let isMounted = true;
-
-    async function loadEquipment() {
-      try {
-        setIsLoading(true);
-        setErrorMessage(null);
-        const supabase = getSupabaseClient();
-        const result = await getAdminEquipmentById(supabase, equipmentId);
-
-        if (isMounted) setEquipment(result);
-      } catch (error) {
-        if (isMounted) {
-          setErrorMessage(
-            error instanceof Error
-              ? error.message
-              : 'No se pudo cargar el activo',
-          );
-        }
-      } finally {
-        if (isMounted) setIsLoading(false);
-      }
-    }
-
-    void loadEquipment();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [equipmentId]);
-
-  // Reset scroll to top when equipmentId changes to avoid initial scroll jump
-  useEffect(() => {
-    window.scrollTo({ top: 0 });
-  }, [equipmentId]);
-
-  return (
-    <EquipmentDetailView
-      equipment={equipment}
-      isLoading={isLoading}
-      errorMessage={errorMessage}
-      onBackClick={onBack}
-      backText="Volver a la lista de activos"
-    />
   );
 }
 

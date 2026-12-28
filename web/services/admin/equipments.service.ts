@@ -12,11 +12,14 @@ import type {
   AdminPropertyRow,
 } from '@/types/admin';
 
-import {
-  type EquipmentQueryRow,
-} from './admin-query-helpers';
+import { type EquipmentQueryRow } from './admin-query-helpers';
 import { listAdminEquipmentProperties } from './properties.service';
 import { listAdminEquipmentTypes } from './equipment-types.service';
+
+type EquipmentClassification = {
+  equipment_detail: Record<string, unknown> | null;
+  equipamentos: { abreviatura: string | null } | null;
+};
 
 type AdminEquipmentRawRow = EquipmentQueryRow & {
   equipment_detail?: unknown;
@@ -153,7 +156,10 @@ export async function getEquipmentDetailFilterOptions(
       .select('equipment_detail')
       .not('equipment_detail', 'is', null)
       .range(pageNum * pageSize, pageNum * pageSize + pageSize - 1);
-    query = query.in('id_property', propertyScope.ids.length ? propertyScope.ids : [EMPTY_UUID]);
+    query = query.in(
+      'id_property',
+      propertyScope.ids.length ? propertyScope.ids : [EMPTY_UUID],
+    );
 
     if (filters?.propertyIds?.length) {
       query = query.in('id_property', filters.propertyIds);
@@ -256,7 +262,10 @@ export async function getDistinctEquipmentDetailTypes(
       .not('equipment_detail', 'is', null)
       .order('id')
       .range(fromIdx, toIdx);
-    query = query.in('id_property', propertyScope.ids.length ? propertyScope.ids : [EMPTY_UUID]);
+    query = query.in(
+      'id_property',
+      propertyScope.ids.length ? propertyScope.ids : [EMPTY_UUID],
+    );
 
     if (filters?.propertyIds?.length) {
       query = query.in('id_property', filters.propertyIds);
@@ -275,14 +284,17 @@ export async function getDistinctEquipmentDetailTypes(
       query = query.eq('id_equipamento', filters.equipmentTypeId);
     }
 
-    const { data, error } = await query;
+    const { data, error } = await query.returns<EquipmentClassification[]>();
     if (error) throw error;
 
     if (data && data.length > 0) {
-      data.forEach((item: any) => {
+      data.forEach(item => {
         const detail = item?.equipment_detail;
         if (detail && typeof detail === 'object') {
-          const rawTipo = getEquipmentDetailType(detail, item.equipamentos?.abreviatura);
+          const rawTipo = getEquipmentDetailType(
+            detail,
+            item.equipamentos?.abreviatura,
+          );
           if (typeof rawTipo === 'string') {
             const trimmed = rawTipo.trim();
             if (trimmed) {
@@ -352,14 +364,17 @@ export async function getDistinctEquipmentDetailSubtypes(
       query = query.eq('id_equipamento', filters.equipmentTypeId);
     }
 
-    const { data, error } = await query;
+    const { data, error } = await query.returns<EquipmentClassification[]>();
     if (error) throw error;
 
     if (data && data.length > 0) {
-      data.forEach((item: any) => {
+      data.forEach(item => {
         const detail = item?.equipment_detail;
         if (detail && typeof detail === 'object') {
-          const rawTipo = getEquipmentDetailType(detail, item.equipamentos?.abreviatura);
+          const rawTipo = getEquipmentDetailType(
+            detail,
+            item.equipamentos?.abreviatura,
+          );
           if (filters?.tipo && rawTipo !== filters.tipo) {
             return;
           }
@@ -1013,26 +1028,55 @@ export async function getAdminEquipmentById(
   };
 }
 
+/** Guarda únicamente los campos editados si la ficha sigue en la misma versión. */
 export async function updateAdminEquipment(
   supabase: SupabaseClient,
-  equipmentId: string,
-  updates: Partial<{
-    codigo: string | null;
-    ubicacion: string | null;
-    detalle_ubicacion: string | null;
-    estatus: string | null;
-    config: boolean | null;
-    equipment_detail: unknown;
-  }>,
-): Promise<void> {
-  const { error } = await supabase
-    .from('equipos')
-    .update(updates)
-    .eq('id', equipmentId);
-
+  original: AdminEquipmentDetailRow,
+  next: AdminEquipmentDetailRow,
+): Promise<AdminEquipmentDetailRow> {
+  const updates: Partial<
+    Pick<
+      AdminEquipmentDetailRow,
+      'codigo' | 'ubicacion' | 'detalle_ubicacion' | 'equipment_detail'
+    >
+  > = {};
+  if (next.codigo !== original.codigo)
+    updates.codigo = next.codigo?.trim().toUpperCase() || null;
+  if (next.ubicacion !== original.ubicacion)
+    updates.ubicacion = next.ubicacion || null;
+  if (next.detalle_ubicacion !== original.detalle_ubicacion)
+    updates.detalle_ubicacion = next.detalle_ubicacion?.trim() || null;
+  if (
+    JSON.stringify(next.equipment_detail) !==
+    JSON.stringify(original.equipment_detail)
+  )
+    updates.equipment_detail = next.equipment_detail;
+  if (!Object.keys(updates).length) return original;
+  const query = supabase.from('equipos').update(updates).eq('id', original.id);
+  const version = original.updated_at;
+  const { data, error } = await (
+    version ? query.eq('updated_at', version) : query.is('updated_at', null)
+  )
+    .select(
+      'codigo,ubicacion,detalle_ubicacion,equipment_detail,updated_at,updated_by',
+    )
+    .maybeSingle();
   if (error) {
-    throw error;
+    if (error.code === '23505')
+      throw Error('Ese código ya está registrado. Elige otro código.');
+    if (error.code === '42501')
+      throw Error('No tienes permiso para editar este activo.');
+    if (error.code === '22001')
+      throw Error('El código o la ubicación superan el tamaño permitido.');
+    throw Error(
+      'No se pudo guardar la ficha. Revisa los datos e inténtalo nuevamente.',
+    );
   }
+  if (!data)
+    throw Error(
+      'La ficha cambió o ya no tienes acceso. Recarga la página antes de volver a editar.',
+    );
+  return { ...original, ...data, rawData: { ...original.rawData, ...data } };
 }
 
 export async function listAdminEquipmentsForExport(
@@ -1247,7 +1291,7 @@ export async function listAdminEquipmentsForExport(
     const { data, error } = await query.range(from, from + batchSize - 1);
     if (error) throw error;
 
-    const rows = (data ?? []).map((item: any) => {
+    const rows = (data ?? []).map(item => {
       const property = item.id_property
         ? propertiesById.get(item.id_property)
         : null;
@@ -1261,11 +1305,11 @@ export async function listAdminEquipmentsForExport(
 
       const tipo = getEquipmentDetailType(detail, equipmentType?.abreviatura);
       const rawSubtipo = detail
-        ? (detail.subtipo ||
-           detail.sub_tipo ||
-           (detail.tipo && detail.tipo !== detail.tipo_bomba
-             ? detail.tipo_bomba
-             : null))
+        ? detail.subtipo ||
+          detail.sub_tipo ||
+          (detail.tipo && detail.tipo !== detail.tipo_bomba
+            ? detail.tipo_bomba
+            : null)
         : null;
 
       return {
@@ -1307,24 +1351,28 @@ export function summarizeComponents(
   const parts: string[] = [];
 
   if (Array.isArray(detail.itgs) && detail.itgs.length > 0) {
-    const itgSummaries = detail.itgs.map((itg: any, index: number) => {
-      const label = itg.prefijo || `ITG-${index + 1}`;
-      const amp = itg.amperaje ? `${itg.amperaje}A` : '';
-      const phases = itg.fases ? `${itg.fases}F` : '';
-      const specs = [phases, amp].filter(Boolean).join(' ');
-      const itmCount = Array.isArray(itg.itms) ? itg.itms.length : 0;
-      const feeds = itg.suministra ? ` [${itg.suministra}]` : '';
-      return `${label}${specs ? ` (${specs})` : ''}${feeds}: ${itmCount} ITMs`;
-    });
+    const itgSummaries = detail.itgs.map(
+      (itg: Record<string, unknown>, index: number) => {
+        const label = itg.prefijo || `ITG-${index + 1}`;
+        const amp = itg.amperaje ? `${itg.amperaje}A` : '';
+        const phases = itg.fases ? `${itg.fases}F` : '';
+        const specs = [phases, amp].filter(Boolean).join(' ');
+        const itmCount = Array.isArray(itg.itms) ? itg.itms.length : 0;
+        const feeds = itg.suministra ? ` [${itg.suministra}]` : '';
+        return `${label}${specs ? ` (${specs})` : ''}${feeds}: ${itmCount} ITMs`;
+      },
+    );
     parts.push(`ITGs: ${itgSummaries.join('; ')}`);
   }
 
   if (Array.isArray(detail.componentes) && detail.componentes.length > 0) {
-    const compSummaries = detail.componentes.map((comp: any) => {
-      const type = comp.tipo || 'Componente';
-      const count = Array.isArray(comp.items) ? comp.items.length : 0;
-      return `${type} (${count})`;
-    });
+    const compSummaries = detail.componentes.map(
+      (comp: Record<string, unknown>) => {
+        const type = comp.tipo || 'Componente';
+        const count = Array.isArray(comp.items) ? comp.items.length : 0;
+        return `${type} (${count})`;
+      },
+    );
     parts.push(`Componentes: ${compSummaries.join(', ')}`);
   }
 
@@ -1336,7 +1384,12 @@ export function summarizeComponents(
       detail.condiciones_especiales as Record<string, boolean>,
     )
       .filter(([, val]) => val === true)
-      .map(([key]) => key.replace(/([A-Z])/g, ' $1').replace(/_/g, ' ').trim());
+      .map(([key]) =>
+        key
+          .replace(/([A-Z])/g, ' $1')
+          .replace(/_/g, ' ')
+          .trim(),
+      );
     if (active.length > 0) {
       parts.push(`Condiciones: ${active.join(', ')}`);
     }
@@ -1388,7 +1441,8 @@ export function extractTechnicalDetails(
     detail.refrigerante || detail.tipo_refrigerante,
   );
   result['tiene_vdf'] = getBoolStr(
-    detail.tiene_vdf ?? (detail.vdf as any)?.tiene_vdf,
+    detail.tiene_vdf ??
+      (detail.vdf as Record<string, unknown> | undefined)?.tiene_vdf,
   );
   result['anio_operacion'] = getStr(
     detail.anio_operacion ||
@@ -1464,6 +1518,3 @@ export function extractTechnicalDetails(
 
   return result;
 }
-
-
-

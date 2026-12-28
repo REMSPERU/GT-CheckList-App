@@ -24,8 +24,10 @@ interface ComponentRow {
 
 export function ChecklistComponents({
   equipment,
+  configurationOnly = false,
 }: {
   equipment: AdminEquipmentDetailRow;
+  configurationOnly?: boolean;
 }) {
   const { user } = useAdminSession();
   if (!user?.is_active || !getGemaPermissions(user.role).canViewInventory)
@@ -37,11 +39,13 @@ export function ChecklistComponents({
   )
     return (
       <>
-        <LatestAssetChecklist
-          key={equipment.id}
-          assetId={equipment.id}
-          typeId={equipment.id_equipamento}
-        />
+        {!configurationOnly && (
+          <LatestAssetChecklist
+            key={equipment.id}
+            assetId={equipment.id}
+            typeId={equipment.id_equipamento}
+          />
+        )}
         {canManage && (
           <AssetChecklistQuestions key={equipment.id} equipment={equipment} />
         )}
@@ -52,6 +56,7 @@ export function ChecklistComponents({
       key={equipment.id}
       equipment={equipment}
       canManage={canManage}
+      configurationOnly={configurationOnly}
     />
   );
 }
@@ -106,9 +111,11 @@ async function loadOptions(propertyId: string, parentId: string) {
 
 function ComponentEditor({
   equipment,
+  configurationOnly,
   canManage,
 }: {
   equipment: AdminEquipmentDetailRow;
+  configurationOnly?: boolean;
   canManage: boolean;
 }) {
   const [rows, setRows] = useState<ComponentRow[]>([]);
@@ -325,7 +332,7 @@ function ComponentEditor({
   );
   return (
     <>
-      {ready && (
+      {!configurationOnly && ready && (
         <LatestAssetChecklist
           assetId={equipment.id}
           typeId={equipment.id_equipamento}
