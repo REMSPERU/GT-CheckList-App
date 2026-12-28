@@ -1,5 +1,6 @@
 'use client';
 
+import type { JournalPage } from '@/services/admin/asset-activity.service';
 import type { InventorySummary } from '@/app/admin/equipos/_inventory/types';
 import { useRouter } from 'next/navigation';
 import {
@@ -16,6 +17,7 @@ import type { AdminUser } from '@/types/auth';
 
 interface AdminSessionContextValue {
   user: AdminUser | null;
+  initialJournal?: JournalPage;
   initialInventory?: InventorySummary;
   clearInventory: () => void;
   isCheckingSession: boolean;
@@ -34,7 +36,11 @@ interface AdminSessionProviderProps {
 export function AdminSessionProvider({ children }: AdminSessionProviderProps) {
   const router = useRouter();
   const [initialInventory, storeInventory] = useState<InventorySummary>();
-  const clearInventory = useCallback(() => storeInventory(undefined), []);
+  const [initialJournal, storeJournal] = useState<JournalPage>();
+  const clearInventory = useCallback(() => {
+    storeInventory(undefined);
+    storeJournal(undefined);
+  }, []);
   const [user, setUser] = useState<AdminUser | null>(null);
   const [isCheckingSession, setIsCheckingSession] = useState(true);
   const [sessionError, setSessionError] = useState<string | null>(null);
@@ -45,22 +51,32 @@ export function AdminSessionProvider({ children }: AdminSessionProviderProps) {
     async function checkSession(initial = false) {
       try {
         const params = new URLSearchParams(window.location.search);
-        const inventory =
+        const workspace =
           initial &&
           window.location.pathname === '/admin/equipos' &&
-          params.get('tab') !== 'historial' &&
           !params.has('movimiento');
+        const journal =
+          workspace &&
+          params.get('tab') === 'historial' &&
+          !params.has('ficha');
+        let firstPage: JournalPage | undefined;
         let summary: InventorySummary | undefined;
         const currentUser = await getCurrentAdminUser(
-          inventory
+          workspace && !journal
             ? data => {
                 summary = data;
+              }
+            : undefined,
+          journal
+            ? data => {
+                firstPage = data;
               }
             : undefined,
         );
         if (!isMounted) return;
 
         storeInventory(summary);
+        storeJournal(firstPage);
         if (!currentUser) {
           setUser(null);
           router.replace('/login');
@@ -105,6 +121,7 @@ export function AdminSessionProvider({ children }: AdminSessionProviderProps) {
       value={{
         user,
         initialInventory,
+        initialJournal,
         clearInventory,
         isCheckingSession,
         sessionError,

@@ -1,5 +1,8 @@
 import type { NextRequest } from 'next/server';
-import { requireSuperAdminSession } from '@/services/auth/server-auth.service';
+import {
+  createServerSupabaseClient,
+  requireSuperAdminSession,
+} from '@/services/auth/server-auth.service';
 
 // Ejecutar junto al proyecto Supabase (us-west-2) para reducir viajes entre regiones.
 export const preferredRegion = 'pdx1';
@@ -9,6 +12,34 @@ async function authorize(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
+  const params = req.nextUrl.searchParams;
+  if (
+    params.has('journal') &&
+    !params.get('asset') &&
+    params.get('size') === '12'
+  ) {
+    // La RPC comprueba el JWT del usuario, la sesión activa y el rol en cada lectura.
+    const auth = req.headers.get('authorization');
+    if (!auth?.startsWith('Bearer '))
+      return new Response(null, { status: 403 });
+    const t = performance.now();
+    const { data, error } = await createServerSupabaseClient(auth.slice(7))
+      .rpc('gema_web_asset_activity', {
+        ref: null,
+        filters: Object.fromEntries(params),
+      })
+      .abortSignal(req.signal);
+    if (error || !data?.journal)
+      return new Response(null, {
+        status: error?.code === '42501' ? 403 : 503,
+      });
+    return Response.json(data.journal, {
+      headers: {
+        'Cache-Control': 'private, no-store',
+        'Server-Timing': 'journal;dur=' + Math.round(performance.now() - t),
+      },
+    });
+  }
   const session = await authorize(req);
   if (!session) return new Response(null, { status: 403 });
   const { supabase, user } = session;

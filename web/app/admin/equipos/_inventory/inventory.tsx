@@ -154,14 +154,15 @@ function Workspace({
   version: number;
 }) {
   const params = useSearchParams();
-  const { user, initialInventory, clearInventory } = useAdminSession();
+  const { user, initialInventory, initialJournal, clearInventory } =
+    useAdminSession();
   const actorName =
     [user?.first_name, user?.last_name].filter(Boolean).join(' ') ||
     user?.email ||
     '';
   useEffect(() => {
-    if (initialInventory) clearInventory();
-  }, [initialInventory, clearInventory]);
+    if (initialInventory || initialJournal) clearInventory();
+  }, [initialInventory, initialJournal, clearInventory]);
 
   const [source, exportRows] = useState<ExportSource>();
   const [revision, refresh] = useState(0);
@@ -689,7 +690,13 @@ function Workspace({
         </div>
       )}
       {journal ? (
-        <Journal exportRows={exportRows} view={view} version={version} />
+        <Journal
+          key={user?.id}
+          initialPage={initialJournal}
+          exportRows={exportRows}
+          view={view}
+          version={version}
+        />
       ) : (
         <>
           <section className={s.filters}>
