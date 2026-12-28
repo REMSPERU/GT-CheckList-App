@@ -26,7 +26,7 @@ export default function AdminEquipmentQrPage() {
 function PrintWorkspace() {
   const params = useSearchParams();
   const { user } = useAdminSession();
-  const canManage = user?.role === 'SUPERADMIN';
+  const canManage = user?.role === 'SUPERADMIN' || user?.role === 'AUDITOR';
   const picker = canManage && params.get('origen') === 'activos';
   const [ids, preview] = useState<string[]>();
   if (!picker) return <Editor canManage={canManage} />;

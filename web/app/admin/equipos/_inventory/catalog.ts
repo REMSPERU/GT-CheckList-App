@@ -15,7 +15,6 @@ export function locationText(floor: string | null, detail: string | null) {
 export type Group = Pick<Asset, 'siteId' | 'site' | 'cat' | 'type'> & {
   kind: string | null;
   count: number;
-  assigned?: Asset[];
 };
 export type Scope = {
   groups: Group[];
@@ -56,26 +55,24 @@ async function query(
   return response;
 }
 
-export async function assignedOverview(
-  q: string,
-  missing: string[],
-  signal: AbortSignal,
-): Promise<{ groups: Group[]; records: Asset[] }> {
-  const response = await query('groups', { q, missing }, signal, true);
-  return response.json();
-}
-
 export async function overview(
   q = '',
   missing: string[] = [],
   signal?: AbortSignal,
   lookup = '',
+  auditor = false,
 ) {
   const response = await query(
     'groups',
     { q, missing, lookup, packed: true },
     signal,
+    auditor,
   );
+  if (auditor) {
+    const { groups, records }: { groups: Group[]; records: Asset[] } =
+      await response.json();
+    return { groups, records: records.map(withLocation), actor: '' };
+  }
   return unpackSummary(
     await response.json(),
     decodeURIComponent(response.headers.get('x-inventory-actor') || ''),
@@ -113,11 +110,6 @@ export async function pageOf(
   previous?: Asset,
 ) {
   if (!groups.length) return [];
-  if (groups[0].assigned) {
-    return groups
-      .flatMap(group => group.assigned ?? [])
-      .slice(offset, offset + limit);
-  }
   const keys = groups.map(g => ({ site: g.siteId, kind: g.kind }));
   const response = await query(
     'page',
@@ -167,9 +159,15 @@ export async function collect(scope: Scope, signal?: AbortSignal) {
   const n = total(scope.groups),
     result: Asset[] = [];
   // Continuar después del último código e ID evita recorrer todas las páginas previas.
-  const batchSize = 5000;
+  const batchSize = scope.auditor ? 1000 : 5000;
   for (let offset = 0; offset < n; offset += batchSize) {
-    const part = await pageOf(scope, 0, batchSize, signal, result.at(-1));
+    const part = await pageOf(
+      scope,
+      scope.auditor ? offset : 0,
+      batchSize,
+      signal,
+      scope.auditor ? undefined : result.at(-1),
+    );
     result.push(...part);
     if (part.length !== Math.min(n - offset, batchSize)) break;
   }
@@ -178,7 +176,21 @@ export async function collect(scope: Scope, signal?: AbortSignal) {
   return result;
 }
 
-export async function preflight(ids: string[], signal: AbortSignal) {
+export async function preflight(
+  ids: string[],
+  signal: AbortSignal,
+  auditor = false,
+) {
+  if (auditor) {
+    const response = await query(
+      'page',
+      { ids, q: '', missing: [] },
+      signal,
+      true,
+    );
+    const rows: Asset[] = await response.json();
+    return rows.map(withLocation);
+  }
   const response = await fetch('/api/admin/activos', {
     method: 'POST',
     signal,
@@ -192,9 +204,13 @@ export async function preflight(ids: string[], signal: AbortSignal) {
 }
 
 // Cargar las dependencias al iniciar el movimiento. Nunca enviar los valores del listado.
-export async function prepareMovement(list: Asset[], signal: AbortSignal) {
+export async function prepareMovement(
+  list: Asset[],
+  signal: AbortSignal,
+  auditor = false,
+) {
   const selected = new Map(list.map(a => [a.id, a]));
-  const snapshot = await preflight([...selected.keys()], signal);
+  const snapshot = await preflight([...selected.keys()], signal, auditor);
   const changed =
     'Los activos cambiaron. Actualiza el inventario antes de continuar.';
   const fresh = new Map(snapshot.map(item => [item.id, item]));
@@ -216,7 +232,7 @@ export async function prepareMovement(list: Asset[], signal: AbortSignal) {
   const parents = list.flatMap(a =>
     a.parentId && !selected.has(a.parentId) ? [a.parentId] : [],
   );
-  if (parents.length) {
+  if (!auditor && parents.length) {
     const extra = await preflight([...new Set(parents)], signal);
     snapshot.push(...extra.filter(a => parents.includes(a.id)));
   }

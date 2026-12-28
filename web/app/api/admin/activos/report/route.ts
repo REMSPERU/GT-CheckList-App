@@ -3,7 +3,7 @@ import { PassThrough } from 'node:stream';
 import { buffer } from 'node:stream/consumers';
 import { PDFDocument } from '@napi-rs/canvas';
 import type { NextRequest } from 'next/server';
-import { requireSuperAdminSession } from '@/services/auth/server-auth.service';
+import { requireWebSession } from '@/services/auth/server-auth.service';
 
 interface Report {
   title: 'Vigentes' | 'Bajas' | 'Historial';
@@ -402,7 +402,8 @@ async function excel(report: Report) {
 }
 
 export async function POST(req: NextRequest) {
-  if (!(await requireSuperAdminSession(req).catch(() => null)))
+  const session = await requireWebSession(req).catch(() => null);
+  if (!session || !['SUPERADMIN', 'AUDITOR'].includes(session.user.role))
     return new Response(null, { status: 403 });
   let report: Report;
   try {
@@ -420,6 +421,7 @@ export async function POST(req: NextRequest) {
   }
   const { title, columns, rows, format } = report;
   if (
+    (session.user.role === 'AUDITOR' && title === 'Historial') ||
     !['Vigentes', 'Bajas', 'Historial'].includes(title) ||
     !['Excel', 'PDF'].includes(format) ||
     !Array.isArray(columns) ||

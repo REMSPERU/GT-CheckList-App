@@ -129,6 +129,7 @@ export function useExportSelection(local: Asset[] = empty, scope?: Scope) {
               request.missing,
               ctrl.signal,
               query,
+              request.auditor,
             );
             const allowed = new Set(request.groups.map(g => g.siteId + g.kind));
             filter = {

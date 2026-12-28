@@ -35,7 +35,6 @@ import { openPrintTab } from './print-panel';
 import { Global, SiteSelect } from './global';
 import {
   overview,
-  assignedOverview,
   unpackSummary,
   prepareMovement,
   preflight,
@@ -43,7 +42,6 @@ import {
   type Group,
   type Scope,
 } from './catalog';
-import { assignedSummary } from './assigned';
 import s from './view.module.css';
 
 import type { Asset, EventRow } from './types';
@@ -164,8 +162,6 @@ function Workspace({
       .split(',')
       .filter(Boolean),
   );
-  const [assigned, setAssigned] =
-    useState<Awaited<ReturnType<typeof assignedOverview>>>();
   const actorName =
     [user?.first_name, user?.last_name].filter(Boolean).join(' ') ||
     user?.email ||
@@ -188,7 +184,7 @@ function Workspace({
   );
   const [more, showMore] = useState(false);
   const [missing, setMissing] = useState<string[]>([]);
-  const [catalog, setData] = useState<
+  const [data, setData] = useState<
       Awaited<ReturnType<typeof overview>> | undefined
     >(() =>
       initialInventory ? unpackSummary(initialInventory, actorName) : undefined,
@@ -199,16 +195,14 @@ function Workspace({
     }>(),
     [error, setError] = useState(''),
     [state, setState] = useState(
-      auditor
-        ? params.get('tab') === 'inactivos' ||
-          params.get('status') === 'INACTIVO'
-          ? 'Inactivos'
-          : 'Vigentes'
-        : params.get('tab') === 'historial'
-          ? 'Historial'
-          : params.get('tab') === 'bajas'
-            ? 'Bajas'
-            : 'Vigentes',
+      !auditor && params.get('tab') === 'historial'
+        ? 'Historial'
+        : params.get('tab') === 'bajas' ||
+            (auditor &&
+              (params.get('tab') === 'inactivos' ||
+                params.get('status') === 'INACTIVO'))
+          ? 'Bajas'
+          : 'Vigentes',
     ),
     [cat, setCat] = useState(''),
     [type, setType] = useState(''),
@@ -219,39 +213,15 @@ function Workspace({
     [batch, setBatch] = useState<Asset[]>([]),
     [actor, setActor] = useState(actorName),
     [msg, setMsg] = useState('');
-  const data = useMemo(
-    () => (auditor ? assigned && assignedSummary(assigned, state) : catalog),
-    [assigned, auditor, state, catalog],
-  );
-  useEffect(() => {
-    if (!auditor) return;
-    const ctrl = new AbortController();
-    assignedOverview('', [], ctrl.signal)
-      .then(rows => {
-        if (ctrl.signal.aborted) return;
-        if (!version && initialSites.length) {
-          const selected = [...rows.groups, ...rows.records].filter(row =>
-            initialSites.includes(row.siteId),
-          );
-          setMany([...new Set(selected.map(row => row.site))]);
-        }
-        setAssigned(rows);
-      })
-      .catch(() => {
-        if (!ctrl.signal.aborted)
-          setError('No se pudieron cargar los activos asignados.');
-      });
-    return () => ctrl.abort();
-  }, [auditor, version, initialSites]);
-  const movement = auditor ? null : params.get('movimiento');
+  const movement = params.get('movimiento');
   const [prepared, setPrepared] =
     useState<Awaited<ReturnType<typeof prepareMovement>>>();
   const [failure, setFailure] = useState('');
 
   useEffect(() => {
-    if (auditor || !version) return;
+    if (!version) return;
     const ctrl = new AbortController();
-    overview('', [], ctrl.signal)
+    overview('', [], ctrl.signal, '', auditor)
       .then(next => {
         if (!ctrl.signal.aborted) setData(next);
       })
@@ -261,11 +231,11 @@ function Workspace({
       });
     return () => ctrl.abort();
   }, [auditor, version]);
-  const needCatalog = !auditor && state !== 'Historial' && !data;
+  const needCatalog = state !== 'Historial' && !data;
   useEffect(() => {
     if (!batch.length) return;
     const ctrl = new AbortController();
-    prepareMovement(batch, ctrl.signal)
+    prepareMovement(batch, ctrl.signal, auditor)
       .then(result => {
         if (!ctrl.signal.aborted) setPrepared(result);
       })
@@ -278,7 +248,7 @@ function Workspace({
           );
       });
     return () => ctrl.abort();
-  }, [batch]);
+  }, [batch, auditor]);
   function closeMovement() {
     setPrepared(undefined);
     setFailure('');
@@ -288,17 +258,26 @@ function Workspace({
     const c = new AbortController();
     if (!needCatalog) return;
     Promise.all([
-      overview('', [], c.signal),
+      overview('', [], c.signal, '', auditor),
       !revision && movement
-        ? preflight([movement], c.signal)
+        ? preflight([movement], c.signal, auditor)
         : Promise.resolve([]),
     ])
       .then(([result, assets]) => {
         if (c.signal.aborted) return;
         setData(result);
-        setActor(result.actor);
+        setActor(result.actor || actorName);
+        if (!revision && initialSites.length) {
+          const selected = [...result.groups, ...result.records].filter(row =>
+            initialSites.includes(row.siteId),
+          );
+          setMany([...new Set(selected.map(row => row.site))]);
+        }
         const asset = assets.find(a => a.id === movement);
-        if (asset) setBatch([asset]);
+        if (asset && (!auditor || asset.state === 'Vigentes'))
+          setBatch([asset]);
+        else if (movement && !revision)
+          setMsg('Este activo no está disponible para dar de baja.');
       })
       .catch(() => {
         if (!c.signal.aborted)
@@ -309,7 +288,7 @@ function Workspace({
           );
       });
     return () => c.abort();
-  }, [revision, movement, needCatalog]);
+  }, [revision, movement, needCatalog, auditor, actorName, initialSites]);
   const searchKey = JSON.stringify([
     q.trim(),
     missing,
@@ -324,11 +303,7 @@ function Workspace({
     if (!searching || journal) return;
     const ctrl = new AbortController();
     const timer = setTimeout(() => {
-      const request = auditor
-        ? assignedOverview(q.trim(), missing, ctrl.signal).then(summary =>
-            assignedSummary(summary, state),
-          )
-        : overview(q.trim(), missing, ctrl.signal);
+      const request = overview(q.trim(), missing, ctrl.signal, '', auditor);
       request
         .then(result => {
           if (!ctrl.signal.aborted) found({ key: searchKey, result });
@@ -385,10 +360,8 @@ function Workspace({
     () => ({ groups: current, q: q.trim(), missing, auditor }),
     [current, q, missing, auditor],
   );
-  const tabs = auditor ? ['Vigentes', 'Inactivos'] : states;
-  const counts = auditor
-    ? tabs.map(tab => (tab === state ? total(current) : 0))
-    : [total(current), records.length];
+  const tabs = states.filter(tab => !auditor || tab !== 'Historial');
+  const counts = [total(current), records.length];
   const options = (arr: (string | undefined)[]) =>
     Array.from(new Set(arr.filter((x): x is string => !!x)))
       .sort()
@@ -427,7 +400,7 @@ function Workspace({
     ...(history ? [from, to, reason, person] : []),
   ].filter(Boolean).length;
   const action = 'Dar de baja',
-    canAct = !auditor && !history;
+    canAct = !history;
   function reset() {
     setPage(0);
     setMsg('');
@@ -442,7 +415,14 @@ function Workspace({
     filterPerson('');
   }
   function open(list: Asset[]) {
-    if (auditor) return;
+    if (auditor && list.length > 5000) {
+      setMsg('Selecciona hasta 5.000 activos por baja.');
+      return;
+    }
+    if (auditor && list.some(a => a.state !== 'Vigentes')) {
+      setMsg('Selecciona solo activos vigentes sin baja programada.');
+      return;
+    }
     if (
       !history &&
       list.length > 1 &&
@@ -583,13 +563,11 @@ function Workspace({
           )}
           <dt>Inventario</dt>
           <dd>
-            {a.state === 'Inactivos'
-              ? 'Inactivo'
-              : a.state === 'Vigentes'
-                ? 'Vigente'
-                : a.state === 'Programadas'
-                  ? 'Baja programada'
-                  : 'Dado de baja'}
+            {a.state === 'Vigentes'
+              ? 'Vigente'
+              : a.state === 'Programadas'
+                ? 'Baja programada'
+                : 'Dado de baja'}
           </dd>
           {a.state === 'Programadas' && a.events?.[0]?.date && (
             <>
@@ -640,7 +618,7 @@ function Workspace({
             }}>
             <IdCard size={17} /> Ver ficha <ArrowRight size={14} />
           </Link>
-          {!auditor && (
+          {(!auditor || (a.state === 'Vigentes' && !history)) && (
             <button className={s.outline} onClick={() => open([a])}>
               {a.state === 'Bajas'
                 ? 'Reactivar'
@@ -660,13 +638,6 @@ function Workspace({
           {error ||
             (revision ? 'Actualizando inventario…' : 'Cargando inventario…')}
         </b>
-        {auditor && (
-          <Link
-            className="font-semibold underline"
-            href="/admin/equipos?vista=tecnica">
-            Abrir listado técnico
-          </Link>
-        )}
         {error ? (
           <button onClick={() => window.location.reload()}>
             Volver a intentar
@@ -690,64 +661,48 @@ function Workspace({
           )}
         </div>
         <div className={s.actions}>
-          {auditor ? (
-            <>
-              <Link href="/admin/equipos?vista=tecnica">
-                <Download size={16} />
-                Filtros técnicos y exportación
-              </Link>
-              <Link href="/admin/equipos/qr">
-                <QrCode size={16} />
-                Imprimir QR
-              </Link>
-            </>
-          ) : (
-            <>
-              {!journal && (
-                <button
-                  onClick={() =>
-                    exportRows(
-                      history
-                        ? inventory(rows, 'Bajas')
-                        : inventory([], 'Vigentes', false, scope),
-                    )
-                  }
-                  disabled={history ? !rows.length : !current.length}>
-                  <Download size={16} />
-                  Exportar
-                </button>
-              )}
-              {!history && !journal ? (
-                <button
-                  disabled={history ? !rows.length : !current.length}
-                  onClick={() => openPrintTab([], false, scope, setMsg)}>
-                  <QrCode size={16} /> Imprimir QR
-                </button>
-              ) : (
-                <button
-                  onClick={() => openPrintTab([], false, undefined, setMsg)}>
-                  <QrCode size={16} />
-                  Imprimir QR
-                </button>
-              )}
-              <Link
-                href={{
-                  pathname: '/admin/equipos/nuevo',
-                  query: {
-                    ...(many.length === 1 && scoped[0]?.siteId
-                      ? { propertyId: scoped[0].siteId }
-                      : {}),
-                    ...(cat && { category: cat }),
-                    ...(type && { type }),
-                  },
-                }}
-                target="_blank"
-                className={s.primary}>
-                <Plus size={16} />
-                Nuevo activo
-              </Link>
-            </>
+          {!journal && (
+            <button
+              onClick={() =>
+                exportRows(
+                  history
+                    ? inventory(rows, 'Bajas')
+                    : inventory([], 'Vigentes', false, scope),
+                )
+              }
+              disabled={history ? !rows.length : !current.length}>
+              <Download size={16} />
+              Exportar
+            </button>
           )}
+          {!history && !journal ? (
+            <button
+              disabled={history ? !rows.length : !current.length}
+              onClick={() => openPrintTab([], false, scope, setMsg)}>
+              <QrCode size={16} /> Imprimir QR
+            </button>
+          ) : (
+            <button onClick={() => openPrintTab([], false, undefined, setMsg)}>
+              <QrCode size={16} />
+              Imprimir QR
+            </button>
+          )}
+          <Link
+            href={{
+              pathname: '/admin/equipos/nuevo',
+              query: {
+                ...(many.length === 1 && scoped[0]?.siteId
+                  ? { propertyId: scoped[0].siteId }
+                  : {}),
+                ...(cat && { category: cat }),
+                ...(type && { type }),
+              },
+            }}
+            target="_blank"
+            className={s.primary}>
+            <Plus size={16} />
+            Nuevo activo
+          </Link>
         </div>
       </header>
       <nav>
@@ -758,11 +713,6 @@ function Workspace({
             onClick={() => {
               reset();
 
-              if (auditor) {
-                setMany([]);
-                setCat('');
-                setType('');
-              }
               setState(v);
               const url = new URL(window.location.href);
               url.searchParams.delete('movimiento');
@@ -876,12 +826,13 @@ function Workspace({
                         'Todos los motivos',
                         filterReason,
                       )}
-                      {pickField(
-                        options(records.map(a => a.events?.[0]?.actor)),
-                        person,
-                        'Todos los responsables',
-                        filterPerson,
-                      )}
+                      {!auditor &&
+                        pickField(
+                          options(records.map(a => a.events?.[0]?.actor)),
+                          person,
+                          'Todos los responsables',
+                          filterPerson,
+                        )}
                       <label>
                         Desde
                         <input
@@ -953,22 +904,28 @@ function Workspace({
             <>
               {
                 <div className={s.phases}>
-                  {statuses.map(v => (
-                    <button
-                      key={v}
-                      aria-pressed={phase === v}
-                      onClick={() => {
-                        reset();
-                        filterPhase(v);
-                      }}>
-                      {v}
-                      <small>
-                        {v === 'Todas'
-                          ? log.length
-                          : log.filter(a => status(a) === v).length}
-                      </small>
-                    </button>
-                  ))}
+                  {statuses
+                    .filter(
+                      v =>
+                        !auditor ||
+                        ['Todas', 'Ejecutadas', 'Programadas'].includes(v),
+                    )
+                    .map(v => (
+                      <button
+                        key={v}
+                        aria-pressed={phase === v}
+                        onClick={() => {
+                          reset();
+                          filterPhase(v);
+                        }}>
+                        {v}
+                        <small>
+                          {v === 'Todas'
+                            ? log.length
+                            : log.filter(a => status(a) === v).length}
+                        </small>
+                      </button>
+                    ))}
                 </div>
               }
               {marked.length > 0 && (
@@ -988,14 +945,16 @@ function Workspace({
                     }>
                     <Download size={15} /> Exportar
                   </button>
-                  <button
-                    onClick={() =>
-                      open(rows.filter(a => marked.includes(a.id)))
-                    }>
-                    {phase === 'Ejecutadas'
-                      ? 'Reactivar'
-                      : 'Cancelar programación'}
-                  </button>
+                  {!auditor && (
+                    <button
+                      onClick={() =>
+                        open(rows.filter(a => marked.includes(a.id)))
+                      }>
+                      {phase === 'Ejecutadas'
+                        ? 'Reactivar'
+                        : 'Cancelar programación'}
+                    </button>
+                  )}
                 </div>
               )}
               <section className={s.box}>
@@ -1116,6 +1075,7 @@ function Workspace({
       )}
       {prepared && (
         <Retirement
+          immediateOnly={auditor}
           inventory={prepared.inventory}
           selected={prepared.selected}
           state={prepared.selected[0].state}

@@ -31,7 +31,9 @@ import { getGemaPermissions } from '../../../../../types/gema-role';
 
 export default function NewEquipmentPage() {
   const { user, isCheckingSession } = useAdminSession();
-  const allowed = getGemaPermissions(user?.role ?? null).canManageAssets;
+  const allowed =
+    !!user?.is_active &&
+    (user.role === 'AUDITOR' || getGemaPermissions(user.role).canManageAssets);
   if (isCheckingSession) return <p className="p-6">Cargando…</p>;
   if (!allowed)
     return <p className="p-6">Tu rol no permite registrar activos.</p>;

@@ -677,7 +677,7 @@ export function EquipmentDetailView({
             <div className={s.stamps}>
               <small>Creación · {date(e.created_at || e.created)}</small>
               <small>Última edición · {date(e.updated_at || e.updated)}</small>
-              {admin && (
+              {(admin || (user?.role === 'AUDITOR' && !retired)) && (
                 <Link
                   className={s.lifecycle}
                   href={{

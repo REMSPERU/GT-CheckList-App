@@ -22,6 +22,7 @@ const lima = () =>
 const count = (v: number, single: string, multiple: string) =>
   v.toLocaleString('es-PE') + ' ' + (v === 1 ? single : multiple);
 export function Retirement({
+  immediateOnly = false,
   inventory,
   selected,
   state,
@@ -29,6 +30,7 @@ export function Retirement({
   cancel,
   apply,
 }: {
+  immediateOnly?: boolean;
   inventory: Asset[];
   selected: Asset[];
   state: string;
@@ -135,7 +137,10 @@ export function Retirement({
   const when = future ? date.split('-').reverse().join('/') : 'Hoy';
 
   const ask =
-    retiring && !!reason && !['Registro duplicado', 'Otro'].includes(reason);
+    !immediateOnly &&
+    retiring &&
+    !!reason &&
+    !['Registro duplicado', 'Otro'].includes(reason);
   const valid =
     !invalidFile &&
     !!reason &&
@@ -333,7 +338,7 @@ export function Retirement({
                       ))}
                     </div>
                   </fieldset>
-                  {retiring && (
+                  {!immediateOnly && retiring && (
                     <fieldset>
                       <legend>Fecha de baja</legend>
                       <div className={s.time}>
@@ -403,7 +408,7 @@ export function Retirement({
                       </div>
                     </fieldset>
                   )}
-                  {retiring && pending > 0 && (
+                  {!immediateOnly && retiring && pending > 0 && (
                     <label className={s.ack}>
                       <input
                         type="checkbox"

@@ -2,7 +2,7 @@ import { PDFDocument, loadImage, type SKRSContext2D } from '@napi-rs/canvas';
 import type { NextRequest } from 'next/server';
 import qrcode from 'qrcode-generator';
 import { z } from 'zod';
-import { requireSuperAdminSession } from '@/services/auth/server-auth.service';
+import { requireWebSession } from '@/services/auth/server-auth.service';
 import { paper } from '@/app/admin/equipos/qr/paper';
 
 export const runtime = 'nodejs';
@@ -147,7 +147,8 @@ async function render({
   return doc.close();
 }
 export async function POST(req: NextRequest) {
-  if (!(await requireSuperAdminSession(req).catch(() => null)))
+  const session = await requireWebSession(req).catch(() => null);
+  if (!session || !['SUPERADMIN', 'AUDITOR'].includes(session.user.role))
     return new Response(null, { status: 403 });
   if (Number(req.headers.get('content-length')) > 1200000)
     return new Response(null, { status: 413 });

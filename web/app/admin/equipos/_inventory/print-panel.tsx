@@ -7,6 +7,7 @@ import {
   ListChecks,
 } from 'lucide-react';
 import Link from 'next/link';
+import { useAdminSession } from '@/hooks/auth/use-admin-session';
 import { AssetSelector, useExportSelection } from './export-selection';
 import {
   collect,
@@ -108,6 +109,7 @@ function parseSource(raw: string | null | undefined) {
   return null;
 }
 export function PrintPanel({ preview }: { preview: (ids: string[]) => void }) {
+  const auditor = useAdminSession().user?.role === 'AUDITOR';
   // La lista original puede contener miles de IDs. Leerla una sola vez por pestaña.
   const ready = useSyncExternalStore(
     subscribe,
@@ -131,15 +133,16 @@ export function PrintPanel({ preview }: { preview: (ids: string[]) => void }) {
   useEffect(() => {
     if (!custom || rows) return;
     const ctrl = new AbortController();
-    overview('', [], ctrl.signal)
+    overview('', [], ctrl.signal, '', auditor)
       .then(({ groups }) => {
-        if (!ctrl.signal.aborted) store({ groups, q: '', missing: [] });
+        if (!ctrl.signal.aborted)
+          store({ groups, q: '', missing: [], auditor });
       })
       .catch(() => {
         if (!ctrl.signal.aborted) warn(true);
       });
     return () => ctrl.abort();
-  }, [custom, rows, retry]);
+  }, [custom, rows, retry, auditor]);
   const source = custom ? manual : (resolved ?? origin);
   const count = source?.filter ? source.count : (source?.ids.length ?? 0);
   const excluded = (source?.count ?? 0) - count;

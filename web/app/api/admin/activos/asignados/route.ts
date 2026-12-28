@@ -6,6 +6,7 @@ import type { Group } from '@/app/admin/equipos/_inventory/catalog';
 export const preferredRegion = 'pdx1';
 
 function visibleAsset(a: Asset): Asset {
+  const last = a.events?.[0];
   return {
     id: a.id,
     site: a.site,
@@ -17,14 +18,23 @@ function visibleAsset(a: Asset): Asset {
     detail: a.detail,
     brand: a.brand,
     model: a.model,
-    state: a.state === 'Bajas' ? 'Inactivos' : 'Vigentes',
+    state: a.state,
     loc: '',
-    version: null,
+    version: a.version,
     parent: null,
-    parentId: null,
-    events: null,
-    pending: 0,
-    extra: 0,
+    parentId: a.parentId,
+    events: last
+      ? [
+          {
+            action: last.action,
+            date: last.date,
+            group: last.group,
+            reason: last.reason,
+          },
+        ]
+      : null,
+    pending: a.pending,
+    extra: a.extra,
   };
 }
 
@@ -53,7 +63,35 @@ export async function POST(req: NextRequest) {
     .abortSignal(req.signal);
   if (error || !Array.isArray(sites)) return fail(503);
   const allowed = new Set(sites.map(s => s.id));
-  const filters = { q: body.q, missing: body.missing };
+  const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+  if (body.ids !== undefined) {
+    const ids = body.ids;
+    if (
+      !Array.isArray(ids) ||
+      !ids.length ||
+      ids.length > 5000 ||
+      !ids.every(id => typeof id === 'string' && uuid.test(id))
+    )
+      return fail(400);
+    const { data, error } = await session.supabase
+      .rpc('gema_asset_preflight', { ids })
+      .abortSignal(req.signal);
+    if (error || !Array.isArray(data)) return fail(503);
+    const rows = new Map(data.map(a => [a.id, a]));
+    if (ids.some(id => !rows.has(id)) || data.some(a => !allowed.has(a.siteId)))
+      return fail(403);
+    return Response.json(data.map(visibleAsset), { headers });
+  }
+  if (
+    body.lookup !== undefined &&
+    (typeof body.lookup !== 'string' || body.lookup.length > 20000)
+  )
+    return fail(400);
+  const filters = {
+    q: body.q,
+    missing: body.missing,
+    lookup: body.lookup ?? '',
+  };
   if (body.keys !== undefined) {
     const { keys, limit, offset } = body;
     if (
@@ -62,7 +100,7 @@ export async function POST(req: NextRequest) {
       keys.length > 1000 ||
       !Number.isSafeInteger(limit) ||
       limit < 1 ||
-      limit > 8 ||
+      limit > 1000 ||
       !Number.isSafeInteger(offset) ||
       offset < 0 ||
       offset > 1000000
@@ -74,7 +112,7 @@ export async function POST(req: NextRequest) {
           typeof k?.site === 'string' &&
           allowed.has(k.site) &&
           (k.kind === null ||
-            (typeof k.kind === 'string' && /^[0-9a-f-]{36}$/i.test(k.kind))),
+            (typeof k.kind === 'string' && uuid.test(k.kind))),
       )
     )
       return fail(403);
@@ -117,7 +155,10 @@ export async function POST(req: NextRequest) {
       count,
     }));
   const records = result.data.records
-    .filter((a: Asset) => allowed.has(a.siteId) && a.state === 'Bajas')
+    .filter(
+      (a: Asset) =>
+        allowed.has(a.siteId) && ['Bajas', 'Programadas'].includes(a.state),
+    )
     .map(visibleAsset);
   return Response.json({ groups, records }, { headers });
 }
