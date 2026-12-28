@@ -1,4 +1,12 @@
-import { useMemo, useState } from 'react';
+import {
+  pageOf,
+  collect,
+  total,
+  overview,
+  type Group as Bucket,
+  type Scope,
+} from './catalog';
+import { useMemo, useState, useEffect } from 'react';
 import { Search, X } from 'lucide-react';
 import type { Asset } from './types';
 import s from './export-selection.module.css';
@@ -10,7 +18,8 @@ const clean = (v: string) =>
     .toLowerCase()
     .trim();
 const n = (v: number) => v.toLocaleString('es-PE');
-const typeKey = (a: Asset) => a.cat + '\0' + a.type;
+type Entry = Asset | Bucket;
+const typeKey = (a: Entry) => a.cat + '\0' + a.type;
 const empty: Asset[] = [];
 interface Option {
   id: string;
@@ -18,18 +27,19 @@ interface Option {
   category: string;
   count: number;
 }
-function groups(rows: Asset[], site: boolean, keep: Set<string>, all: Asset[]) {
+function groups(rows: Entry[], site: boolean, keep: Set<string>, all: Entry[]) {
   const items = new Map<string, Option>();
   for (const a of rows) {
     const id = site ? a.siteId : typeKey(a);
     const item = items.get(id);
-    if (item) item.count++;
+    const amount = 'count' in a ? a.count : 1;
+    if (item) item.count += amount;
     else
       items.set(id, {
         id,
         name: site ? a.site : a.type,
         category: site ? '' : a.cat,
-        count: 1,
+        count: amount,
       });
   }
   // Keep selected groups visible even when another filter leaves them empty.
@@ -56,11 +66,14 @@ function change(set: Set<string>, keys: string[], add: boolean) {
   keys.forEach(k => (add ? next.add(k) : next.delete(k)));
   return next;
 }
-export function useExportSelection(rows: Asset[] = empty) {
+export function useExportSelection(local: Asset[] = empty, scope?: Scope) {
+  const rows: Entry[] = scope?.groups ?? local;
+  const [limit, show] = useState(30);
+  const [all, setAll] = useState(false);
   const [sites, setSites] = useState(new Set<string>());
   const [types, setTypes] = useState(new Set<string>());
   const [excluded, exclude] = useState(new Set<string>());
-  const [individual, select] = useState(new Set<string>());
+  const [individual, select] = useState(new Map<string, Asset>());
   const [assetText, searchAsset] = useState('');
   const [siteText, searchSite] = useState('');
   const [typeText, searchType] = useState('');
@@ -73,7 +86,7 @@ export function useExportSelection(rows: Asset[] = empty) {
     () => (types.size ? rows.filter(a => types.has(typeKey(a))) : rows),
     [rows, types],
   );
-  const available = useMemo(
+  const filtered = useMemo(
     () => (types.size ? bySite.filter(a => types.has(typeKey(a))) : bySite),
     [bySite, types],
   );
@@ -85,37 +98,167 @@ export function useExportSelection(rows: Asset[] = empty) {
     () => groups(bySite, false, types, rows),
     [bySite, types, rows],
   );
+  const request = useMemo(
+    () => (scope ? { ...scope, groups: filtered as Bucket[] } : undefined),
+    [scope, filtered],
+  );
+  const query = hasScope || all ? '' : clean(assetText);
+  const [allMatches, loadMatches] = useState('');
+  const resolveMatches = !!query && allMatches === query;
+  const requested = hasScope || all || resolveMatches ? 0 : limit;
+  const key = useMemo(
+    () => ({ request, query, requested }),
+    [request, query, requested],
+  );
+  const [remote, receive] = useState<{
+    key: typeof key;
+    items: Asset[];
+    amount: number;
+    error?: boolean;
+  }>();
+  useEffect(() => {
+    if (!request) return;
+    const ctrl = new AbortController();
+    const timer = setTimeout(
+      async () => {
+        try {
+          let filter = request;
+          if (query) {
+            const result = await overview(
+              request.q,
+              request.missing,
+              ctrl.signal,
+              query,
+            );
+            const allowed = new Set(request.groups.map(g => g.siteId + g.kind));
+            filter = {
+              ...request,
+              lookup: query,
+              groups: result.groups.filter(g => allowed.has(g.siteId + g.kind)),
+            };
+          }
+          const amount = total(filter.groups);
+          const items: Asset[] = [];
+          if (!requested) items.push(...(await collect(filter, ctrl.signal)));
+          else
+            for (
+              let offset = 0;
+              offset < Math.min(amount, requested);
+              offset += 1000
+            ) {
+              items.push(
+                ...(await pageOf(
+                  filter,
+                  offset,
+                  Math.min(requested - offset, 1000),
+                  ctrl.signal,
+                )),
+              );
+            }
+          if (ctrl.signal.aborted) return;
+          if (resolveMatches) {
+            select(prev => {
+              const next = new Map(prev);
+              for (const item of items) next.set(item.id, item);
+              return next;
+            });
+          }
+          receive({ key, items, amount });
+        } catch {
+          if (!ctrl.signal.aborted)
+            receive({ key, items: [], amount: 0, error: true });
+        }
+      },
+      query && !resolveMatches ? 180 : 0,
+    );
+    return () => {
+      clearTimeout(timer);
+      ctrl.abort();
+    };
+  }, [request, key, query, requested, resolveMatches]);
+  const available = request
+    ? remote?.key === key
+      ? remote.items
+      : empty
+    : (filtered as Asset[]);
   const chosen = useMemo(
     () =>
-      available.filter(a =>
-        hasScope ? !excluded.has(a.id) : individual.has(a.id),
-      ),
-    [hasScope, available, excluded, individual],
+      !hasScope && !all
+        ? [...individual.values()]
+        : excluded.size
+          ? available.filter(a => !excluded.has(a.id))
+          : available,
+    [hasScope, all, individual, available, excluded],
   );
+  const counts = useMemo(() => {
+    const siteIds = new Set<string>(),
+      typeIds = new Set<string>();
+    for (const a of chosen) {
+      siteIds.add(a.siteId);
+      typeIds.add(typeKey(a));
+    }
+    return { sitesCount: siteIds.size, typesCount: typeIds.size };
+  }, [chosen]);
   function chooseGroups(next: Set<string>, site: boolean) {
     (site ? setSites : setTypes)(next);
-    if (!hasScope) select(new Set());
+    setAll(false);
+    show(30);
+    if (!hasScope) {
+      select(new Map());
+      exclude(new Set());
+    }
     if (!next.size && !(site ? types : sites).size) exclude(new Set());
+    loadMatches('');
     searchAsset('');
   }
   function chooseRows(ids: string[], add: boolean) {
-    if (hasScope) exclude(prev => change(prev, ids, !add));
-    else select(prev => change(prev, ids, add));
+    if (hasScope || all) exclude(prev => change(prev, ids, !add));
+    else
+      select(prev => {
+        const next = new Map(prev),
+          set = new Set(ids);
+        if (add) {
+          for (const a of available) if (set.has(a.id)) next.set(a.id, a);
+        } else ids.forEach(id => next.delete(id));
+        return next;
+      });
   }
   function reset() {
-    select(new Set());
+    setAll(false);
+    show(30);
+    select(new Map());
     exclude(new Set());
     setSites(new Set());
     setTypes(new Set());
     searchSite('');
     searchType('');
+    loadMatches('');
     searchAsset('');
   }
   return {
     chosen,
+    limit,
+    show,
+    remoteTotal: request ? total(request.groups) : available.length,
+    loading: !!request && remote?.key !== key,
+    failed: !!request && remote?.key === key && remote.error,
+    matches:
+      request && query && remote?.key === key ? remote.amount : undefined,
+    chooseMatches: () => loadMatches(query),
+    chooseAll:
+      request && !hasScope
+        ? () => {
+            setAll(!chosen.length);
+            select(new Map());
+            exclude(new Set());
+          }
+        : undefined,
     available,
     assetText,
-    searchAsset,
+    searchAsset: (value: string) => {
+      loadMatches('');
+      searchAsset(value);
+    },
     buildings,
     categories,
     sites,
@@ -127,8 +270,7 @@ export function useExportSelection(rows: Asset[] = empty) {
     searchSite,
     typeText,
     searchType,
-    sitesCount: new Set(chosen.map(a => a.siteId)).size,
-    typesCount: new Set(chosen.map(typeKey)).size,
+    ...counts,
     hasScope,
   };
 }
@@ -225,8 +367,9 @@ function Facet({
   const chosen = site ? t.sites : t.types;
   const items = site ? t.buildings : t.categories;
   const toggle = (v: Set<string>) => t.chooseGroups(v, site);
+  const normalized = clean(text);
   const filtered = items.filter(v =>
-    clean(v.category + ' ' + v.name).includes(clean(text)),
+    clean(v.category + ' ' + v.name).includes(normalized),
   );
   const blocks = new Map<string, Option[]>();
   for (const v of filtered) {
@@ -299,22 +442,23 @@ function Facet({
   );
 }
 function Assets({ state: t }: { state: Selection }) {
-  const [limit, show] = useState(100);
+  const { limit, show } = t;
   const ids = useMemo(() => new Set(t.chosen.map(a => a.id)), [t.chosen]);
   const query = clean(t.assetText);
   const matches = useMemo(() => {
-    if (!query) return t.available;
+    if (!query || t.matches !== undefined) return t.available;
     const codes = new Set(query.split(/[,;\s]+/).filter(Boolean));
     return t.available.filter(
       a =>
         codes.has(clean(a.code)) ||
         clean([a.code, a.loc, a.site, a.type].join(' ')).includes(query),
     );
-  }, [query, t.available]);
+  }, [query, t.matches, t.available]);
   const count = query
     ? matches.reduce((v, a) => v + Number(ids.has(a.id)), 0)
     : ids.size;
-  const all = count > 0 && count === matches.length;
+  const amount = query ? (t.matches ?? matches.length) : t.remoteTotal;
+  const all = count > 0 && count === amount;
   const singleSite = t.sites.size === 1 || t.buildings.length === 1;
   const singleType = t.types.size === 1 || t.categories.length === 1;
   const label = query ? 'Resultados' : 'Todos los activos';
@@ -323,21 +467,25 @@ function Assets({ state: t }: { state: Selection }) {
       <div className={s.heading}>
         <b>Activos</b>
         <small aria-live="polite">
-          {n(ids.size)} de {n(t.available.length)}
+          {n(ids.size)} de {n(t.remoteTotal)}
         </small>
       </div>
       <Query
         text={t.assetText}
         update={v => {
           t.searchAsset(v);
-          show(100);
+          show(30);
         }}
         placeholder="Buscar código o ubicación"
       />
       <div
         className={s.list}
         key={JSON.stringify([query, [...t.sites], [...t.types]])}>
-        {matches.length ? (
+        {t.loading ? (
+          <span role="status">Cargando activos…</span>
+        ) : t.failed ? (
+          <span role="alert">No se pudieron cargar los activos.</span>
+        ) : matches.length ? (
           <label className={s.category}>
             <input
               type="checkbox"
@@ -347,14 +495,18 @@ function Assets({ state: t }: { state: Selection }) {
               }}
               checked={all}
               onChange={() =>
-                t.chooseRows(
-                  matches.map(a => a.id),
-                  count === 0,
-                )
+                query && amount > matches.length && !count
+                  ? t.chooseMatches()
+                  : !query && t.chooseAll
+                    ? t.chooseAll()
+                    : t.chooseRows(
+                        matches.map(a => a.id),
+                        count === 0,
+                      )
               }
             />
             {label}
-            <span>{n(matches.length)}</span>
+            <span>{n(amount)}</span>
           </label>
         ) : (
           <span>Sin coincidencias</span>
@@ -379,7 +531,7 @@ function Assets({ state: t }: { state: Selection }) {
             </span>
           </label>
         ))}
-        {matches.length > limit && (
+        {amount > limit && (
           <button onClick={() => show(limit + 100)}>Mostrar más</button>
         )}
       </div>

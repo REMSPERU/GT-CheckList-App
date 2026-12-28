@@ -10,15 +10,13 @@ import {
   Check,
   LoaderCircle,
 } from 'lucide-react';
-import { getSupabaseClient } from '@/lib/supabase-browser';
+import { collect, total, type Scope } from './catalog';
+import { headers } from './catalog';
+export { headers } from './catalog';
 import type { Asset } from './types';
 import s from './tools.module.css';
 import { AssetSelector, useExportSelection } from './export-selection';
 
-export async function headers() {
-  const { data } = await getSupabaseClient().auth.getSession();
-  return { Authorization: 'Bearer ' + data.session?.access_token };
-}
 export interface ExportSource {
   title: 'Vigentes' | 'Bajas' | 'Historial';
   count: number;
@@ -28,6 +26,7 @@ export interface ExportSource {
   current: () => Promise<string[][]>;
   all?: () => Promise<string[][]>;
   assets?: Asset[];
+  scope?: Scope;
   selected?: boolean;
 }
 
@@ -86,16 +85,19 @@ export function inventory(
   rows: Asset[],
   title: 'Vigentes' | 'Bajas',
   selected = false,
+  scope?: Scope,
 ): ExportSource {
   const columns = title === 'Bajas' ? retirementFields : inventoryFields;
   return {
     title,
-    count: rows.length,
+    scope,
+    count: scope ? total(scope.groups) : rows.length,
     columns,
     defaults: columns.slice(0, title === 'Bajas' ? 7 : 5),
     assets: rows,
     selected,
-    current: async () => rows.map(a => assetRow(a, title)),
+    current: async () =>
+      (scope ? await collect(scope) : rows).map(a => assetRow(a, title)),
   };
 }
 function csv(rows: string[][]) {
@@ -128,7 +130,7 @@ export function ExportPanel({
   close: () => void;
 }) {
   const [editing, setEditing] = useState(false);
-  const selection = useExportSelection(source.assets);
+
   const customTitle = source.selected ? 'Selección actual' : 'Lista actual';
   const modal = useRef<HTMLDialogElement>(null);
   const [format, choose] = useState('Excel'),
@@ -136,6 +138,10 @@ export function ExportPanel({
     [columns, include] = useState(source.defaults),
     [busy, wait] = useState(false),
     [error, warn] = useState('');
+  const selection = useExportSelection(
+    source.assets,
+    mode === 'custom' ? source.scope : undefined,
+  );
   useEffect(() => {
     const d = modal.current!;
     d.showModal();

@@ -1,20 +1,29 @@
 'use client';
 
 import { Suspense, useState, useEffect, useRef } from 'react';
+import dynamic from 'next/dynamic';
 import Inventory from './_inventory/inventory';
 import Link from 'next/link';
 import { AdminPagination } from '@/components/admin/admin-pagination';
-import { EquipmentTable } from '@/components/admin/equipment-table';
 import { Alert } from '@/components/ui/alert';
 import { SelectField } from '@/components/ui/select-field';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { SearchInput } from '@/components/ui/search-input';
 import { useAdminEquipments } from '@/hooks/admin/use-admin-equipments';
 import { Plus, QrCode } from 'lucide-react';
-import { ExportEquipmentButton } from '@/components/admin/export-equipment-button';
 import { mapTipoLabel } from '@/lib/equipment-labels';
 import { useAdminSession } from '@/hooks/auth/use-admin-session';
 import { getGemaPermissions } from '../../../../types/gema-role';
+
+const EquipmentTable = dynamic(() =>
+  import('@/components/admin/equipment-table').then(m => m.EquipmentTable),
+);
+
+const ExportEquipmentButton = dynamic(() =>
+  import('@/components/admin/export-equipment-button').then(
+    m => m.ExportEquipmentButton,
+  ),
+);
 
 const STATUS_OPTIONS = [
   { value: 'TODOS', label: 'Todos los estados' },
