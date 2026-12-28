@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   Search,
   ChevronDown,
@@ -19,32 +19,13 @@ import { useDebouncedValue } from '@/hooks/admin/use-debounced-value';
 import { headers, type ExportSource } from './export-panel';
 import s from './tools.module.css';
 
-interface Movement {
-  key: string;
-  asset: string;
-  code: string;
-  site: string;
-  type: string;
-  stamp: string;
-  kind: string;
-  actor: string | null;
-  detail: string | null;
-  fields: string[] | null;
-  extra?: {
-    before?: Record<string, unknown>;
-    after?: Record<string, unknown>;
-    effective?: string;
-    replacement?: string;
-    notes?: string;
-    file?: string;
-    batch?: string;
-  };
-}
-interface Result {
-  rows: Movement[];
-  total: number;
-  asOf: string;
-}
+import {
+  readAssetActivity,
+  JOURNAL_PAGE_SIZE as size,
+  type JournalPage as Result,
+} from '@/services/admin/asset-activity.service';
+
+type Movement = Result['rows'][number];
 const labels: Record<string, string> = {
   codigo: 'Código',
   id_property: 'Inmueble',
@@ -87,7 +68,7 @@ const kinds = [
   'Hallazgo',
   'Tablero',
 ];
-const size = 12;
+
 const date = (stamp: string) =>
   stamp.slice(0, 10).split('-').reverse().join('/');
 const value = (v: unknown): string =>
@@ -157,6 +138,19 @@ async function get(
   limit: number,
   signal?: AbortSignal,
 ): Promise<Result> {
+  if (limit <= size) {
+    const { journal } = await readAssetActivity(
+      null,
+      {
+        ...Object.fromEntries(new URLSearchParams(filters)),
+        offset,
+        size: limit,
+      },
+      signal,
+    );
+    if (!journal) throw Error('Historial no disponible');
+    return journal;
+  }
   const res = await fetch(
     '/api/admin/activos?journal=1&' +
       filters +
@@ -270,11 +264,13 @@ export function Journal({
   assetId,
   view,
   version = 0,
+  initialPage,
   exportRows,
 }: {
   assetId?: string;
   view?: (id: string) => void;
   version?: number;
+  initialPage?: Result;
   exportRows: (source: ExportSource) => void;
 }) {
   const [q, search] = useState(''),
@@ -284,9 +280,7 @@ export function Journal({
     [page, go] = useState(0),
     [expanded, expand] = useState(''),
     [retry, reload] = useState(0);
-  const [result, set] = useState<
-    Result & { request: string; error?: boolean }
-  >();
+
   const query = useDebouncedValue(q.trim(), 260);
   const params = new URLSearchParams({
     q: query,
@@ -296,7 +290,13 @@ export function Journal({
     to,
   }).toString();
   const request = params + '-' + page + '-' + retry + '-' + version;
+  const [result, set] = useState<
+    (Result & { request: string; error?: boolean }) | undefined
+  >(() => initialPage && { ...initialPage, request });
+  const firstRequest = useRef(initialPage ? request : null);
   useEffect(() => {
+    if (request === firstRequest.current) return;
+    firstRequest.current = null;
     const c = new AbortController();
     get(params, page * size, size, c.signal)
       .then(data => {
