@@ -20,8 +20,16 @@ export async function GET(request: NextRequest) {
             .abortSignal(request.signal)
             .then(({ data, error }) => (error ? undefined : data))
         : undefined;
+    const journal =
+      user.role === 'SUPERADMIN' &&
+      request.nextUrl.searchParams.get('initial') === 'journal'
+        ? await supabase
+            .rpc('gema_asset_journal', { filters: { size: 12, offset: 0 } })
+            .abortSignal(request.signal)
+            .then(({ data, error }) => (error ? undefined : data))
+        : undefined;
     return NextResponse.json(
-      { user, inventory },
+      { user, inventory, journal },
       {
         headers: {
           'Cache-Control': 'no-store',
