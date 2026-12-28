@@ -207,7 +207,14 @@ export function EquipmentDetailView({
   const [settings, configure] = useState(false);
   const permissions = getGemaPermissions(user?.role ?? null);
   const admin = user?.role === 'SUPERADMIN';
-  const movement = useAssetMovement(id, admin && !isCheckingSession);
+  const [edits, markEdited] = useState(0);
+  const activity = useAssetMovement(
+    id,
+    admin && !isCheckingSession,
+    historyOpen,
+    revision + edits,
+  );
+  const movement = activity?.link ?? null;
   function closeEditor() {
     edit(false);
     if (search.has('editar')) {
@@ -377,6 +384,7 @@ export function EquipmentDetailView({
         update(next);
         loaded(d => d && { ...d, asset: next });
         closeEditor();
+        if (historyOpen) markEdited(n => n + 1);
         onSaved?.();
         notify('Cambios guardados');
       }}
@@ -660,6 +668,9 @@ export function EquipmentDetailView({
                 key={'history-' + e.id + '-' + e.updated_at}
                 id={e.id}
                 initialOpen={historyOpen}
+                initialPage={
+                  historyOpen ? (waiting ? undefined : activity?.journal) : null
+                }
               />
             )}
 

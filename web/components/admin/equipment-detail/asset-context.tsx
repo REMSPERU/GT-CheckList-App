@@ -6,6 +6,12 @@ import { questionLabel, componentLabel } from '@/lib/checklist-components';
 import { loadChecklistTemplate } from '@/services/admin/checklist-applicability.service';
 import { applicableWeightPercentages } from '@/utils/checklist-score';
 import type { AdminEquipmentDetailRow as Asset } from '@/types/admin';
+import {
+  readAssetActivity,
+  JOURNAL_PAGE_SIZE,
+  type AssetLink,
+  type JournalPage,
+} from '@/services/admin/asset-activity.service';
 import s from './styles.module.css';
 
 interface Target {
@@ -254,33 +260,43 @@ export function ChecklistPlan({
   );
 }
 
-type Movement = {
-  action: string;
-  date: string;
-  replacement?: string;
-  code?: string;
-};
-export function useAssetMovement(id: string, admin: boolean) {
-  const [result, show] = useState<{ id: string; value: Movement | null }>();
+export function useAssetMovement(
+  id: string,
+  admin: boolean,
+  historyOpen: boolean,
+  revision: number,
+) {
+  const [result, show] = useState<{
+    id: string;
+    revision: number;
+    historyOpen: boolean;
+    link: AssetLink | null;
+    journal: JournalPage | null;
+  }>();
   useEffect(() => {
     if (!admin) return;
     const controller = new AbortController();
-    getSupabaseClient()
-      .auth.getSession()
-      .then(({ data }) =>
-        fetch('/api/admin/activos?asset=' + encodeURIComponent(id), {
-          signal: controller.signal,
-          headers: { Authorization: 'Bearer ' + data.session?.access_token },
-        }),
-      )
-      .then(r => (r.ok ? r.json() : null))
+    readAssetActivity(
+      id,
+      historyOpen ? { asset: id, offset: 0, size: JOURNAL_PAGE_SIZE } : null,
+      controller.signal,
+    )
       .then(value => {
-        if (!controller.signal.aborted) show({ id, value });
+        if (!controller.signal.aborted)
+          show({ id, revision, historyOpen, ...value });
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!controller.signal.aborted)
+          show({ id, revision, historyOpen, link: null, journal: null });
+      });
     return () => controller.abort();
-  }, [id, admin]);
-  return admin && result?.id === id ? result.value : null;
+  }, [id, admin, historyOpen, revision]);
+  return admin &&
+    result?.id === id &&
+    result.revision === revision &&
+    result.historyOpen === historyOpen
+    ? result
+    : undefined;
 }
 
 export function RelatedAsset({
@@ -288,7 +304,7 @@ export function RelatedAsset({
   event,
 }: {
   asset: Asset;
-  event: Movement | null;
+  event: AssetLink | null;
 }) {
   const parent = asset.rawData.checklist_parent_id;
   const scheduled = event?.action === 'Baja programada';
