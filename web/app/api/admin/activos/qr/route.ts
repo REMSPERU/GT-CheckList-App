@@ -14,6 +14,7 @@ const schema = z.object({
   labels: z
     .array(
       z.object({
+        id: z.guid().optional(),
         value: z.string().min(1).max(150),
         code: z.array(line).max(16),
         lines: z.array(line).max(60),
@@ -159,6 +160,26 @@ export async function POST(req: NextRequest) {
   if (!result.success) return new Response(null, { status: 400 });
   try {
     const file = await render(result.data);
+    if (session.user.role === 'AUDITOR') {
+      const { labels } = result.data;
+      const ids = labels.map(label => label.id);
+      if (ids.some(id => !id)) return new Response(null, { status: 400 });
+      const { data, error } = await session.supabase
+        .rpc('gema_auditor_inventory_export', {
+          p_actor: session.user.id,
+          p_title: 'Vigentes',
+          selection: { ids },
+        })
+        .abortSignal(req.signal);
+      if (error?.code === '42501') return new Response(null, { status: 403 });
+      if (error || !Array.isArray(data))
+        return new Response(null, { status: 503 });
+      const codes = new Map(data.map(asset => [asset.id, asset.code]));
+      if (
+        labels.some(label => codes.get(label.id)?.trim() !== label.value.trim())
+      )
+        return new Response(null, { status: 403 });
+    }
     return new Response(new Blob([new Uint8Array(file)]).stream(), {
       headers: {
         'Content-Type': 'application/pdf',

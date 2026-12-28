@@ -1,16 +1,28 @@
 import { gunzipSync } from 'node:zlib';
 import { PassThrough } from 'node:stream';
 import { buffer } from 'node:stream/consumers';
+import { z } from 'zod';
 import { PDFDocument } from '@napi-rs/canvas';
 import { preparePdfFonts, checkPdfText } from '@/lib/pdf-fonts';
 import type { NextRequest } from 'next/server';
 import { requireWebSession } from '@/services/auth/server-auth.service';
+import { locationText } from '@/lib/ubicacion';
+import {
+  assetRow,
+  auditorFields,
+  csv,
+  inventoryFields,
+  retirementFields,
+  type ReportAsset,
+} from '@/app/admin/equipos/_inventory/report-fields';
+
+export const preferredRegion = 'pdx1';
 
 interface Report {
   title: 'Vigentes' | 'Bajas' | 'Historial';
   columns: string[];
   rows: string[][];
-  format: 'Excel' | 'PDF';
+  format: 'Excel' | 'PDF' | 'CSV';
 }
 const titles = {
   Vigentes: 'Activos vigentes',
@@ -404,10 +416,33 @@ async function excel(report: Report) {
   return bytes;
 }
 
+const uuid = z.string().regex(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i);
+const auditorRequest = z.strictObject({
+  title: z.enum(['Vigentes', 'Bajas']),
+  format: z.enum(['Excel', 'PDF', 'CSV']),
+  count: z.number().int().positive(),
+  columns: z.array(z.string()).min(1).max(8),
+  selection: z.union([
+    z.strictObject({ ids: z.array(uuid).min(1) }),
+    z.strictObject({
+      groups: z
+        .array(z.strictObject({ site: uuid, kind: uuid.nullable() }))
+        .min(1),
+      q: z.string().max(500),
+      missing: z
+        .array(z.enum(['Sin ubicación', 'Sin marca', 'Sin modelo']))
+        .max(3),
+    }),
+  ]),
+});
+
+const cache = { 'Cache-Control': 'private, no-store' };
+const fail = (status: number) => new Response(null, { status, headers: cache });
+
 export async function POST(req: NextRequest) {
   const session = await requireWebSession(req).catch(() => null);
   if (!session || !['SUPERADMIN', 'AUDITOR'].includes(session.user.role))
-    return new Response(null, { status: 403 });
+    return fail(403);
   let report: Report;
   try {
     report =
@@ -420,13 +455,50 @@ export async function POST(req: NextRequest) {
         : await req.json();
     if (!report) throw Error();
   } catch {
-    return new Response(null, { status: 400 });
+    return fail(400);
+  }
+  let sites: Set<string> | undefined;
+  if (session.user.role === 'AUDITOR') {
+    if (report.title === 'Historial') return fail(403);
+    const input = auditorRequest.safeParse(report);
+    if (!input.success) return fail(400);
+    const { title, format, columns, count, selection } = input.data;
+    const allowed = auditorFields(title);
+    if (
+      columns.some(c => !allowed.includes(c)) ||
+      new Set(columns).size !== columns.length ||
+      (title === 'Bajas' && !('ids' in selection))
+    )
+      return fail(400);
+
+    const { data, error } = await session.supabase
+      .rpc('gema_auditor_inventory_export', {
+        p_actor: session.user.id,
+        p_title: title,
+        selection,
+      })
+      .abortSignal(req.signal);
+    if (error?.code === '42501') return fail(403);
+    if (error || !Array.isArray(data)) return fail(503);
+    if (data.length !== count) return fail(409);
+    const assets: ReportAsset[] = data;
+    sites = new Set(assets.map(a => a.siteId));
+    const fields = title === 'Bajas' ? retirementFields : inventoryFields;
+    const indices = columns.map(c => fields.indexOf(c));
+    const rows = assets.map(a => {
+      const cells = assetRow(
+        { ...a, loc: locationText(a.floor, a.detail) },
+        title,
+      );
+      return indices.map(i => cells[i]);
+    });
+    report = { title, format, columns, rows };
   }
   const { title, columns, rows, format } = report;
   if (
-    (session.user.role === 'AUDITOR' && title === 'Historial') ||
+    (session.user.role === 'SUPERADMIN' &&
+      !['Excel', 'PDF'].includes(format)) ||
     !['Vigentes', 'Bajas', 'Historial'].includes(title) ||
-    !['Excel', 'PDF'].includes(format) ||
     !Array.isArray(columns) ||
     !Array.isArray(rows) ||
     columns.some(c => typeof c !== 'string') ||
@@ -440,15 +512,36 @@ export async function POST(req: NextRequest) {
         r.some(v => typeof v !== 'string'),
     )
   )
-    return new Response(null, { status: 400 });
-  const isPdf = format === 'PDF';
-  const file = isPdf ? pdf(report) : await excel(report);
-  return new Response(new Blob([new Uint8Array(file)]).stream(), {
+    return fail(400);
+  const file =
+    format === 'CSV'
+      ? csv([columns, ...rows])
+      : new Blob(
+          [
+            new Uint8Array(
+              format === 'PDF' ? pdf(report) : await excel(report),
+            ),
+          ],
+          {
+            type:
+              format === 'PDF'
+                ? 'application/pdf'
+                : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          },
+        );
+
+  // Un informe grande puede tardar. Confirmar de nuevo las asignaciones al entregarlo.
+  if (sites) {
+    const { data, error } = await session.userSupabase
+      .rpc('list_equipment_active_properties')
+      .abortSignal(req.signal);
+    if (error || !Array.isArray(data)) return fail(503);
+    const current = new Set(data.map(p => p.id));
+    for (const site of sites) if (!current.has(site)) return fail(403);
+  }
+  return new Response(file, {
     headers: {
-      'Content-Type': isPdf
-        ? 'application/pdf'
-        : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      'Cache-Control': 'no-store',
+      ...cache,
       'Content-Disposition': 'attachment',
     },
   });

@@ -1,16 +1,11 @@
 import { getSupabaseClient } from '@/lib/supabase-browser';
-import { formatUbicacion } from '@/lib/ubicacion';
+import { locationText } from '@/lib/ubicacion';
+export { locationText } from '@/lib/ubicacion';
 import type { Asset, InventorySummary } from './types';
 
 export async function headers() {
   const { data } = await getSupabaseClient().auth.getSession();
   return { Authorization: 'Bearer ' + data.session?.access_token };
-}
-export function locationText(floor: string | null, detail: string | null) {
-  const place = floor?.trim()
-    ? formatUbicacion(floor.trim().replace(/^P(\d+)$/i, '$1'))
-    : '';
-  return [place, detail?.trim()].filter(Boolean).join(' · ');
 }
 export type Group = Pick<Asset, 'siteId' | 'site' | 'cat' | 'type'> & {
   kind: string | null;

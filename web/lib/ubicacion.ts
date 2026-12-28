@@ -41,3 +41,10 @@ export function formatUbicacion(ubicacion: string | null | undefined): string {
 
   return ubicacion.trim();
 }
+
+export function locationText(floor: string | null, detail: string | null) {
+  const place = floor?.trim()
+    ? formatUbicacion(floor.trim().replace(/^P(\d+)$/i, '$1'))
+    : '';
+  return [place, detail?.trim()].filter(Boolean).join(' · ');
+}

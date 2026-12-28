@@ -12,6 +12,14 @@ import {
 } from 'lucide-react';
 import { collect, total, type Scope } from './catalog';
 import { headers } from './catalog';
+import { useAdminSession } from '@/hooks/auth/use-admin-session';
+import {
+  assetRow,
+  auditorFields,
+  inventoryFields,
+  retirementFields,
+  csv,
+} from './report-fields';
 export { headers } from './catalog';
 import type { Asset } from './types';
 import s from './tools.module.css';
@@ -30,57 +38,6 @@ export interface ExportSource {
   selected?: boolean;
 }
 
-const inventoryFields = [
-  'Código',
-  'Inmueble',
-  'Tipo',
-  'Ubicación',
-  'Estado',
-  'Categoría',
-  'Marca',
-  'Modelo',
-];
-const retirementFields = [
-  'Código',
-  'Inmueble',
-  'Movimiento',
-  'Fecha efectiva',
-  'Motivo',
-  'Responsable',
-  'Reemplazo',
-  'Tipo',
-  'Ubicación',
-  'Observaciones',
-];
-
-function assetRow(a: Asset, title: ExportSource['title']) {
-  const e = a.events?.[0];
-  const cells =
-    title === 'Bajas'
-      ? [
-          a.code,
-          a.site,
-          e?.action || (a.state === 'Bajas' ? 'Baja' : 'Sin registrar'),
-          e?.date || 'Sin fecha',
-          e?.reason,
-          e?.actor,
-          e?.replacement?.code,
-          a.type,
-          a.loc,
-          e?.note,
-        ]
-      : [
-          a.code,
-          a.site,
-          a.type,
-          a.loc,
-          a.state === 'Programadas' ? 'Baja programada' : 'Vigente',
-          a.cat,
-          a.brand,
-          a.model,
-        ];
-  return cells.map(v => v ?? '');
-}
 export function inventory(
   rows: Asset[],
   title: 'Vigentes' | 'Bajas',
@@ -100,28 +57,6 @@ export function inventory(
       (scope ? await collect(scope) : rows).map(a => assetRow(a, title)),
   };
 }
-function csv(rows: string[][]) {
-  return new Blob(
-    [
-      '\uFEFF',
-      rows
-        .map(r =>
-          r
-            .map(
-              v =>
-                '"' +
-                v
-                  .replace(/^([\s]*[=+@-]|[\t\r])/, "'$1")
-                  .replaceAll('"', '""') +
-                '"',
-            )
-            .join(';'),
-        )
-        .join('\r\n'),
-    ],
-    { type: 'text/csv;charset=utf-8' },
-  );
-}
 export function ExportPanel({
   source,
   close,
@@ -131,11 +66,14 @@ export function ExportPanel({
 }) {
   const [editing, setEditing] = useState(false);
 
+  const auditor = useAdminSession().user?.role === 'AUDITOR';
+  const available = auditor ? auditorFields(source.title) : source.columns;
+  const defaults = source.defaults.filter(c => available.includes(c));
   const customTitle = source.selected ? 'Selección actual' : 'Lista actual';
   const modal = useRef<HTMLDialogElement>(null);
   const [format, choose] = useState('Excel'),
     [mode, change] = useState(source.all ? 'page' : 'all'),
-    [columns, include] = useState(source.defaults),
+    [columns, include] = useState(defaults),
     [busy, wait] = useState(false),
     [error, warn] = useState('');
   const selection = useExportSelection(
@@ -158,24 +96,38 @@ export function ExportPanel({
     wait(true);
     warn('');
     try {
-      const base =
-        mode === 'custom'
-          ? selection.chosen.map(a => assetRow(a, source.title))
-          : await (
-              mode === 'all' && source.all ? source.all : source.current
-            )();
-      const indices = source.columns.flatMap((v, i) =>
+      const indices = available.flatMap((v, i) =>
         columns.includes(v) ? [i] : [],
       );
-      const names = indices.map(i => source.columns[i]);
-      const rows = base.map(r => indices.map(i => r[i]));
+      const names = indices.map(i => available[i]);
+      let rows: string[][] | undefined;
+      let selectionRequest;
+      if (auditor) {
+        const scope = mode === 'custom' ? undefined : source.scope;
+        const assets = mode === 'custom' ? selection.chosen : source.assets;
+        selectionRequest = scope
+          ? {
+              groups: scope.groups.map(g => ({ site: g.siteId, kind: g.kind })),
+              q: scope.q,
+              missing: scope.missing,
+            }
+          : { ids: assets?.map(a => a.id) };
+      } else {
+        const base =
+          mode === 'custom'
+            ? selection.chosen.map(a => assetRow(a, source.title))
+            : await (
+                mode === 'all' && source.all ? source.all : source.current
+              )();
+        rows = base.map(r => indices.map(i => r[i]));
+      }
       let blob: Blob;
-      if (format === 'CSV') blob = csv([names, ...rows]);
+      if (format === 'CSV' && rows) blob = csv([names, ...rows]);
       else {
         const json = JSON.stringify({
           title: source.title,
           columns: names,
-          rows,
+          ...(auditor ? { selection: selectionRequest, count } : { rows }),
           format,
         });
         const compress = json.length > 1_000_000;
@@ -194,6 +146,12 @@ export function ExportPanel({
           },
           body,
         });
+        if (auditor && [400, 403, 409].includes(res.status)) {
+          warn(
+            'La selección o tus permisos cambiaron. Actualiza el inventario y vuelve a exportar.',
+          );
+          return;
+        }
         if (!res.ok) throw Error();
         blob = await res.blob();
         if (
@@ -218,6 +176,7 @@ export function ExportPanel({
       close();
     } catch {
       warn('No se pudo generar el archivo. Vuelve a intentarlo.');
+    } finally {
       wait(false);
     }
   }
@@ -298,19 +257,17 @@ export function ExportPanel({
             <ChevronDown size={15} />
           </button>
           {editing ? (
-            <button onClick={() => include(source.defaults)}>
-              Restablecer
-            </button>
+            <button onClick={() => include(defaults)}>Restablecer</button>
           ) : (
             <small>
-              {source.columns.filter(c => columns.includes(c)).join(' · ') ||
+              {available.filter(c => columns.includes(c)).join(' · ') ||
                 'Elige las columnas'}
             </small>
           )}
         </div>
         {editing && (
           <div className={s.columns}>
-            {source.columns.map(name => (
+            {available.map(name => (
               <label key={name}>
                 <input
                   type="checkbox"

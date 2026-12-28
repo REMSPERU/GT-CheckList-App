@@ -31,6 +31,7 @@ export async function saveLabels(
       ? plan.labels
       : plan.labels.slice(sheet * perPage, (sheet + 1) * perPage);
   const labels = selected.map(({ item, code, lines }) => ({
+    id: item.id,
     value: item.codigo,
     code,
     lines,
