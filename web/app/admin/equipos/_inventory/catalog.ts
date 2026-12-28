@@ -139,10 +139,11 @@ export async function collect(scope: Scope, signal?: AbortSignal) {
   const n = total(scope.groups),
     result: Asset[] = [];
   // Continuar después del último código e ID evita recorrer todas las páginas previas.
-  for (let offset = 0; offset < n; offset += 1000) {
-    const part = await pageOf(scope, 0, 1000, signal, result.at(-1));
+  const batchSize = 5000;
+  for (let offset = 0; offset < n; offset += batchSize) {
+    const part = await pageOf(scope, 0, batchSize, signal, result.at(-1));
     result.push(...part);
-    if (part.length !== Math.min(n - offset, 1000)) break;
+    if (part.length !== Math.min(n - offset, batchSize)) break;
   }
   if (result.length !== n || new Set(result.map(a => a.id)).size !== n)
     throw Error('El inventario cambió. Actualiza la lista.');

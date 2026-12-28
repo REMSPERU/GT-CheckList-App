@@ -114,7 +114,7 @@ export async function POST(req: NextRequest) {
           filters.offset < 0 ||
           !Number.isSafeInteger(filters.limit) ||
           filters.limit < 1 ||
-          filters.limit > 1000))
+          filters.limit > (filters.packed === true ? 5000 : 1000)))
     ) {
       return new Response(null, { status: 400 });
     }
