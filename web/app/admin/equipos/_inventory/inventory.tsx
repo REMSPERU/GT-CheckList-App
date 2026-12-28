@@ -35,6 +35,7 @@ import { openPrintTab } from './print-panel';
 import { Global, SiteSelect } from './global';
 import {
   overview,
+  assignedOverview,
   unpackSummary,
   prepareMovement,
   preflight,
@@ -42,7 +43,7 @@ import {
   type Group,
   type Scope,
 } from './catalog';
-import { assignedAssets, assignedSummary } from './assigned';
+import { assignedSummary } from './assigned';
 import s from './view.module.css';
 
 import type { Asset, EventRow } from './types';
@@ -163,7 +164,8 @@ function Workspace({
       .split(',')
       .filter(Boolean),
   );
-  const [assigned, setAssigned] = useState<Asset[]>();
+  const [assigned, setAssigned] =
+    useState<Awaited<ReturnType<typeof assignedOverview>>>();
   const actorName =
     [user?.first_name, user?.last_name].filter(Boolean).join(' ') ||
     user?.email ||
@@ -224,11 +226,11 @@ function Workspace({
   useEffect(() => {
     if (!auditor) return;
     const ctrl = new AbortController();
-    assignedAssets(ctrl.signal)
+    assignedOverview('', [], ctrl.signal)
       .then(rows => {
         if (ctrl.signal.aborted) return;
         if (!version && initialSites.length) {
-          const selected = rows.filter(row =>
+          const selected = [...rows.groups, ...rows.records].filter(row =>
             initialSites.includes(row.siteId),
           );
           setMany([...new Set(selected.map(row => row.site))]);
@@ -308,15 +310,26 @@ function Workspace({
       });
     return () => c.abort();
   }, [revision, movement, needCatalog]);
-  const searchKey = JSON.stringify([q.trim(), missing, revision, version]);
-  const searching = !auditor && !!(q.trim() || missing.length);
+  const searchKey = JSON.stringify([
+    q.trim(),
+    missing,
+    revision,
+    version,
+    state,
+  ]);
+  const searching = !!(q.trim() || missing.length);
   const journal = state === 'Historial',
     history = state === 'Bajas';
   useEffect(() => {
     if (!searching || journal) return;
     const ctrl = new AbortController();
     const timer = setTimeout(() => {
-      overview(q.trim(), missing, ctrl.signal)
+      const request = auditor
+        ? assignedOverview(q.trim(), missing, ctrl.signal).then(summary =>
+            assignedSummary(summary, state),
+          )
+        : overview(q.trim(), missing, ctrl.signal);
+      request
         .then(result => {
           if (!ctrl.signal.aborted) found({ key: searchKey, result });
         })
@@ -329,18 +342,12 @@ function Workspace({
       clearTimeout(timer);
       ctrl.abort();
     };
-  }, [q, missing, searchKey, searching, journal]);
-  const filtered = useMemo(
-    () => assigned && assignedSummary(assigned, state, q, missing),
-    [assigned, state, q, missing],
-  );
-  const result = auditor
-    ? filtered
-    : searching
-      ? searchResult?.key === searchKey
-        ? searchResult.result
-        : undefined
-      : data;
+  }, [q, missing, searchKey, searching, journal, auditor, state]);
+  const result = searching
+    ? searchResult?.key === searchKey
+      ? searchResult.result
+      : undefined
+    : data;
   const index = useMemo(
     () => [
       ...(data?.groups ?? []),
@@ -375,8 +382,8 @@ function Workspace({
     };
   }, [cat, type, many, result]);
   const scope: Scope = useMemo(
-    () => ({ groups: current, q: q.trim(), missing }),
-    [current, q, missing],
+    () => ({ groups: current, q: q.trim(), missing, auditor }),
+    [current, q, missing, auditor],
   );
   const tabs = auditor ? ['Vigentes', 'Inactivos'] : states;
   const counts = auditor
@@ -653,6 +660,13 @@ function Workspace({
           {error ||
             (revision ? 'Actualizando inventario…' : 'Cargando inventario…')}
         </b>
+        {auditor && (
+          <Link
+            className="font-semibold underline"
+            href="/admin/equipos?vista=tecnica">
+            Abrir listado técnico
+          </Link>
+        )}
         {error ? (
           <button onClick={() => window.location.reload()}>
             Volver a intentar

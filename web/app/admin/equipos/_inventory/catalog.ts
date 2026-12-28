@@ -22,6 +22,7 @@ export type Scope = {
   q: string;
   missing: string[];
   lookup?: string;
+  auditor?: boolean;
 };
 export const total = (groups: Group[]) =>
   groups.reduce((n, g) => n + g.count, 0);
@@ -33,15 +34,35 @@ async function query(
   view: 'groups' | 'page',
   filters: object,
   signal?: AbortSignal,
+  auditor = false,
 ) {
-  const response = await fetch('/api/admin/activos?view=' + view, {
-    method: 'POST',
-    headers: { ...(await headers()), 'Content-Type': 'application/json' },
-    body: JSON.stringify(filters),
-    signal,
-  });
+  const response = await fetch(
+    auditor
+      ? '/api/admin/activos/asignados'
+      : '/api/admin/activos?view=' + view,
+    {
+      method: 'POST',
+      headers: { ...(await headers()), 'Content-Type': 'application/json' },
+      body: JSON.stringify(filters),
+      signal: auditor
+        ? AbortSignal.any([
+            AbortSignal.timeout(15000),
+            ...(signal ? [signal] : []),
+          ])
+        : signal,
+    },
+  );
   if (!response.ok) throw Error('No se pudo cargar el inventario.');
   return response;
+}
+
+export async function assignedOverview(
+  q: string,
+  missing: string[],
+  signal: AbortSignal,
+): Promise<{ groups: Group[]; records: Asset[] }> {
+  const response = await query('groups', { q, missing }, signal, true);
+  return response.json();
 }
 
 export async function overview(
@@ -85,7 +106,7 @@ type ShortRow = [
   string | null,
 ];
 export async function pageOf(
-  { groups, q, missing, lookup }: Scope,
+  { groups, q, missing, lookup, auditor }: Scope,
   offset: number,
   limit: number,
   signal?: AbortSignal,
@@ -111,6 +132,7 @@ export async function pageOf(
       after: previous ? { id: previous.id, code: previous.code } : undefined,
     },
     signal,
+    auditor,
   );
   const assets: (Asset | ShortRow)[] = await response.json();
   return assets.map(row => {
