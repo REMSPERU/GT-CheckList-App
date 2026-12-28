@@ -271,7 +271,6 @@ export function Retirement({
           {target ? (
             <Replacement
               target={target}
-              inventory={inventory}
               choices={choices}
               exclude={all}
               back={() => edit(undefined)}

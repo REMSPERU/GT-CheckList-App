@@ -33,3 +33,13 @@ export type Asset = {
   events: EventRow[] | null;
   changes?: (EventRow & { fields?: string[] })[] | null;
 };
+
+// Nombres y categorías se transmiten una vez por catálogo.
+export interface InventorySummary {
+  groups: {
+    sites: Record<string, string> | null;
+    types: Record<string, [string, string]> | null;
+    counts: [string, string | null, number][];
+  };
+  records: Asset[];
+}

@@ -1,14 +1,9 @@
-import { useState, useMemo } from 'react';
+import { locationText, overview, collect } from './catalog';
+import { useState, useMemo, useEffect } from 'react';
 import { Search, Plus, ChevronRight, ChevronLeft } from 'lucide-react';
-import { formatUbicacion, UBICACION_OPTIONS } from '@/lib/ubicacion';
+import { UBICACION_OPTIONS } from '@/lib/ubicacion';
 import type { Asset } from './types';
 import s from './retirement.module.css';
-export function locationText(floor: string | null, detail: string | null) {
-  const place = floor?.trim()
-    ? formatUbicacion(floor.trim().replace(/^P(\d+)$/i, '$1'))
-    : '';
-  return [place, detail?.trim()].filter(Boolean).join(' · ');
-}
 const clean = (x: string) =>
   x
     .toLowerCase()
@@ -17,14 +12,12 @@ const clean = (x: string) =>
     .trim();
 export function Replacement({
   target,
-  inventory,
   exclude,
   choices,
   done,
   back,
 }: {
   target: Asset;
-  inventory: Asset[];
   exclude: Asset[];
   choices: Record<string, Asset>;
   done: (a?: Asset) => void;
@@ -36,6 +29,29 @@ export function Replacement({
     [floor, place] = useState(target.floor || ''),
     [detail, describe] = useState(target.detail || ''),
     [limit, more] = useState(8);
+  const [inventory, store] = useState<Asset[]>([]);
+  const [status, loading] = useState('Cargando activos…');
+  useEffect(() => {
+    const ctrl = new AbortController();
+    overview('', [], ctrl.signal)
+      .then(async ({ groups, records }) => {
+        const items = await collect(
+          {
+            groups: groups.filter(g => g.siteId === target.siteId),
+            q: '',
+            missing: [],
+          },
+          ctrl.signal,
+        );
+        if (ctrl.signal.aborted) return;
+        store([...items, ...records.filter(a => a.state === 'Bajas')]);
+        loading('');
+      })
+      .catch(() => {
+        if (!ctrl.signal.aborted) loading('No se pudieron cargar los activos.');
+      });
+    return () => ctrl.abort();
+  }, [target.siteId]);
   const normalized = code.trim().toUpperCase();
   const taken =
     !!normalized &&
@@ -178,8 +194,12 @@ export function Replacement({
               </button>
             ))}
           </div>
-          {!results.length && (
-            <small>Sin coincidencias en este inmueble.</small>
+          {status ? (
+            <small role="status">{status}</small>
+          ) : (
+            !results.length && (
+              <small>Sin coincidencias en este inmueble.</small>
+            )
           )}
           {limit < results.length && (
             <button type="button" onClick={() => more(limit + 20)}>

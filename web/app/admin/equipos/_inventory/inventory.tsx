@@ -1,5 +1,7 @@
 'use client';
 import { useState, useMemo, useEffect, Suspense } from 'react';
+import { useAdminSession } from '@/hooks/auth/use-admin-session';
+import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import { getSupabaseClient } from '@/lib/supabase-browser';
 import Link from 'next/link';
@@ -22,11 +24,22 @@ import { Journal, RecentMovements } from './journal';
 import { ExportPanel, inventory, type ExportSource } from './export-panel';
 import { openPrintTab } from './print-panel';
 import { Global, SiteSelect } from './global';
-import { locationText } from './replacement';
+import {
+  overview,
+  unpackSummary,
+  prepareMovement,
+  preflight,
+  total,
+  type Group,
+  type Scope,
+} from './catalog';
 import s from './view.module.css';
 
 import type { Asset, EventRow } from './types';
-import { Retirement } from './retirement';
+const Retirement = dynamic(
+  () => import('./retirement').then(m => m.Retirement),
+  { loading: () => <p role="status">Cargando formulario…</p> },
+);
 const states = ['Vigentes', 'Bajas', 'Historial'];
 const statuses = [
   'Todas',
@@ -45,18 +58,13 @@ function status(a: Asset) {
       : '';
 }
 const fmt = (n: number) => n.toLocaleString('es-PE');
-const clean = (v: string) =>
-  v
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
 const nice = (v: string) =>
   v.toLocaleLowerCase('es').replace(/\b\w/g, c => c.toUpperCase());
 const date = (v: string) =>
   v.slice(0, 10).split('-').reverse().join('/') + v.slice(10);
-const group = (rows: Asset[], key: 'site' | 'cat' | 'type') => {
+const group = (rows: Group[], key: 'site' | 'cat' | 'type') => {
   const map = new Map<string, number>();
-  for (const a of rows) map.set(a[key], (map.get(a[key]) || 0) + 1);
+  for (const a of rows) map.set(a[key], (map.get(a[key]) || 0) + a.count);
   return Array.from(map, ([name, count]) => ({ name, key: name, count })).sort(
     (a, b) => b.count - a.count || a.name.localeCompare(b.name, 'es'),
   );
@@ -71,6 +79,14 @@ export default function Page() {
 }
 function Workspace() {
   const params = useSearchParams();
+  const { user, initialInventory, clearInventory } = useAdminSession();
+  const actorName =
+    [user?.first_name, user?.last_name].filter(Boolean).join(' ') ||
+    user?.email ||
+    '';
+  useEffect(() => {
+    if (initialInventory) clearInventory();
+  }, [initialInventory, clearInventory]);
 
   const [source, exportRows] = useState<ExportSource>();
   const [revision, refresh] = useState(0);
@@ -86,7 +102,15 @@ function Workspace() {
   );
   const [more, showMore] = useState(false);
   const [missing, setMissing] = useState<string[]>([]);
-  const [data, setData] = useState<Asset[]>([]),
+  const [data, setData] = useState<
+      Awaited<ReturnType<typeof overview>> | undefined
+    >(() =>
+      initialInventory ? unpackSummary(initialInventory, actorName) : undefined,
+    ),
+    [searchResult, found] = useState<{
+      key: string;
+      result: Awaited<ReturnType<typeof overview>>;
+    }>(),
     [error, setError] = useState(''),
     [state, setState] = useState(
       params.get('tab') === 'historial'
@@ -100,43 +124,51 @@ function Workspace() {
     [q, setQ] = useState(params.get('buscar') || ''),
     [page, setPage] = useState(0),
     [batch, setBatch] = useState<Asset[]>([]),
-    [actor, setActor] = useState(''),
+    [actor, setActor] = useState(actorName),
     [msg, setMsg] = useState('');
   const movement = params.get('movimiento');
+  const [prepared, setPrepared] =
+    useState<Awaited<ReturnType<typeof prepareMovement>>>();
+  const [failure, setFailure] = useState('');
+
+  const needCatalog = state !== 'Historial' && !data;
+  useEffect(() => {
+    if (!batch.length) return;
+    const ctrl = new AbortController();
+    prepareMovement(batch, ctrl.signal)
+      .then(result => {
+        if (!ctrl.signal.aborted) setPrepared(result);
+      })
+      .catch((err: unknown) => {
+        if (!ctrl.signal.aborted)
+          setFailure(
+            err instanceof Error && !(err instanceof TypeError)
+              ? err.message
+              : 'No se pudieron consultar los activos. Vuelve a intentarlo.',
+          );
+      });
+    return () => ctrl.abort();
+  }, [batch]);
+  function closeMovement() {
+    setPrepared(undefined);
+    setFailure('');
+    setBatch([]);
+  }
   useEffect(() => {
     const c = new AbortController();
-    getSupabaseClient()
-      .auth.getSession()
-      .then(({ data }) =>
-        c.signal.aborted
-          ? Promise.reject()
-          : fetch('/api/admin/activos', {
-              signal: c.signal,
-              headers: {
-                Authorization: 'Bearer ' + data.session?.access_token,
-              },
-            }),
-      )
-      .then(async r => {
-        if (!r.ok) throw Error();
-        const raw: Asset[] = await r.json();
-        const assets = raw.map(a => ({
-          ...a,
-          loc: locationText(a.floor, a.detail),
-        }));
+    if (!needCatalog) return;
+    Promise.all([
+      overview('', [], c.signal),
+      !revision && movement
+        ? preflight([movement], c.signal)
+        : Promise.resolve([]),
+    ])
+      .then(([result, assets]) => {
         if (c.signal.aborted) return;
-        assets.sort(
-          (a, b) =>
-            a.code.localeCompare(b.code) || a.site.localeCompare(b.site),
-        );
-        setData(assets);
-        setActor(decodeURIComponent(r.headers.get('x-inventory-actor') || ''));
-        if (!assets.length)
-          setError('No hay activos en los inmuebles vigentes.');
-        if (!revision && movement) {
-          const asset = assets.find(a => a.id === movement);
-          if (asset) setBatch([asset]);
-        }
+        setData(result);
+        setActor(result.actor);
+        const asset = assets.find(a => a.id === movement);
+        if (asset) setBatch([asset]);
       })
       .catch(() => {
         if (!c.signal.aborted)
@@ -147,11 +179,47 @@ function Workspace() {
           );
       });
     return () => c.abort();
-  }, [revision, movement]);
-  const sites = useMemo(() => group(data, 'site'), [data]);
+  }, [revision, movement, needCatalog]);
+  const searchKey = JSON.stringify([q.trim(), missing, revision]);
+  const searching = !!(q.trim() || missing.length);
+  const journal = state === 'Historial',
+    history = state === 'Bajas';
+  useEffect(() => {
+    if (!searching || journal) return;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => {
+      overview(q.trim(), missing, ctrl.signal)
+        .then(result => {
+          if (!ctrl.signal.aborted) found({ key: searchKey, result });
+        })
+        .catch(() => {
+          if (!ctrl.signal.aborted)
+            setError('No se pudo buscar en el inventario.');
+        });
+    }, 180);
+    return () => {
+      clearTimeout(timer);
+      ctrl.abort();
+    };
+  }, [q, missing, searchKey, searching, journal]);
+  const result = searching
+    ? searchResult?.key === searchKey
+      ? searchResult.result
+      : undefined
+    : data;
+  const index = useMemo(
+    () => [
+      ...(data?.groups ?? []),
+      ...(data?.records ?? [])
+        .filter(a => a.state === 'Bajas')
+        .map(a => ({ ...a, kind: null, count: 1 })),
+    ],
+    [data],
+  );
+  const sites = useMemo(() => group(index, 'site'), [index]);
   const scoped = useMemo(
-    () => (many.length ? data.filter(a => many.includes(a.site)) : data),
-    [data, many],
+    () => (many.length ? index.filter(a => many.includes(a.site)) : index),
+    [index, many],
   );
   const cats = useMemo(() => group(scoped, 'cat'), [scoped]);
   const types = useMemo(
@@ -162,39 +230,21 @@ function Workspace() {
       ),
     [scoped, cat],
   );
-  const filtered = useMemo(() => {
-    const search = clean(q.trim());
-    return scoped.filter(
-      a =>
-        (!cat || a.cat === cat) &&
-        (!type || a.type === type) &&
-        (!missing.length ||
-          missing.some(
-            v =>
-              !(
-                v === 'Sin marca'
-                  ? a.brand
-                  : v === 'Sin modelo'
-                    ? a.model
-                    : a.loc
-              )?.trim(),
-          )) &&
-        (!search ||
-          clean(
-            [a.code, a.type, a.loc, a.brand, a.model, a.site].join(' '),
-          ).includes(search)),
-    );
-  }, [scoped, q, type, cat, missing]);
-
-  const journal = state === 'Historial';
-  const history = state === 'Bajas';
-  const current = useMemo(
-    () =>
-      filtered.filter(a => a.state === 'Vigentes' || a.state === 'Programadas'),
-    [filtered],
+  const { current, records } = useMemo(() => {
+    const match = (a: Asset | Group) =>
+      (!many.length || many.includes(a.site)) &&
+      (!cat || cat === a.cat) &&
+      (!type || type === a.type);
+    return {
+      current: result?.groups.filter(match) ?? [],
+      records: result?.records.filter(match) ?? [],
+    };
+  }, [cat, type, many, result]);
+  const scope: Scope = useMemo(
+    () => ({ groups: current, q: q.trim(), missing }),
+    [current, q, missing],
   );
-  const records = useMemo(() => filtered.filter(a => !!status(a)), [filtered]);
-  const counts = [current.length, records.length];
+  const counts = [total(current), records.length];
   const options = (arr: (string | undefined)[]) =>
     Array.from(new Set(arr.filter((x): x is string => !!x)))
       .sort()
@@ -223,11 +273,7 @@ function Workspace() {
         ),
     [records, from, to, person, reason],
   );
-  const rows = !history
-    ? current
-    : phase === 'Todas'
-      ? log
-      : log.filter(a => status(a) === phase);
+  const rows = phase === 'Todas' ? log : log.filter(a => status(a) === phase);
   const size = 10,
     offset = page * size;
   const additional = [
@@ -268,7 +314,8 @@ function Workspace() {
     replacements: Record<string, Asset>,
     receipt?: File,
   ) {
-    const items = data
+    if (!prepared) throw Error('Actualiza el inventario.');
+    const items = prepared.inventory
       .filter(a => ids.has(a.id))
       .map(a => {
         const r = replacements[a.id];
@@ -306,7 +353,7 @@ function Workspace() {
     url.searchParams.delete('movimiento');
     url.searchParams.set('tab', 'bajas');
     window.history.replaceState(null, '', url);
-    setBatch([]);
+    closeMovement();
     reset();
     resetHistory();
     setState('Bajas');
@@ -316,7 +363,7 @@ function Workspace() {
         fmt(ids.size) +
         (ids.size === 1 ? ' activo' : ' activos'),
     );
-    setData([]);
+    setData(undefined);
     setError('');
     refresh(n => n + 1);
   }
@@ -349,8 +396,7 @@ function Workspace() {
     />
   );
   function linked(a: Asset) {
-    const id = a.events?.[0]?.replacement?.id;
-    return id ? data.find(b => b.id === id) : undefined;
+    return a.events?.[0]?.replacement;
   }
   function details(a: Asset) {
     const replacement = linked(a);
@@ -443,7 +489,7 @@ function Workspace() {
       </div>
     );
   }
-  if (!data.length && !journal)
+  if ((!data || error) && !journal)
     return (
       <div className={s.loading} role="status">
         <b>
@@ -476,21 +522,25 @@ function Workspace() {
           {!journal && (
             <button
               onClick={() =>
-                exportRows(inventory(rows, history ? 'Bajas' : 'Vigentes'))
+                exportRows(
+                  history
+                    ? inventory(rows, 'Bajas')
+                    : inventory([], 'Vigentes', false, scope),
+                )
               }
-              disabled={!rows.length}>
+              disabled={history ? !rows.length : !current.length}>
               <Download size={16} />
               Exportar
             </button>
           )}
           {!history && !journal ? (
             <button
-              disabled={!rows.length}
-              onClick={() => openPrintTab(rows, false, data, setMsg)}>
+              disabled={history ? !rows.length : !current.length}
+              onClick={() => openPrintTab([], false, scope, setMsg)}>
               <QrCode size={16} /> Imprimir QR
             </button>
           ) : (
-            <button onClick={() => openPrintTab([], false, data, setMsg)}>
+            <button onClick={() => openPrintTab([], false, undefined, setMsg)}>
               <QrCode size={16} />
               Imprimir QR
             </button>
@@ -790,7 +840,11 @@ function Workspace() {
                 {rows.length > size && pager}
               </section>
             </>
-          ) : !rows.length ? (
+          ) : !result ? (
+            <p role="status" className={s.empty}>
+              Buscando activos…
+            </p>
+          ) : !current.length ? (
             <div className={s.box}>
               <div className={s.empty}>
                 <CalendarDays size={28} />
@@ -815,11 +869,13 @@ function Workspace() {
             <Global
               key={JSON.stringify([state, q, many, cat, type, missing])}
               sites={many}
-              rows={rows}
+              scope={scope}
               action={canAct ? action : ''}
               open={open}
               exportRows={exportRows}
-              printRows={picked => openPrintTab(picked, true, data, setMsg)}
+              printRows={picked =>
+                openPrintTab(picked, true, undefined, setMsg)
+              }
               details={details}
             />
           )}
@@ -829,13 +885,26 @@ function Workspace() {
       {source && (
         <ExportPanel source={source} close={() => exportRows(undefined)} />
       )}
-      {batch.length > 0 && (
+      {batch.length > 0 && !prepared && (
+        <dialog
+          ref={el => {
+            if (el && !el.open) el.showModal();
+          }}
+          onCancel={closeMovement}
+          className="m-auto rounded-xl p-6 shadow-lg backdrop:bg-black/25">
+          <p role="status">{failure || 'Consultando activos…'}</p>
+          <button className={s.outline} onClick={closeMovement}>
+            {failure ? 'Cerrar' : 'Cancelar'}
+          </button>
+        </dialog>
+      )}
+      {prepared && (
         <Retirement
-          inventory={data}
-          selected={batch}
-          state={batch[0].state}
+          inventory={prepared.inventory}
+          selected={prepared.selected}
+          state={prepared.selected[0].state}
           actor={actor}
-          cancel={() => setBatch([])}
+          cancel={closeMovement}
           apply={apply}
         />
       )}

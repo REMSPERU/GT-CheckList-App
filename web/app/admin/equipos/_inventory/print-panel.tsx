@@ -8,15 +8,20 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { AssetSelector, useExportSelection } from './export-selection';
-import { headers } from './export-panel';
+import {
+  collect,
+  overview,
+  total,
+  type Scope as InventoryScope,
+} from './catalog';
 import type { Asset } from './types';
-import { locationText } from './replacement';
+
 import s from './print-panel.module.css';
 
 const n = (count: number) => count.toLocaleString('es-PE');
 const key = 'gema:qr-origin';
 interface Scope {
-  channel?: string;
+  filter?: InventoryScope;
   ids: string[];
   count: number;
   site: string;
@@ -32,18 +37,20 @@ function summarize(rows: Asset[], marked = false): Scope {
   for (const row of rows) {
     const value = code(row);
     if (codes.has(value)) duplicates.add(value);
-    codes.add(value);
+    else codes.add(value);
     sites.add(row.site);
     types.add(row.type);
+  }
+  const ids: string[] = [];
+  for (const row of rows) {
+    const value = code(row);
+    if (value && value !== 'SIN CÓDIGO' && !duplicates.has(value))
+      ids.push(row.id);
   }
   return {
     marked,
     count: rows.length,
-    ids: rows
-      .filter(
-        a => code(a) && code(a) !== 'SIN CÓDIGO' && !duplicates.has(code(a)),
-      )
-      .map(a => a.id),
+    ids,
     site: sites.size === 1 ? rows[0].site : n(sites.size) + ' inmuebles',
     type: types.size === 1 ? rows[0].type : n(types.size) + ' tipos de activo',
   };
@@ -52,7 +59,7 @@ function summarize(rows: Asset[], marked = false): Scope {
 export function openPrintTab(
   rows: Asset[],
   marked: boolean,
-  inventory: Asset[],
+  filter: InventoryScope | undefined,
   notify: (message: string) => void,
 ) {
   const tab = window.open('about:blank', '_blank');
@@ -63,28 +70,17 @@ export function openPrintTab(
   try {
     tab.opener = null;
     const source = summarize(rows, marked);
-    if (inventory.length && typeof BroadcastChannel !== 'undefined') {
-      // Compartir una sola vez con la pestaña que acaba de abrirse.
-      source.channel = crypto.randomUUID();
-      const channel = new BroadcastChannel(source.channel);
-      const timer = window.setTimeout(() => channel.close(), 180000);
-      channel.onmessage = () => {
-        clearTimeout(timer);
-        channel.postMessage(
-          inventory
-            .filter(a => a.state !== 'Bajas')
-            .map(({ id, site, siteId, cat, type, code, loc }) => ({
-              id,
-              site,
-              siteId,
-              cat,
-              type,
-              code,
-              loc,
-            })),
-        );
-        channel.close();
-      };
+    if (filter) {
+      source.filter = filter;
+      source.count = total(filter.groups);
+      const sites = new Set(filter.groups.map(g => g.site)),
+        types = new Set(filter.groups.map(g => g.type));
+      source.site =
+        sites.size === 1 ? filter.groups[0].site : n(sites.size) + ' inmuebles';
+      source.type =
+        types.size === 1
+          ? filter.groups[0].type
+          : n(types.size) + ' tipos de activo';
     }
     tab.sessionStorage.setItem(key, JSON.stringify(source));
     tab.location.replace('/admin/equipos/qr?origen=activos');
@@ -94,7 +90,6 @@ export function openPrintTab(
   }
 }
 
-const empty: Asset[] = [];
 // The source selection is a snapshot owned by this tab.
 const subscribe = () => () => {};
 function readSource() {
@@ -113,63 +108,59 @@ function parseSource(raw: string | null | undefined) {
   return null;
 }
 export function PrintPanel({ preview }: { preview: (ids: string[]) => void }) {
-  const raw = useSyncExternalStore(subscribe, readSource, () => undefined);
-  const origin = useMemo(() => parseSource(raw), [raw]);
-  const [rows, store] = useState<Asset[]>();
+  // La lista original puede contener miles de IDs. Leerla una sola vez por pestaña.
+  const ready = useSyncExternalStore(
+    subscribe,
+    () => true,
+    () => false,
+  );
+  const origin = useMemo(
+    () => (ready ? parseSource(readSource()) : undefined),
+    [ready],
+  );
+  const [rows, store] = useState<InventoryScope>();
   const [manualMode, choose] = useState(false);
   const custom = manualMode || origin === null;
   const [error, warn] = useState(false);
   const [retry, refresh] = useState(0);
   const [omit, skip] = useState<Scope>();
-  const scope = useExportSelection(rows ?? empty);
+  const scope = useExportSelection(undefined, custom ? rows : undefined);
   const manual = useMemo(() => summarize(scope.chosen), [scope.chosen]);
+  const [resolved, resolve] = useState<Scope>();
+  const [busy, wait] = useState(false);
   useEffect(() => {
     if (!custom || rows) return;
     const ctrl = new AbortController();
-    async function getRows() {
-      const res = await fetch('/api/admin/activos', {
-        headers: await headers(),
-        signal: ctrl.signal,
-      });
-      if (!res.ok) throw Error();
-      const assets: Asset[] = await res.json();
-      if (ctrl.signal.aborted) return;
-      store(
-        assets
-          .filter(a => a.state === 'Vigentes' || a.state === 'Programadas')
-          .map(a => ({ ...a, loc: locationText(a.floor, a.detail) }))
-          .sort((a, b) => a.code.localeCompare(b.code)),
-      );
-    }
-    const fetchInventory = () =>
-      getRows().catch(() => {
+    overview('', [], ctrl.signal)
+      .then(({ groups }) => {
+        if (!ctrl.signal.aborted) store({ groups, q: '', missing: [] });
+      })
+      .catch(() => {
         if (!ctrl.signal.aborted) warn(true);
       });
-    if (!origin?.channel || retry || typeof BroadcastChannel === 'undefined') {
-      fetchInventory();
-      return () => ctrl.abort();
-    }
-    const channel = new BroadcastChannel(origin.channel);
-    const timer = window.setTimeout(() => {
-      channel.close();
-      fetchInventory();
-    }, 1200);
-    channel.onmessage = event => {
-      if (!Array.isArray(event.data)) return;
-      clearTimeout(timer);
-      channel.close();
-      if (!ctrl.signal.aborted) store(event.data);
-    };
-    channel.postMessage('inventory');
-    return () => {
-      ctrl.abort();
-      clearTimeout(timer);
-      channel.close();
-    };
-  }, [custom, rows, retry, origin]);
-  const source = custom ? manual : origin;
-  const count = source?.ids.length ?? 0;
+    return () => ctrl.abort();
+  }, [custom, rows, retry]);
+  const source = custom ? manual : (resolved ?? origin);
+  const count = source?.filter ? source.count : (source?.ids.length ?? 0);
   const excluded = (source?.count ?? 0) - count;
+  async function proceed() {
+    if (!source || busy) return;
+    if (!source.filter) {
+      preview(source.ids);
+      return;
+    }
+    wait(true);
+    warn(false);
+    try {
+      const list = summarize(await collect(source.filter));
+      resolve(list);
+      if (list.count === list.ids.length) preview(list.ids);
+    } catch {
+      warn(true);
+    } finally {
+      wait(false);
+    }
+  }
   return (
     <main className={s.root}>
       <header>
@@ -186,7 +177,10 @@ export function PrintPanel({ preview }: { preview: (ids: string[]) => void }) {
           <h2>¿Qué activos quieres imprimir?</h2>
           <div className={s.choices}>
             {origin && (
-              <button aria-pressed={!custom} onClick={() => choose(false)}>
+              <button
+                disabled={busy}
+                aria-pressed={!custom}
+                onClick={() => choose(false)}>
                 <ListChecks size={20} />
                 <span>
                   <b>
@@ -200,7 +194,10 @@ export function PrintPanel({ preview }: { preview: (ids: string[]) => void }) {
                 {!custom && <Check size={17} />}
               </button>
             )}
-            <button aria-pressed={custom} onClick={() => choose(true)}>
+            <button
+              disabled={busy}
+              aria-pressed={custom}
+              onClick={() => choose(true)}>
               <ListFilter size={19} />
               <span>
                 <b>Elegir activos</b>
@@ -226,6 +223,11 @@ export function PrintPanel({ preview }: { preview: (ids: string[]) => void }) {
             ) : (
               <p role="status">Cargando activos…</p>
             ))}
+          {!custom && error && (
+            <p role="alert">
+              No se pudo obtener la lista. Actualiza el inventario.
+            </p>
+          )}
           {!!excluded && (
             <label className={s.conflict}>
               <input
@@ -246,10 +248,8 @@ export function PrintPanel({ preview }: { preview: (ids: string[]) => void }) {
               {count > 100 && ' · ' + n(Math.ceil(count / 100)) + ' lotes'}
             </span>
             <button
-              disabled={!count || (!!excluded && omit !== source)}
-              onClick={() => {
-                if (source) preview(source.ids);
-              }}>
+              disabled={busy || !count || (!!excluded && omit !== source)}
+              onClick={proceed}>
               Vista previa <ArrowRight size={16} />
             </button>
           </footer>

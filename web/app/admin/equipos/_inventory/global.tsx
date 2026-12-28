@@ -1,4 +1,5 @@
-import { useState, useMemo, type ReactNode } from 'react';
+import { total, collect, pageOf, type Scope, type Group } from './catalog';
+import { useState, useMemo, useEffect, type ReactNode } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -17,14 +18,14 @@ import s from './global.module.css';
 const n = (v: number) => v.toLocaleString('es-PE');
 const title = (v: string) =>
   v.toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
-function groups(rows: Asset[], k: 'site' | 'type') {
-  const map = new Map<string, Asset[]>();
+function groups(rows: Group[], k: 'site' | 'type') {
+  const map = new Map<string, Group[]>();
   for (const a of rows) {
     const list = map.get(a[k]);
     if (list) list.push(a);
     else map.set(a[k], [a]);
   }
-  return [...map].sort((a, b) => b[1].length - a[1].length);
+  return [...map].sort((a, b) => total(b[1]) - total(a[1]));
 }
 export function SiteSelect({
   sites,
@@ -95,7 +96,7 @@ export function SiteSelect({
 }
 
 export function Global({
-  rows,
+  scope,
   sites,
   action,
   open,
@@ -105,24 +106,24 @@ export function Global({
 }: {
   exportRows: (source: ExportSource) => void;
   printRows: (rows: Asset[]) => void;
-  rows: Asset[];
+  scope: Scope;
   sites: string[];
   action: string;
   open: (a: Asset[]) => void;
   details: (a: Asset) => ReactNode;
 }) {
+  const rows = scope.groups;
   const [page, go] = useState(0),
-    [active, expand] = useState(rows.length === 1 ? rows[0].type : ''),
+    [active, expand] = useState(total(rows) === 1 ? rows[0].type : ''),
     [sub, select] = useState(''),
     [p, move] = useState(0),
     [focus, show] = useState(''),
-    [chosen, set] = useState(new Set<string>()),
+    [chosen, set] = useState(new Map<string, Asset>()),
     [review, toggle] = useState(false),
     [section, setSection] = useState(0);
-  const selected = useMemo(
-    () => rows.filter(a => chosen.has(a.id)),
-    [rows, chosen],
-  );
+  const selected = useMemo(() => [...chosen.values()], [chosen]);
+  const [busy, wait] = useState(false),
+    [warning, warn] = useState('');
   const types = useMemo(
     () =>
       groups(rows, 'type').map(([name, items]) => ({
@@ -149,16 +150,50 @@ export function Global({
     show('');
   }
   const selectedSites = new Set(selected.map(a => a.site)).size;
-  function check(batch: Asset[], label: string) {
-    if (!action) return <span />;
-    const some = batch.some(a => chosen.has(a.id)),
-      all = batch.every(a => chosen.has(a.id));
+  const target = useMemo(() => {
+    const group = types.find(t => t.name === active);
+    if (!group || review) return;
+    return sub
+      ? group.parts.get(sub)
+      : sites.length || group.parts.size === 1
+        ? group.items
+        : undefined;
+  }, [types, active, sub, review, sites]);
+  const [loaded, store] = useState<{
+    target: Group[];
+    p: number;
+    items: Asset[];
+  }>();
+  useEffect(() => {
+    if (!target) return;
+    const ctrl = new AbortController();
+    pageOf({ ...scope, groups: target }, p * 8, 8, ctrl.signal)
+      .then(items => {
+        if (!ctrl.signal.aborted) store({ target, p, items });
+      })
+      .catch(() => {
+        if (!ctrl.signal.aborted) warn('No se pudieron consultar los activos.');
+      });
+    return () => ctrl.abort();
+  }, [target, p, scope]);
+  function check(batch: Asset[] | Group[], label: string) {
+    if (!action || !batch.length) return <span />;
+    const isGroup = (items: Asset[] | Group[]): items is Group[] =>
+      'count' in items[0];
+    const amount = isGroup(batch) ? total(batch) : batch.length;
+    const matches = isGroup(batch)
+      ? selected.filter(a =>
+          batch.some(
+            g => g.siteId === a.siteId && a.cat === g.cat && a.type === g.type,
+          ),
+        )
+      : batch.filter(a => chosen.has(a.id));
+    const some = matches.length > 0,
+      all = matches.length === amount;
     return (
       <input
         title={
-          'Seleccionar ' +
-          n(batch.length) +
-          (batch.length === 1 ? ' activo' : ' activos')
+          'Seleccionar ' + n(amount) + (amount === 1 ? ' activo' : ' activos')
         }
         aria-label={'Seleccionar ' + label}
         type="checkbox"
@@ -166,30 +201,46 @@ export function Global({
         ref={el => {
           if (el) el.indeterminate = some && !all;
         }}
-        onChange={() => {
-          const next = new Set(chosen);
-          for (const a of batch) {
-            if (some) next.delete(a.id);
-            else next.add(a.id);
-          }
-          set(next);
-          if (!next.size) {
-            toggle(false);
-            move(0);
+        disabled={busy}
+        onChange={async () => {
+          const next = new Map(chosen);
+          warn('');
+          try {
+            if (some) matches.forEach(a => next.delete(a.id));
+            else {
+              if (isGroup(batch)) wait(true);
+              const add = isGroup(batch)
+                ? await collect({ ...scope, groups: batch })
+                : batch;
+              add.forEach(a => next.set(a.id, a));
+            }
+            set(next);
+            if (!next.size) {
+              toggle(false);
+              move(0);
+            }
+          } catch {
+            warn('No se pudo seleccionar el grupo. Actualiza el inventario.');
+          } finally {
+            wait(false);
           }
         }}
       />
     );
   }
-  function assets(arr: Asset[], hideSite = false) {
-    const data = arr.slice(
-      Math.min(p, Math.floor((arr.length - 1) / 8)) * 8,
-      Math.min(p, Math.floor((arr.length - 1) / 8)) * 8 + 8,
-    );
+  function assets(arr: Group[] | Asset[], hideSite = false) {
+    const amount = review ? selected.length : total(arr as Group[]);
+    const start = Math.min(p, Math.floor((selected.length - 1) / 8)) * 8;
+    const data = review
+      ? selected.slice(start, start + 8)
+      : loaded && loaded.target === target && loaded.p === p
+        ? loaded.items
+        : undefined;
+    if (!data) return <p role="status">{warning || 'Cargando activos…'}</p>;
     return (
       <div className={s.assets}>
         <div className={s.assetHeading}>
-          {check(arr, 'grupo de ' + n(arr.length) + ' activos')}
+          {check(arr, 'grupo de ' + n(amount) + ' activos')}
           <span>Activo</span>
           <span>{hideSite ? 'Ubicación' : 'Inmueble y ubicación'}</span>
           <span>Marca y modelo</span>
@@ -229,10 +280,10 @@ export function Global({
             {focus === a.id && details(a)}
           </div>
         ))}
-        {arr.length > 8 && (
+        {amount > 8 && (
           <HistoryPager
-            page={Math.min(p, Math.floor((arr.length - 1) / 8))}
-            count={arr.length}
+            page={Math.min(p, Math.floor((amount - 1) / 8))}
+            count={amount}
             size={8}
             label="activos"
             go={move}
@@ -244,6 +295,8 @@ export function Global({
 
   return (
     <section className={s.workspace}>
+      {warning && <p role="alert">{warning}</p>}{' '}
+      {busy && <p role="status">Seleccionando activos…</p>}
       {selected.length > 0 && (
         <div className={s.batch}>
           <button
@@ -275,7 +328,7 @@ export function Global({
           <button
             aria-label="Descartar selección"
             onClick={() => {
-              set(new Set());
+              set(new Map());
               toggle(false);
               move(0);
             }}>
@@ -370,7 +423,7 @@ export function Global({
                             aria-label={name + ' en ' + v}
                             aria-pressed={expanded && sub === v}
                             onClick={() => drill(name, v)}>
-                            {n(parts.get(v)!.length)}
+                            {n(total(parts.get(v)!))}
                           </button>
                         ) : (
                           <span key={v}>—</span>
@@ -380,18 +433,18 @@ export function Global({
                       <button onClick={() => drill(name)}>{parts.size}</button>
                     )}
                     <button
-                      aria-label={'Total de ' + name + ' · ' + n(items.length)}
+                      aria-label={'Total de ' + name + ' · ' + n(total(items))}
                       onClick={() => drill(name)}>
                       {!columns.length && (
                         <span aria-hidden="true" className={s.scale}>
                           <i
                             style={{
-                              width: (100 * items.length) / rows.length + '%',
+                              width: (100 * total(items)) / total(rows) + '%',
                             }}
                           />
                         </span>
                       )}
-                      {n(items.length)}
+                      {n(total(items))}
                     </button>
                   </div>
                   {expanded && (
@@ -401,11 +454,11 @@ export function Global({
                           {subset && (
                             <div className={s.context}>
                               <strong>
-                                {title(sub)} · {n(subset.length)}
+                                {title(sub)} · {n(total(subset))}
                               </strong>
                               {!single && (
                                 <button onClick={() => drill(name)}>
-                                  Ver los {n(items.length)} activos
+                                  Ver los {n(total(items))} activos
                                 </button>
                               )}
                             </div>
@@ -436,14 +489,15 @@ export function Global({
                                       <i
                                         style={{
                                           width:
-                                            (arr.length * 100) /
-                                              (parts.values().next().value
-                                                ?.length || 1) +
+                                            (total(arr) * 100) /
+                                              total(
+                                                parts.values().next().value!,
+                                              ) +
                                             '%',
                                         }}
                                       />
                                     </span>
-                                    <b>{n(arr.length)}</b>
+                                    <b>{n(total(arr))}</b>
                                   </button>
                                 </div>
                                 {sub === site && assets(arr, true)}

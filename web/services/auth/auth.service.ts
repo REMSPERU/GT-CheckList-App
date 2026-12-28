@@ -1,3 +1,4 @@
+import type { InventorySummary } from '@/app/admin/equipos/_inventory/types';
 import { getSiteUrl, getSupabaseClient } from '@/lib/supabase-browser';
 import type { AdminUser, AuthResult } from '@/types/auth';
 
@@ -60,7 +61,9 @@ export async function fetchWithAuth(
   return send(true);
 }
 
-export async function getCurrentAdminUser(): Promise<AdminUser | null> {
+export async function getCurrentAdminUser(
+  receive?: (inventory: InventorySummary) => void,
+): Promise<AdminUser | null> {
   const supabase = getSupabaseClient();
   const {
     data: { session },
@@ -68,13 +71,20 @@ export async function getCurrentAdminUser(): Promise<AdminUser | null> {
 
   if (!session?.user) return null;
 
-  const response = await fetch('/api/auth/session', {
-    headers: { Authorization: `Bearer ${session.access_token}` },
-    cache: 'no-store',
-  });
+  const response = await fetch(
+    receive ? '/api/auth/session?initial=assets' : '/api/auth/session',
+    {
+      headers: { Authorization: `Bearer ${session.access_token}` },
+      cache: 'no-store',
+    },
+  );
   if (response.status === 401 || response.status === 403) return null;
   if (!response.ok) throw new Error('No se pudo comprobar la sesión de GEMA.');
-  const { user } = (await response.json()) as { user: AdminUser };
+  const { user, inventory } = (await response.json()) as {
+    user: AdminUser;
+    inventory?: InventorySummary;
+  };
+  if (inventory && user.role === 'SUPERADMIN') receive?.(inventory);
   return user;
 }
 

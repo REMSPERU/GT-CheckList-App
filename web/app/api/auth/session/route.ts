@@ -4,9 +4,19 @@ import { requireWebSession } from '@/services/auth/server-auth.service';
 
 export async function GET(request: NextRequest) {
   try {
-    const { user } = await requireWebSession(request);
+    const { user, supabase } = await requireWebSession(request);
+    // Solo al entrar directamente al inventario. Si falla el resumen, la pantalla
+    // conserva su propia consulta y el estado de la sesión sigue siendo válido.
+    const inventory =
+      user.role === 'SUPERADMIN' &&
+      request.nextUrl.searchParams.get('initial') === 'assets'
+        ? await supabase
+            .rpc('gema_inventory_groups', { filters: { packed: true } })
+            .abortSignal(request.signal)
+            .then(({ data, error }) => (error ? undefined : data))
+        : undefined;
     return NextResponse.json(
-      { user },
+      { user, inventory },
       { headers: { 'Cache-Control': 'no-store' } },
     );
   } catch (error) {
