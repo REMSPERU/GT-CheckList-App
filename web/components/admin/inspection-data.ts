@@ -37,6 +37,7 @@ export async function getAssignments(
       response:checklist_response(id)
     `,
     );
+  query = query.is('cancelled_by_retirement', null);
   if (typeof propertyId === 'string')
     query = query.eq('asset.id_property', propertyId);
   else

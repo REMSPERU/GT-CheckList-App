@@ -1,0 +1,35 @@
+export type EventRow = {
+  issue?: string;
+  action: string;
+  date: string;
+  reason?: string;
+  actor?: string;
+  timestamp?: string;
+  note?: string;
+  evidence?: string;
+  group?: string;
+  cancelMaintenance?: boolean;
+  replacement?: { from: string; id: string; code: string };
+};
+
+export type Asset = {
+  brand: string | null;
+  model: string | null;
+  id: string;
+  site: string;
+  siteId: string;
+  version: string | null;
+  type: string;
+  code: string;
+  floor: string | null;
+  detail: string | null;
+  loc: string;
+  cat: string;
+  parent: string | null;
+  parentId: string | null;
+  pending: number;
+  extra: number;
+  state: string;
+  events: EventRow[] | null;
+  changes?: (EventRow & { fields?: string[] })[] | null;
+};

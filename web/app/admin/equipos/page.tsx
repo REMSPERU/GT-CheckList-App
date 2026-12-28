@@ -1,6 +1,7 @@
 'use client';
 
 import { Suspense, useState, useEffect, useRef } from 'react';
+import Inventory from './_inventory/inventory';
 import Link from 'next/link';
 import { AdminPagination } from '@/components/admin/admin-pagination';
 import { EquipmentTable } from '@/components/admin/equipment-table';
@@ -28,40 +29,12 @@ function AdminEquipmentsContent() {
   const [isPropertyPickerOpen, setIsPropertyPickerOpen] = useState(false);
   const [propertySearch, setPropertySearch] = useState('');
   const propertyPickerRef = useRef<HTMLDivElement>(null);
-  const [selectedBrandOption, setSelectedBrandOption] = useState<string>('');
-  const [customBrandText, setCustomBrandText] = useState<string>('');
-
-  useEffect(() => {
-    const currentMarca = equipments.marca;
-    if (!currentMarca) {
-      if (selectedBrandOption === 'OTRO' && customBrandText === '') {
-        return;
-      }
-      setSelectedBrandOption('');
-      setCustomBrandText('');
-      return;
-    }
-
-    const brandExists = equipments.brands.some(
-      b => b.nombre.toLowerCase() === currentMarca.toLowerCase(),
-    );
-
-    if (brandExists) {
-      const match = equipments.brands.find(
-        b => b.nombre.toLowerCase() === currentMarca.toLowerCase(),
-      );
-      setSelectedBrandOption(match?.nombre || currentMarca);
-      setCustomBrandText('');
-    } else {
-      setSelectedBrandOption('OTRO');
-      setCustomBrandText(currentMarca);
-    }
-  }, [
-    equipments.marca,
-    equipments.brands,
-    selectedBrandOption,
-    customBrandText,
-  ]);
+  const [otherBrand, setOtherBrand] = useState(false);
+  const knownBrand = equipments.brands.find(
+    b => b.nombre.toLowerCase() === equipments.marca.toLowerCase(),
+  );
+  const selectedBrandOption =
+    knownBrand?.nombre || (otherBrand || equipments.marca ? 'OTRO' : '');
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -86,15 +59,8 @@ function AdminEquipmentsContent() {
     ];
 
     const handleBrandSelectChange = (val: string) => {
-      if (val === 'OTRO') {
-        setSelectedBrandOption('OTRO');
-        setCustomBrandText('');
-        equipments.handleMarcaChange('');
-      } else {
-        setSelectedBrandOption(val);
-        setCustomBrandText('');
-        equipments.handleMarcaChange(val);
-      }
+      setOtherBrand(val === 'OTRO');
+      equipments.handleMarcaChange(val === 'OTRO' ? '' : val);
     };
 
     return (
@@ -109,10 +75,9 @@ function AdminEquipmentsContent() {
         {selectedBrandOption === 'OTRO' && (
           <input
             type="text"
-            value={customBrandText}
+            value={equipments.marca}
             onChange={e => {
               const val = e.target.value;
-              setCustomBrandText(val);
               equipments.handleMarcaChange(val);
             }}
             placeholder="Escriba la marca..."
@@ -847,8 +812,7 @@ function AdminEquipmentsContent() {
                     <button
                       type="button"
                       onClick={() => {
-                        setSelectedBrandOption('');
-                        setCustomBrandText('');
+                        setOtherBrand(false);
                         equipments.clearFilters();
                         setIsFilterOpen(false);
                       }}
@@ -890,6 +854,11 @@ function AdminEquipmentsContent() {
 }
 
 export default function AdminEquipmentsPage() {
+  const { user } = useAdminSession();
+  if (
+    user?.role === 'SUPERADMIN'
+  )
+    return <Inventory />;
   return (
     <Suspense
       fallback={

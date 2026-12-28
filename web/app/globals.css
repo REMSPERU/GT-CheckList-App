@@ -92,6 +92,16 @@
     background: #ffffff !important;
   }
 
+  .gn-frame:has(.qr-print-page) {
+    display: block;
+    min-height: 0;
+    background: white;
+  }
+
+  .gn-frame:has(.qr-print-page) > .gn-handheld {
+    display: none !important;
+  }
+
   .qr-print-page {
     display: block !important;
     width: 100% !important;

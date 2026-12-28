@@ -153,6 +153,9 @@ export function EquipmentForm({ equipment, backHref }: EquipmentFormProps) {
                   Estatus
                 </label>
                 <select
+                  disabled={['INACTIVO', 'DADO DE BAJA'].includes(
+                    estatus.toUpperCase(),
+                  )}
                   value={estatus}
                   onChange={e => setEstatus(e.target.value)}
                   className="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 bg-white">
@@ -160,7 +163,14 @@ export function EquipmentForm({ equipment, backHref }: EquipmentFormProps) {
                   <option value="Inoperativo">Inoperativo</option>
                   <option value="En Mantenimiento">En Mantenimiento</option>
                   <option value="Observado">Observado</option>
-                  <option value="Dado de Baja">Dado de Baja</option>
+                  {![
+                    'Operativo',
+                    'Inoperativo',
+                    'En Mantenimiento',
+                    'Observado',
+                  ].includes(estatus) && (
+                    <option value={estatus}>{estatus}</option>
+                  )}
                 </select>
               </div>
 
