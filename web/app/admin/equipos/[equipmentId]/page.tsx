@@ -70,6 +70,7 @@ export default function AdminEquipmentDetailPage() {
       isLoading={isLoading}
       errorMessage={errorMessage}
       backHref={backHref}
+      openHistory={searchParams.get('historial') === '1'}
       backText={report?.label}
     />
   );

@@ -1,6 +1,9 @@
 'use client';
 
-import { useMemo } from 'react';
+import { AssetHistory } from '@/app/admin/equipos/_inventory/asset-preview';
+import { useAdminSession } from '@/hooks/auth/use-admin-session';
+import { getSupabaseClient } from '@/lib/supabase-browser';
+import { useMemo, useEffect, useState } from 'react';
 import Link from 'next/link';
 import QRCode from 'react-qr-code';
 import {
@@ -28,6 +31,7 @@ import { ChecklistComponents } from '@/components/admin/checklist-components';
 import { ElectricalPanelDetail } from '@/components/admin/electrical-panel-detail';
 
 interface EquipmentDetailViewProps {
+  openHistory?: boolean;
   equipment: AdminEquipmentDetailRow | null;
   isLoading?: boolean;
   errorMessage?: string | null;
@@ -37,6 +41,7 @@ interface EquipmentDetailViewProps {
 }
 
 export function EquipmentDetailView({
+  openHistory = false,
   equipment,
   isLoading = false,
   errorMessage = null,
@@ -44,6 +49,7 @@ export function EquipmentDetailView({
   backHref,
   backText,
 }: EquipmentDetailViewProps) {
+  const { user } = useAdminSession();
   const savedFields = useMemo(() => {
     if (!equipment) return [];
 
@@ -136,6 +142,13 @@ export function EquipmentDetailView({
       />
       {errorMessage && <Alert>{errorMessage}</Alert>}
 
+      {user?.role === 'SUPERADMIN' && (
+        <AssetHistory
+          key={equipment.id + String(openHistory)}
+          id={equipment.id}
+          initialOpen={openHistory}
+        />
+      )}
       {qrItem && (
         <div className="asset-qr-label hidden">
           <QrPrintCard
@@ -425,6 +438,72 @@ function DetailHeader({
   );
 }
 
+function AssetMovement({ equipment }: { equipment: AdminEquipmentDetailRow }) {
+  const { user } = useAdminSession();
+  const [event, show] = useState<{
+    action: string;
+    replacement?: string;
+    code?: string;
+    date: string;
+  } | null>(null);
+  const allowed = user?.role === 'SUPERADMIN';
+  useEffect(() => {
+    if (!allowed) return;
+    const ctrl = new AbortController();
+    getSupabaseClient()
+      .auth.getSession()
+      .then(({ data }) =>
+        fetch('/api/admin/activos?asset=' + equipment.id, {
+          signal: ctrl.signal,
+          headers: { Authorization: 'Bearer ' + data.session?.access_token },
+        }),
+      )
+      .then(async r => {
+        if (r.ok) {
+          const action = await r.json();
+          if (!ctrl.signal.aborted) show(action);
+        }
+      })
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [allowed, equipment.id]);
+  if (!allowed) return null;
+  const scheduled = event?.action === 'Baja programada';
+  const inactive = ['INACTIVO', 'DADO DE BAJA'].includes(
+    equipment.estatus?.trim().toUpperCase() || '',
+  );
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs">
+      {scheduled && (
+        <span>
+          Baja programada para el {event.date.split('-').reverse().join('/')}
+        </span>
+      )}
+      {event?.replacement && (
+        <Link
+          className="font-semibold text-emerald-800 hover:underline"
+          href={'/admin/equipos/' + event.replacement}>
+          {scheduled ? 'Reemplazo previsto' : 'Reemplazado por'} · {event.code}{' '}
+          ↗
+        </Link>
+      )}
+      <Link
+        className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-semibold text-emerald-800 hover:bg-emerald-50"
+        href={
+          '/admin/equipos?movimiento=' +
+          equipment.id +
+          '&buscar=' +
+          encodeURIComponent(equipment.codigo || '')
+        }>
+        {scheduled
+          ? 'Cancelar programación'
+          : inactive
+            ? 'Reactivar'
+            : 'Dar de baja'}
+      </Link>
+    </div>
+  );
+}
 function EquipmentInfoSection({
   equipment,
 }: {
@@ -458,7 +537,8 @@ function EquipmentInfoSection({
         </p>
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <AssetMovement key={equipment.id} equipment={equipment} />
         <Link
           href={`/admin/equipos/${equipment.id}/edit`}
           className="inline-flex items-center gap-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 px-3 py-1.5 text-xs font-bold text-amber-700 transition-colors mr-2 border border-amber-200 no-underline">
