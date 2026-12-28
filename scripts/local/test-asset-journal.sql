@@ -27,6 +27,13 @@ begin
  a:=public.gema_asset_journal(request||'{"q":"QA-JOURNAL-01","kind":"Cambio de código"}'::jsonb);
  assert a#>>'{rows,0,extra,before,codigo}'='QA-JOURNAL-01';
  assert a#>>'{rows,0,extra,after,codigo}'='QA-JOURNAL-02';
+ assert not exists (
+   select from gema_internal.asset_versions v left join gema_internal.journal_codes c on c.id=v.version_id
+   where (v.asset,v.actor,v.happened,v.kind) is distinct from (c.asset,c.actor,c.happened,c.kind)
+ );
+ -- Un fragmento corto cruza los filtros por fecha, acción y activo.
+ b:=public.gema_asset_journal(request||'{"q":"QA","kind":"Cambio de código"}'::jsonb);
+ assert a=b;
  assert not has_table_privilege('authenticated','gema_internal.journal_codes','select');
  assert not has_table_privilege('anon','gema_internal.journal_codes','select');
  assert not exists (
