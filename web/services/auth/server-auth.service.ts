@@ -86,20 +86,15 @@ export async function requireWebSession(
   ) as {
     session_id?: string;
   };
-  const { data: activeSession, error: sessionError } = await supabase.rpc(
-    'gema_web_session_is_active',
-    { p_user: user.id, p_session: claims.session_id ?? '' },
-  );
-  if (sessionError) throw sessionError;
-  if (!activeSession) throw new Error('UNAUTHENTICATED');
+  const { data, error } = await supabase.rpc('gema_web_session_profile', {
+    p_user: user.id,
+    p_session: claims.session_id ?? '',
+  });
+  if (error) throw error;
+  if (!data) throw new Error('UNAUTHENTICATED');
+  const profile = data.profile;
 
-  const { data: profile, error: profileError } = await supabase
-    .from('users')
-    .select('id, email, username, first_name, last_name, role, is_active')
-    .eq('id', user.id)
-    .single();
-
-  if (profileError || !profile?.is_active) throw new Error('FORBIDDEN');
+  if (!profile?.is_active) throw new Error('FORBIDDEN');
   const role = normalizeGemaRole(profile.role);
   if (!role || role === 'GUEST') throw new Error('FORBIDDEN');
 
