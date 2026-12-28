@@ -1,4 +1,5 @@
 import { PDFDocument, loadImage, type SKRSContext2D } from '@napi-rs/canvas';
+import { preparePdfFonts, checkPdfText } from '@/lib/pdf-fonts';
 import type { NextRequest } from 'next/server';
 import qrcode from 'qrcode-generator';
 import { z } from 'zod';
@@ -41,6 +42,7 @@ async function render({
   soft,
   image,
 }: RequestData) {
+  preparePdfFonts();
   const doc = new PDFDocument({ title: 'Etiquetas QR', author: 'GEMA' });
   const scale = 72 / 25.4;
   const w = paper.width / grid.cols,
@@ -62,6 +64,7 @@ async function render({
   for (let start = 0; start < labels.length; start += perPage) {
     // The native PDF context also exposes drawImage, absent from the narrower beginPage type.
     const ctx = doc.beginPage(210 * scale, 297 * scale) as SKRSContext2D;
+    if (!start) checkPdfText(ctx);
     ctx.scale(scale, scale);
     ctx.translate(10, 10);
     ctx.textAlign = 'center';
@@ -123,7 +126,7 @@ async function render({
         ctx.fillRect(lx, ly, logoSize, logoSize);
         if (bitmap) ctx.drawImage(bitmap, lx, ly, logoSize, logoSize);
         else {
-          ctx.font = 'bold ' + logoSize * 0.25 + 'px Arial';
+          ctx.font = 'bold ' + logoSize * 0.25 + 'px GemaSans';
           ctx.fillStyle = '#00634e';
           ctx.fillText('GEMA', center, top + edge / 2, logoSize * 0.95);
         }
@@ -131,12 +134,12 @@ async function render({
       }
       let cursor = y + (h + edge * paper.quiet - block) / 2;
       ctx.fillStyle = '#111';
-      ctx.font = 'bold ' + codeSize + 'px Arial';
+      ctx.font = 'bold ' + codeSize + 'px GemaSans';
       for (const text of entry.code) {
         ctx.fillText(text, center, cursor + lineCode / 2, w - 2);
         cursor += lineCode;
       }
-      ctx.font = textSize + 'px Arial';
+      ctx.font = textSize + 'px GemaSans';
       for (const text of entry.lines) {
         ctx.fillText(text, center, cursor + lineText / 2, w - 2);
         cursor += lineText;

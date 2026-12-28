@@ -2,6 +2,7 @@ import { gunzipSync } from 'node:zlib';
 import { PassThrough } from 'node:stream';
 import { buffer } from 'node:stream/consumers';
 import { PDFDocument } from '@napi-rs/canvas';
+import { preparePdfFonts, checkPdfText } from '@/lib/pdf-fonts';
 import type { NextRequest } from 'next/server';
 import { requireWebSession } from '@/services/auth/server-auth.service';
 
@@ -90,6 +91,7 @@ function pdf({ title, columns, rows, format }: Report) {
   });
   const group = !history && site >= 0 && columns.length > 1;
   const indices = columns.map((_, i) => i).filter(i => !group || i !== site);
+  preparePdfFonts();
   const doc = new PDFDocument({ title: name, author: 'GEMA' });
   const width = 842,
     height = 595,
@@ -121,20 +123,21 @@ function pdf({ title, columns, rows, format }: Report) {
     y = 0;
   function start() {
     const ctx = doc.beginPage(width, height);
+    if (!page) checkPdfText(ctx);
     ctx.fillStyle = '#007355';
     ctx.fillRect(left, 22, 4, 30);
-    ctx.font = 'bold 16px Arial';
+    ctx.font = 'bold 16px GemaSans';
     ctx.fillStyle = '#192e43';
     ctx.fillText(name, left + 12, 35);
     ctx.fillStyle = '#506277';
-    ctx.font = '10px Arial';
+    ctx.font = '10px GemaSans';
     ctx.fillText(headline, left + 12, 51);
     ctx.textAlign = 'right';
     ctx.fillStyle = '#007355';
-    ctx.font = 'bold 13px Arial';
+    ctx.font = 'bold 13px GemaSans';
     ctx.fillText('GEMA', right, 34);
     ctx.fillStyle = '#506277';
-    ctx.font = '10px Arial';
+    ctx.font = '10px GemaSans';
     ctx.fillText(today, right, 51);
     ctx.fillText('Página ' + ++page, right, height - 14);
     ctx.textAlign = 'left';
@@ -142,7 +145,7 @@ function pdf({ title, columns, rows, format }: Report) {
     ctx.fillRect(left, height - 29, area, 0.7);
     ctx.fillStyle = '#ebf1f4';
     ctx.fillRect(left, 64, area, 23);
-    ctx.font = 'bold 9px Arial';
+    ctx.font = 'bold 9px GemaSans';
     ctx.fillStyle = '#33465a';
     indices.forEach((j, i) =>
       ctx.fillText(columns[j], x[i] + 6, 79, widths[i] - 10),
@@ -176,7 +179,7 @@ function pdf({ title, columns, rows, format }: Report) {
   for (const [index, row] of rows.entries()) {
     const building = row[site] || 'Sin inmueble';
     const cells = indices.map((j, i) => {
-      ctx.font = columns[j] === 'Código' ? 'bold 9px Arial' : '9px Arial';
+      ctx.font = columns[j] === 'Código' ? 'bold 9px GemaSans' : '9px GemaSans';
       return wrap(row[j], widths[i] - 13);
     });
     const lines = Math.max(...cells.map(c => c.length));
@@ -193,10 +196,10 @@ function pdf({ title, columns, rows, format }: Report) {
         ctx.fillStyle = '#e2f3eb';
         ctx.fillRect(left, y, area, 24);
         ctx.fillStyle = '#00583f';
-        ctx.font = 'bold 10px Arial';
+        ctx.font = 'bold 10px GemaSans';
         ctx.fillText(building, left + 6, y + 16, area - 150);
         ctx.textAlign = 'right';
-        ctx.font = '10px Arial';
+        ctx.font = '10px GemaSans';
         ctx.fillText(amount(totals.get(building)!, false), right - 8, y + 16);
         ctx.textAlign = 'left';
         y += 24;
@@ -213,7 +216,7 @@ function pdf({ title, columns, rows, format }: Report) {
       cells.forEach((cell, i) => {
         const code = columns[indices[i]] === 'Código';
         ctx.fillStyle = code ? '#153d39' : '#25384b';
-        ctx.font = code ? 'bold 9px Arial' : '9px Arial';
+        ctx.font = code ? 'bold 9px GemaSans' : '9px GemaSans';
         cell
           .slice(offset, offset + count)
           .forEach((v, k) => ctx.fillText(v, x[i] + 6, y + 14 + k * 12));

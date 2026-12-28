@@ -196,6 +196,11 @@ export function ExportPanel({
         });
         if (!res.ok) throw Error();
         blob = await res.blob();
+        if (
+          !blob.size ||
+          (format === 'PDF' && (await blob.slice(0, 5).text()) !== '%PDF-')
+        )
+          throw Error();
       }
       const link = document.createElement('a');
       link.href = URL.createObjectURL(blob);

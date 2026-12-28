@@ -4,6 +4,13 @@ import path from 'node:path';
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   serverExternalPackages: ['@napi-rs/canvas'],
+  outputFileTracingIncludes: {
+    '/api/admin/activos/{report,qr}': [
+      './node_modules/pdfjs-dist/standard_fonts/LiberationSans-Regular.ttf',
+      './node_modules/pdfjs-dist/standard_fonts/LiberationSans-Bold.ttf',
+      './node_modules/pdfjs-dist/standard_fonts/LICENSE_LIBERATION',
+    ],
+  },
   turbopack: {
     root: path.resolve(__dirname, '..'),
   },
