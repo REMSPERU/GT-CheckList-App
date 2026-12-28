@@ -689,12 +689,21 @@ function PropertyDetailContent() {
             </div>
           ) : (
             <div className="grid gap-6">
-              <div className="max-w-md">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="w-full max-w-md">
                 <SearchInput
                   placeholder="Buscar tipo de activo..."
                   value={typeSearch}
                   onChange={setTypeSearch}
                 />
+                </div>
+                {canManage && (
+                  <Link
+                    href={'/admin/equipos?inmueble=' + encodeURIComponent(property.name)}
+                    className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50">
+                    Gestionar bajas
+                  </Link>
+                )}
               </div>
               {filteredSystemsWithCounts.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/50 p-8 text-center text-slate-500 font-semibold shadow-inner">
