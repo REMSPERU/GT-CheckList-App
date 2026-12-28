@@ -37,6 +37,7 @@ import { ElectricalPanelDetail } from './electrical-panel-detail';
 import { QrPrintCard } from './qr/qr-print-card';
 import { specs, detail, typeOf } from './equipment-detail/fields';
 import {
+  checklistChildren,
   checklistTargets,
   ChecklistPlan,
   RelatedAsset,
@@ -49,7 +50,7 @@ type Peer = Pick<Asset, 'id' | 'codigo' | 'ubicacion' | 'detalle_ubicacion'>;
 type RecordSet = {
   asset: Asset;
   checks: Inspection[] | null;
-  targets: Awaited<ReturnType<typeof checklistTargets>> | null;
+  targets: ReturnType<typeof checklistTargets> | null;
   photo: string;
   peers: Peer[];
 };
@@ -116,10 +117,6 @@ async function read(
   previous?: RecordSet,
 ): Promise<RecordSet> {
   const client = getSupabaseClient();
-  const asset = await getAdminEquipmentById(client, id);
-  if (!asset?.id_property || !asset.id_equipamento)
-    throw Error('Activo no disponible');
-  const targets = checklistTargets(asset, signal).catch(() => null);
   const checks = listAdminChecklistResponses(
     client,
     { assetId: id, page: 1, pageSize: 5 },
@@ -128,26 +125,25 @@ async function read(
   )
     .then(d => d.items)
     .catch(() => null);
+  const [asset, children] = await Promise.all([
+    getAdminEquipmentById(client, id, signal),
+    checklistChildren(id, signal).catch(() => null),
+  ]);
+  if (!asset?.id_property || !asset.id_equipamento)
+    throw Error('Activo no disponible');
+  const targets = children ? checklistTargets(asset, children) : null;
   if (
     previous &&
     previous.asset.id_property === asset.id_property &&
     previous.asset.id_equipamento === asset.id_equipamento
   ) {
-    return { ...previous, asset, targets: await targets, checks: await checks };
+    return { ...previous, asset, targets, checks: await checks };
   }
-  const [picture, peers] = await Promise.all([
-    client
-      .from('properties')
-      .select('image_url')
-      .eq('id', asset.id_property)
-      .abortSignal(signal)
-      .maybeSingle(),
-    listPeers(asset, signal).catch(() => [asset]),
-  ]);
-  const photo = picture.data?.image_url ?? '';
+  const peers = await listPeers(asset, signal).catch(() => [asset]);
+  const photo = asset.propertyImageUrl ?? '';
   return {
     asset,
-    targets: await targets,
+    targets,
     checks: await checks,
     photo: /^https?:\/\//.test(photo) ? photo : '',
     peers,

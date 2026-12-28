@@ -42,20 +42,28 @@ function schedule(base: Timing, override?: Timing) {
     .filter(Boolean)
     .join(' · ');
 }
-export async function checklistTargets(asset: Asset, signal: AbortSignal) {
+export async function checklistChildren(id: string, signal: AbortSignal) {
   const db = getSupabaseClient();
   const children = await db
     .from('equipos')
     .select(
-      'id,codigo,id_equipamento,checklist_excluded_question_ids,estatus,equipamentos(nombre)',
+      'id,id_property,codigo,id_equipamento,checklist_excluded_question_ids,estatus,equipamentos(nombre)',
     )
-    .eq('checklist_parent_id', asset.id)
-    .eq('id_property', asset.id_property)
+    .eq('checklist_parent_id', id)
     .order('codigo')
     .abortSignal(signal);
   if (children.error) throw children.error;
-  const linked = children.data.filter(
-    x => !['INACTIVO', 'DADO DE BAJA'].includes(x.estatus?.toUpperCase()),
+  return children.data;
+}
+
+export function checklistTargets(
+  asset: Asset,
+  children: Awaited<ReturnType<typeof checklistChildren>>,
+) {
+  const linked = children.filter(
+    x =>
+      x.id_property === asset.id_property &&
+      !['INACTIVO', 'DADO DE BAJA'].includes(x.estatus?.toUpperCase()),
   );
   const targets: (Target & { label: string })[] = linked.length
     ? linked.map(row => {
@@ -82,7 +90,7 @@ export async function checklistTargets(asset: Asset, signal: AbortSignal) {
       ];
   return targets;
 }
-type Targets = Awaited<ReturnType<typeof checklistTargets>>;
+type Targets = ReturnType<typeof checklistTargets>;
 async function plan(asset: Asset, targets: Targets, signal: AbortSignal) {
   const db = getSupabaseClient();
   const property = asset.id_property!;
