@@ -23,7 +23,7 @@ declare
   pages int:=0;
 begin
   select jsonb_build_object('keys',jsonb_agg(jsonb_build_object('site',g->>0,'kind',g->>1)),
-    'packed',true,'limit',1000),sum((g->>2)::int)
+    'packed',true,'limit',5000),sum((g->>2)::int)
   into scope,total from jsonb_array_elements(summary->'groups'->'counts') g;
 
   if total is null then return; end if;
@@ -43,6 +43,7 @@ begin
       'id',coalesce(last_item->>1,last_item->>'id'),'code',coalesce(last_item->>2,last_item->>'code')));
   end loop;
   assert total=(select count(*) from actual_assets);
+  assert pages=ceil(total/5000.0);
   assert not exists(
     with expected as (
       select row_number() over(order by code,id) seq, r.*
