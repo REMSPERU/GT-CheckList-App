@@ -155,7 +155,11 @@ export async function pageOf(
 }
 
 // Solo materializar la selección completa para operaciones masivas explícitas.
-export async function collect(scope: Scope, signal?: AbortSignal) {
+export async function collect(
+  scope: Scope,
+  signal?: AbortSignal,
+  onProgress?: (count: number) => void,
+) {
   const n = total(scope.groups),
     result: Asset[] = [];
   // Continuar después del último código e ID evita recorrer todas las páginas previas.
@@ -169,6 +173,7 @@ export async function collect(scope: Scope, signal?: AbortSignal) {
       scope.auditor ? undefined : result.at(-1),
     );
     result.push(...part);
+    onProgress?.(result.length);
     if (part.length !== Math.min(n - offset, batchSize)) break;
   }
   if (result.length !== n || new Set(result.map(a => a.id)).size !== n)

@@ -36,6 +36,7 @@ import s from './qr-designs.module.css';
 type Row = AdminEquipmentQrRow & { site?: string };
 type Model = ReturnType<typeof useAdminQr>;
 interface Props {
+  onReturn?: () => void;
   back?: () => void;
   qr: Model;
   items: Row[];
@@ -459,6 +460,7 @@ function FloorRows({
   );
 }
 function Workspace({
+  onReturn,
   qr,
   total,
   batch: sourceBatch,
@@ -685,7 +687,16 @@ function Workspace({
     <>
       <header className={s.header}>
         <div>
-          <Link href="/admin/equipos">
+          <Link
+            href="/admin/equipos"
+            onNavigate={
+              onReturn
+                ? e => {
+                    e.preventDefault();
+                    onReturn();
+                  }
+                : undefined
+            }>
             <ChevronLeft size={15} />
             Activos
           </Link>

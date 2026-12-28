@@ -31,7 +31,7 @@ import { FilterPicker } from '@/components/admin/operation-subcategory-picker';
 import { HistoryPager } from '@/components/admin/history-controls';
 import { Journal, RecentMovements } from './journal';
 import { ExportPanel, inventory, type ExportSource } from './export-panel';
-import { openPrintTab } from './print-panel';
+import { printSource, type PrintSource } from './print-panel';
 import { Global, SiteSelect } from './global';
 import {
   overview,
@@ -45,6 +45,16 @@ import {
 import s from './view.module.css';
 
 import type { Asset, EventRow } from './types';
+const PrintWorkspace = dynamic(
+  () => import('../qr/print-workspace').then(m => m.PrintWorkspace),
+  {
+    loading: () => (
+      <p className="p-6" role="status">
+        Preparando impresión…
+      </p>
+    ),
+  },
+);
 const Retirement = dynamic(
   () => import('./retirement').then(m => m.Retirement),
   { loading: () => <p role="status">Cargando formulario…</p> },
@@ -98,7 +108,22 @@ const Detail = dynamic(
 
 function InventoryBrowser() {
   const params = useSearchParams();
-  const active = !!params.get('ficha');
+  const [source, setSource] = useState<PrintSource | null>(null);
+  const printing = params.get('imprimir') === 'qr';
+  const active = !!params.get('ficha') || printing;
+  function print(rows: Asset[], filter?: Scope) {
+    origin.current = {
+      el:
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null,
+      scroll: window.scrollY,
+    };
+    setSource(printSource(rows, filter));
+    const url = new URL(window.location.href);
+    url.searchParams.set('imprimir', 'qr');
+    window.history.pushState({ fromList: true }, '', url);
+  }
   const origin = useRef<{ el: HTMLElement | null; scroll: number } | null>(
     null,
   );
@@ -122,6 +147,7 @@ function InventoryBrowser() {
       return;
     }
     const url = new URL(window.location.href);
+    url.searchParams.delete('imprimir');
     url.searchParams.delete('ficha');
     url.searchParams.delete('historial');
     window.history.replaceState(null, '', url);
@@ -139,17 +165,24 @@ function InventoryBrowser() {
         <Workspace
           key={params.get('movimiento') || 'inventory'}
           view={view}
+          print={print}
           version={version}
         />
       </div>
-      {active && <Detail onReturn={back} onSaved={() => saved(v => v + 1)} />}
+      {printing ? (
+        <PrintWorkspace origin={source} onReturn={back} />
+      ) : (
+        active && <Detail onReturn={back} onSaved={() => saved(v => v + 1)} />
+      )}
     </>
   );
 }
 function Workspace({
+  print,
   view,
   version,
 }: {
+  print: (rows: Asset[], filter?: Scope) => void;
   view: (id: string, history?: boolean) => void;
   version: number;
 }) {
@@ -678,11 +711,11 @@ function Workspace({
           {!history && !journal ? (
             <button
               disabled={history ? !rows.length : !current.length}
-              onClick={() => openPrintTab([], false, scope, setMsg)}>
+              onClick={() => print([], scope)}>
               <QrCode size={16} /> Imprimir QR
             </button>
           ) : (
-            <button onClick={() => openPrintTab([], false, undefined, setMsg)}>
+            <button onClick={() => print([])}>
               <QrCode size={16} />
               Imprimir QR
             </button>
@@ -1048,9 +1081,7 @@ function Workspace({
               action={canAct ? action : ''}
               open={open}
               exportRows={exportRows}
-              printRows={picked =>
-                openPrintTab(picked, true, undefined, setMsg)
-              }
+              printRows={picked => print(picked)}
               details={details}
             />
           )}
