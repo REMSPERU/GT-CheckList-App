@@ -45,6 +45,7 @@ import {
   RelatedAsset,
   useAssetMovement,
 } from './equipment-detail/asset-context';
+import { EquipmentDetailLoading } from './equipment-detail/loading';
 import s from './equipment-detail/styles.module.css';
 
 type Peer = Pick<Asset, 'id' | 'codigo' | 'ubicacion' | 'detalle_ubicacion'>;
@@ -191,6 +192,7 @@ export function EquipmentDetailView({
   const historyOpen = search.get('historial') === '1';
   const [revision, refresh] = useState(0);
   const panelId = useId();
+  const toggle = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState<number | null>(null);
 
@@ -205,7 +207,7 @@ export function EquipmentDetailView({
   const [settings, configure] = useState(false);
   const permissions = getGemaPermissions(user?.role ?? null);
   const admin = user?.role === 'SUPERADMIN';
-  const movement = useAssetMovement(id, admin);
+  const movement = useAssetMovement(id, admin && !isCheckingSession);
   function closeEditor() {
     edit(false);
     if (search.has('editar')) {
@@ -297,7 +299,9 @@ export function EquipmentDetailView({
         : 'smooth',
     });
   }
-  if (isCheckingSession || !allowed || !data)
+  if (isCheckingSession || (allowed && !data && !error))
+    return <EquipmentDetailLoading />;
+  if (!allowed || !data)
     return (
       <div className={s.root}>
         {error ? (
@@ -314,10 +318,8 @@ export function EquipmentDetailView({
               Volver a Activos
             </Link>
           </>
-        ) : !isCheckingSession && !allowed ? (
-          'Acceso restringido.'
         ) : (
-          'Cargando ficha…'
+          'Acceso restringido.'
         )}
       </div>
     );
@@ -417,6 +419,7 @@ export function EquipmentDetailView({
         type="button"
         className={s.explore}
         aria-expanded={open}
+        ref={toggle}
         aria-controls={panelId}
         onClick={() => setOpen(v => !v)}>
         {open ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
@@ -462,90 +465,99 @@ export function EquipmentDetailView({
         <aside
           id={panelId}
           aria-label="Activos del mismo tipo e inmueble"
-          className={s.directory}
-          hidden={!open}>
-          {open && (
-            <>
-              <div className={s.find}>
-                <h2>
-                  {asset.equipmentName}
-                  {!loading && !unavailable && (
-                    <small>
-                      {filter ? matches.length + ' de ' : ''}
-                      {peers.length}
-                    </small>
-                  )}
-                </h2>
-                <p className={s.scope}>{asset.propertyName}</p>
-                <label>
-                  <Search size={16} />
-                  <input
-                    aria-label="Buscar activo"
-                    placeholder="Código o ubicación"
-                    type="search"
-                    value={filter}
-                    onChange={ev => {
-                      query(ev.target.value);
-                      setPage(null);
-                    }}
-                  />
-                </label>
-              </div>
-              <div ref={directory} className={s.list}>
-                {loading ? (
-                  <p className={s.empty} role="status">
-                    Cargando activos…
-                  </p>
-                ) : unavailable ? (
-                  <button onClick={retry}>Reintentar carga</button>
-                ) : (
-                  !matches.length && (
-                    <p className={s.empty}>Sin coincidencias</p>
-                  )
-                )}
-                {matches.slice(start, start + PAGE_SIZE).map(p => (
-                  <button
-                    key={p.id}
-                    aria-pressed={p.id === id}
-                    onClick={() => go(p.id)}>
-                    <span>
-                      {p.codigo}
-                      <small>{place(p)}</small>
-                    </span>
-                    <ChevronRight size={15} />
-                  </button>
-                ))}
-              </div>
-              {matches.length > PAGE_SIZE && (
-                <div className={s.pages}>
-                  <button
-                    type="button"
-                    aria-label="Página anterior"
-                    disabled={!currentPage}
-                    onClick={() => {
-                      setPage(currentPage - 1);
-                      directory.current?.scrollTo(0, 0);
-                    }}>
-                    <ChevronLeft size={16} />
-                  </button>
-                  <span>
-                    {start + 1}–{Math.min(matches.length, start + PAGE_SIZE)} de{' '}
-                    {matches.length}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label="Página siguiente"
-                    disabled={start + PAGE_SIZE >= matches.length}
-                    onClick={() => {
-                      setPage(currentPage + 1);
-                      directory.current?.scrollTo(0, 0);
-                    }}>
-                    <ChevronRight size={16} />
-                  </button>
+          onKeyDown={event => {
+            if (event.key === 'Escape' && !filter) {
+              setOpen(false);
+              toggle.current?.focus({ preventScroll: true });
+            }
+          }}
+          className={s.rail}
+          aria-hidden={!open}
+          inert={!open}>
+          <div className={s.directory}>
+            {(open || peers.length > 0) && (
+              <>
+                <div className={s.find}>
+                  <h2>
+                    {asset.equipmentName}
+                    {!loading && !unavailable && (
+                      <small>
+                        {filter ? matches.length + ' de ' : ''}
+                        {peers.length}
+                      </small>
+                    )}
+                  </h2>
+                  <p className={s.scope}>{asset.propertyName}</p>
+                  <label>
+                    <Search size={16} />
+                    <input
+                      aria-label="Buscar activo"
+                      placeholder="Código o ubicación"
+                      type="search"
+                      value={filter}
+                      onChange={ev => {
+                        query(ev.target.value);
+                        setPage(null);
+                      }}
+                    />
+                  </label>
                 </div>
-              )}
-            </>
-          )}
+                <div ref={directory} className={s.list}>
+                  {loading ? (
+                    <p className={s.empty} role="status">
+                      Cargando activos…
+                    </p>
+                  ) : unavailable ? (
+                    <button onClick={retry}>Reintentar carga</button>
+                  ) : (
+                    !matches.length && (
+                      <p className={s.empty}>Sin coincidencias</p>
+                    )
+                  )}
+                  {matches.slice(start, start + PAGE_SIZE).map(p => (
+                    <button
+                      key={p.id}
+                      aria-pressed={p.id === id}
+                      onClick={() => go(p.id)}>
+                      <span>
+                        {p.codigo}
+                        <small>{place(p)}</small>
+                      </span>
+                      <ChevronRight size={15} />
+                    </button>
+                  ))}
+                </div>
+                {matches.length > PAGE_SIZE && (
+                  <div className={s.pages}>
+                    <button
+                      type="button"
+                      aria-label="Página anterior"
+                      disabled={!currentPage}
+                      onClick={() => {
+                        setPage(currentPage - 1);
+                        directory.current?.scrollTo(0, 0);
+                      }}>
+                      <ChevronLeft size={16} />
+                    </button>
+                    <span>
+                      {start + 1}–{Math.min(matches.length, start + PAGE_SIZE)}{' '}
+                      de {matches.length}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Página siguiente"
+                      disabled={start + PAGE_SIZE >= matches.length}
+                      onClick={() => {
+                        setPage(currentPage + 1);
+                        directory.current?.scrollTo(0, 0);
+                      }}>
+                      <ChevronRight size={16} />
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
         </aside>
         <div className={s.content}>
           {error && (
@@ -585,7 +597,7 @@ export function EquipmentDetailView({
             <RelatedAsset
               key={'link-' + asset.id}
               asset={asset}
-              event={movement}
+              event={waiting ? null : movement}
             />
             {components.length > 0 && (
               <section className={s.paper}>
@@ -861,7 +873,7 @@ function Checks({
     a => !a.status_ok && a.observacion,
   )?.observacion;
   return (
-    <section className={s.paper}>
+    <section className={s.paper} aria-busy={checks === undefined}>
       <div className={s.caption}>
         <h2>
           {parent
