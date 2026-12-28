@@ -169,7 +169,15 @@ async function get(
   if (!res.ok) throw Error();
   return res.json();
 }
-export function RecentMovements({ id, href }: { id: string; href: string }) {
+export function RecentMovements({
+  id,
+  href,
+  view,
+}: {
+  id: string;
+  href: string;
+  view: (id: string, history?: boolean) => void;
+}) {
   const [data, set] = useState<Result | null>();
   const [retry, reload] = useState(0);
   useEffect(() => {
@@ -189,7 +197,10 @@ export function RecentMovements({ id, href }: { id: string; href: string }) {
         <b>Últimos movimientos</b>
         <Link
           href={href + (href.includes('?') ? '&' : '?') + 'historial=1'}
-          target="_blank">
+          onNavigate={ev => {
+            ev.preventDefault();
+            view(id, true);
+          }}>
           Ver historial <ArrowRight size={14} />
         </Link>
       </header>
@@ -257,9 +268,13 @@ function Evidence({ file, batch }: { file: string; batch: string }) {
 }
 export function Journal({
   assetId,
+  view,
+  version = 0,
   exportRows,
 }: {
   assetId?: string;
+  view?: (id: string) => void;
+  version?: number;
   exportRows: (source: ExportSource) => void;
 }) {
   const [q, search] = useState(''),
@@ -280,7 +295,7 @@ export function Journal({
     from,
     to,
   }).toString();
-  const request = params + '-' + page + '-' + retry;
+  const request = params + '-' + page + '-' + retry + '-' + version;
   useEffect(() => {
     const c = new AbortController();
     get(params, page * size, size, c.signal)
@@ -480,6 +495,12 @@ export function Journal({
                   </div>
                   {!assetId && (
                     <Link
+                      onNavigate={ev => {
+                        if (view) {
+                          ev.preventDefault();
+                          view(m.asset);
+                        }
+                      }}
                       href={
                         '/admin/equipos/' + m.asset + '?back=tab%3Dhistorial'
                       }>

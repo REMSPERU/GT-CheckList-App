@@ -1,5 +1,12 @@
 'use client';
-import { useState, useMemo, useEffect, Suspense } from 'react';
+import {
+  useState,
+  useMemo,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  Suspense,
+} from 'react';
 import { useAdminSession } from '@/hooks/auth/use-admin-session';
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
@@ -12,6 +19,7 @@ import {
   QrCode,
   Download,
   ArrowUpRight,
+  ArrowRight,
   IdCard,
   CalendarDays,
   ChevronDown,
@@ -73,11 +81,81 @@ const group = (rows: Group[], key: 'site' | 'cat' | 'type') => {
 export default function Page() {
   return (
     <Suspense>
-      <Workspace />
+      <InventoryBrowser />
     </Suspense>
   );
 }
-function Workspace() {
+const Detail = dynamic(
+  () =>
+    import('@/components/admin/equipment-detail-view').then(
+      m => m.EquipmentDetailView,
+    ),
+  {
+    loading: () => (
+      <p role="status" className="p-6">
+        Cargando ficha…
+      </p>
+    ),
+  },
+);
+
+function InventoryBrowser() {
+  const params = useSearchParams();
+  const active = !!params.get('ficha');
+  const origin = useRef<{ el: HTMLElement | null; scroll: number } | null>(
+    null,
+  );
+  const [version, saved] = useState(0);
+  function view(id: string, history = false) {
+    origin.current = {
+      el:
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null,
+      scroll: window.scrollY,
+    };
+    const url = new URL(window.location.href);
+    url.searchParams.set('ficha', id);
+    if (history) url.searchParams.set('historial', '1');
+    window.history.pushState({ fromList: true }, '', url);
+  }
+  function back() {
+    if (origin.current && window.history.state?.fromList) {
+      window.history.back();
+      return;
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.delete('ficha');
+    url.searchParams.delete('historial');
+    window.history.replaceState(null, '', url);
+  }
+  useLayoutEffect(() => {
+    if (active) window.scrollTo({ top: 0, behavior: 'instant' });
+    else if (origin.current) {
+      origin.current.el?.focus({ preventScroll: true });
+      window.scrollTo({ top: origin.current.scroll, behavior: 'instant' });
+    }
+  }, [active]);
+  return (
+    <>
+      <div hidden={active}>
+        <Workspace
+          key={params.get('movimiento') || 'inventory'}
+          view={view}
+          version={version}
+        />
+      </div>
+      {active && <Detail onReturn={back} onSaved={() => saved(v => v + 1)} />}
+    </>
+  );
+}
+function Workspace({
+  view,
+  version,
+}: {
+  view: (id: string, history?: boolean) => void;
+  version: number;
+}) {
   const params = useSearchParams();
   const { user, initialInventory, clearInventory } = useAdminSession();
   const actorName =
@@ -131,6 +209,19 @@ function Workspace() {
     useState<Awaited<ReturnType<typeof prepareMovement>>>();
   const [failure, setFailure] = useState('');
 
+  useEffect(() => {
+    if (!version) return;
+    const ctrl = new AbortController();
+    overview('', [], ctrl.signal)
+      .then(next => {
+        if (!ctrl.signal.aborted) setData(next);
+      })
+      .catch(() => {
+        if (!ctrl.signal.aborted)
+          setError('No se pudo actualizar el inventario.');
+      });
+    return () => ctrl.abort();
+  }, [version]);
   const needCatalog = state !== 'Historial' && !data;
   useEffect(() => {
     if (!batch.length) return;
@@ -180,7 +271,7 @@ function Workspace() {
       });
     return () => c.abort();
   }, [revision, movement, needCatalog]);
-  const searchKey = JSON.stringify([q.trim(), missing, revision]);
+  const searchKey = JSON.stringify([q.trim(), missing, revision, version]);
   const searching = !!(q.trim() || missing.length);
   const journal = state === 'Historial',
     history = state === 'Bajas';
@@ -470,11 +561,22 @@ function Workspace() {
           )}
         </dl>
         <div className={s.events}>
-          <RecentMovements key={a.id} id={a.id} href={href} />
+          <RecentMovements
+            key={a.id + version}
+            id={a.id}
+            href={href}
+            view={view}
+          />
         </div>
         <footer>
-          <Link className={s.openFile} href={href} target="_blank">
-            <IdCard size={17} /> Ver ficha <ArrowUpRight size={14} />
+          <Link
+            className={s.openFile}
+            href={href}
+            onNavigate={ev => {
+              ev.preventDefault();
+              view(a.id);
+            }}>
+            <IdCard size={17} /> Ver ficha <ArrowRight size={14} />
           </Link>
           {
             <button className={s.outline} onClick={() => open([a])}>
@@ -590,7 +692,7 @@ function Workspace() {
         </div>
       )}
       {journal ? (
-        <Journal exportRows={exportRows} />
+        <Journal exportRows={exportRows} view={view} version={version} />
       ) : (
         <>
           <section className={s.filters}>
