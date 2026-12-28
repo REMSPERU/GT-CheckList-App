@@ -739,3 +739,7 @@
   color: var(--green);
   border: 1px solid #c3d8d4;
 }
+
+.root .detail[data-assigned='true'] {
+  grid-template-columns: minmax(0, 1fr);
+}

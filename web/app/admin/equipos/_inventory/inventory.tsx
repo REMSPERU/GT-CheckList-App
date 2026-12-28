@@ -42,6 +42,7 @@ import {
   type Group,
   type Scope,
 } from './catalog';
+import { assignedAssets, assignedSummary } from './assigned';
 import s from './view.module.css';
 
 import type { Asset, EventRow } from './types';
@@ -156,6 +157,13 @@ function Workspace({
   const params = useSearchParams();
   const { user, initialInventory, initialJournal, clearInventory } =
     useAdminSession();
+  const auditor = user?.role === 'AUDITOR';
+  const [initialSites] = useState(() =>
+    (params.get('properties') || params.get('property') || '')
+      .split(',')
+      .filter(Boolean),
+  );
+  const [assigned, setAssigned] = useState<Asset[]>();
   const actorName =
     [user?.first_name, user?.last_name].filter(Boolean).join(' ') ||
     user?.email ||
@@ -178,7 +186,7 @@ function Workspace({
   );
   const [more, showMore] = useState(false);
   const [missing, setMissing] = useState<string[]>([]);
-  const [data, setData] = useState<
+  const [catalog, setData] = useState<
       Awaited<ReturnType<typeof overview>> | undefined
     >(() =>
       initialInventory ? unpackSummary(initialInventory, actorName) : undefined,
@@ -189,26 +197,57 @@ function Workspace({
     }>(),
     [error, setError] = useState(''),
     [state, setState] = useState(
-      params.get('tab') === 'historial'
-        ? 'Historial'
-        : params.get('tab') === 'bajas'
-          ? 'Bajas'
-          : 'Vigentes',
+      auditor
+        ? params.get('tab') === 'inactivos' ||
+          params.get('status') === 'INACTIVO'
+          ? 'Inactivos'
+          : 'Vigentes'
+        : params.get('tab') === 'historial'
+          ? 'Historial'
+          : params.get('tab') === 'bajas'
+            ? 'Bajas'
+            : 'Vigentes',
     ),
     [cat, setCat] = useState(''),
     [type, setType] = useState(''),
-    [q, setQ] = useState(params.get('buscar') || ''),
+    [q, setQ] = useState(
+      params.get('buscar') || (auditor ? params.get('search') : '') || '',
+    ),
     [page, setPage] = useState(0),
     [batch, setBatch] = useState<Asset[]>([]),
     [actor, setActor] = useState(actorName),
     [msg, setMsg] = useState('');
-  const movement = params.get('movimiento');
+  const data = useMemo(
+    () => (auditor ? assigned && assignedSummary(assigned, state) : catalog),
+    [assigned, auditor, state, catalog],
+  );
+  useEffect(() => {
+    if (!auditor) return;
+    const ctrl = new AbortController();
+    assignedAssets(ctrl.signal)
+      .then(rows => {
+        if (ctrl.signal.aborted) return;
+        if (!version && initialSites.length) {
+          const selected = rows.filter(row =>
+            initialSites.includes(row.siteId),
+          );
+          setMany([...new Set(selected.map(row => row.site))]);
+        }
+        setAssigned(rows);
+      })
+      .catch(() => {
+        if (!ctrl.signal.aborted)
+          setError('No se pudieron cargar los activos asignados.');
+      });
+    return () => ctrl.abort();
+  }, [auditor, version, initialSites]);
+  const movement = auditor ? null : params.get('movimiento');
   const [prepared, setPrepared] =
     useState<Awaited<ReturnType<typeof prepareMovement>>>();
   const [failure, setFailure] = useState('');
 
   useEffect(() => {
-    if (!version) return;
+    if (auditor || !version) return;
     const ctrl = new AbortController();
     overview('', [], ctrl.signal)
       .then(next => {
@@ -219,8 +258,8 @@ function Workspace({
           setError('No se pudo actualizar el inventario.');
       });
     return () => ctrl.abort();
-  }, [version]);
-  const needCatalog = state !== 'Historial' && !data;
+  }, [auditor, version]);
+  const needCatalog = !auditor && state !== 'Historial' && !data;
   useEffect(() => {
     if (!batch.length) return;
     const ctrl = new AbortController();
@@ -270,7 +309,7 @@ function Workspace({
     return () => c.abort();
   }, [revision, movement, needCatalog]);
   const searchKey = JSON.stringify([q.trim(), missing, revision, version]);
-  const searching = !!(q.trim() || missing.length);
+  const searching = !auditor && !!(q.trim() || missing.length);
   const journal = state === 'Historial',
     history = state === 'Bajas';
   useEffect(() => {
@@ -291,11 +330,17 @@ function Workspace({
       ctrl.abort();
     };
   }, [q, missing, searchKey, searching, journal]);
-  const result = searching
-    ? searchResult?.key === searchKey
-      ? searchResult.result
-      : undefined
-    : data;
+  const filtered = useMemo(
+    () => assigned && assignedSummary(assigned, state, q, missing),
+    [assigned, state, q, missing],
+  );
+  const result = auditor
+    ? filtered
+    : searching
+      ? searchResult?.key === searchKey
+        ? searchResult.result
+        : undefined
+      : data;
   const index = useMemo(
     () => [
       ...(data?.groups ?? []),
@@ -333,7 +378,10 @@ function Workspace({
     () => ({ groups: current, q: q.trim(), missing }),
     [current, q, missing],
   );
-  const counts = [total(current), records.length];
+  const tabs = auditor ? ['Vigentes', 'Inactivos'] : states;
+  const counts = auditor
+    ? tabs.map(tab => (tab === state ? total(current) : 0))
+    : [total(current), records.length];
   const options = (arr: (string | undefined)[]) =>
     Array.from(new Set(arr.filter((x): x is string => !!x)))
       .sort()
@@ -372,7 +420,7 @@ function Workspace({
     ...(history ? [from, to, reason, person] : []),
   ].filter(Boolean).length;
   const action = 'Dar de baja',
-    canAct = !history;
+    canAct = !auditor && !history;
   function reset() {
     setPage(0);
     setMsg('');
@@ -387,6 +435,7 @@ function Workspace({
     filterPerson('');
   }
   function open(list: Asset[]) {
+    if (auditor) return;
     if (
       !history &&
       list.length > 1 &&
@@ -440,6 +489,10 @@ function Workspace({
       );
     const url = new URL(window.location.href);
     url.searchParams.delete('movimiento');
+    if (auditor) {
+      for (const key of ['inmueble', 'property', 'properties', 'status'])
+        url.searchParams.delete(key);
+    }
     url.searchParams.set('tab', 'bajas');
     window.history.replaceState(null, '', url);
     closeMovement();
@@ -492,7 +545,7 @@ function Workspace({
     const href =
       '/admin/equipos/' + a.id + (history ? '?back=tab%3Dbajas' : '');
     return (
-      <div className={s.detail}>
+      <div className={s.detail} data-assigned={auditor}>
         <div className={s.identity}>
           <span>{a.cat}</span>
           <h2>{a.code}</h2>
@@ -523,11 +576,13 @@ function Workspace({
           )}
           <dt>Inventario</dt>
           <dd>
-            {a.state === 'Vigentes'
-              ? 'Vigente'
-              : a.state === 'Programadas'
-                ? 'Baja programada'
-                : 'Dado de baja'}
+            {a.state === 'Inactivos'
+              ? 'Inactivo'
+              : a.state === 'Vigentes'
+                ? 'Vigente'
+                : a.state === 'Programadas'
+                  ? 'Baja programada'
+                  : 'Dado de baja'}
           </dd>
           {a.state === 'Programadas' && a.events?.[0]?.date && (
             <>
@@ -558,14 +613,16 @@ function Workspace({
             </>
           )}
         </dl>
-        <div className={s.events}>
-          <RecentMovements
-            key={a.id + version}
-            id={a.id}
-            href={href}
-            view={view}
-          />
-        </div>
+        {!auditor && (
+          <div className={s.events}>
+            <RecentMovements
+              key={a.id + version}
+              id={a.id}
+              href={href}
+              view={view}
+            />
+          </div>
+        )}
         <footer>
           <Link
             className={s.openFile}
@@ -576,7 +633,7 @@ function Workspace({
             }}>
             <IdCard size={17} /> Ver ficha <ArrowRight size={14} />
           </Link>
-          {
+          {!auditor && (
             <button className={s.outline} onClick={() => open([a])}>
               {a.state === 'Bajas'
                 ? 'Reactivar'
@@ -584,7 +641,7 @@ function Workspace({
                   ? 'Cancelar programación'
                   : action}
             </button>
-          }
+          )}
         </footer>
       </div>
     );
@@ -619,61 +676,91 @@ function Workspace({
           )}
         </div>
         <div className={s.actions}>
-          {!journal && (
-            <button
-              onClick={() =>
-                exportRows(
-                  history
-                    ? inventory(rows, 'Bajas')
-                    : inventory([], 'Vigentes', false, scope),
-                )
-              }
-              disabled={history ? !rows.length : !current.length}>
-              <Download size={16} />
-              Exportar
-            </button>
-          )}
-          {!history && !journal ? (
-            <button
-              disabled={history ? !rows.length : !current.length}
-              onClick={() => openPrintTab([], false, scope, setMsg)}>
-              <QrCode size={16} /> Imprimir QR
-            </button>
+          {auditor ? (
+            <>
+              <Link href="/admin/equipos?vista=tecnica">
+                <Download size={16} />
+                Filtros técnicos y exportación
+              </Link>
+              <Link href="/admin/equipos/qr">
+                <QrCode size={16} />
+                Imprimir QR
+              </Link>
+            </>
           ) : (
-            <button onClick={() => openPrintTab([], false, undefined, setMsg)}>
-              <QrCode size={16} />
-              Imprimir QR
-            </button>
+            <>
+              {!journal && (
+                <button
+                  onClick={() =>
+                    exportRows(
+                      history
+                        ? inventory(rows, 'Bajas')
+                        : inventory([], 'Vigentes', false, scope),
+                    )
+                  }
+                  disabled={history ? !rows.length : !current.length}>
+                  <Download size={16} />
+                  Exportar
+                </button>
+              )}
+              {!history && !journal ? (
+                <button
+                  disabled={history ? !rows.length : !current.length}
+                  onClick={() => openPrintTab([], false, scope, setMsg)}>
+                  <QrCode size={16} /> Imprimir QR
+                </button>
+              ) : (
+                <button
+                  onClick={() => openPrintTab([], false, undefined, setMsg)}>
+                  <QrCode size={16} />
+                  Imprimir QR
+                </button>
+              )}
+              <Link
+                href={{
+                  pathname: '/admin/equipos/nuevo',
+                  query: {
+                    ...(many.length === 1 && scoped[0]?.siteId
+                      ? { propertyId: scoped[0].siteId }
+                      : {}),
+                    ...(cat && { category: cat }),
+                    ...(type && { type }),
+                  },
+                }}
+                target="_blank"
+                className={s.primary}>
+                <Plus size={16} />
+                Nuevo activo
+              </Link>
+            </>
           )}
-          <Link
-            href={{
-              pathname: '/admin/equipos/nuevo',
-              query: {
-                ...(many.length === 1 && scoped[0]?.siteId
-                  ? { propertyId: scoped[0].siteId }
-                  : {}),
-                ...(cat && { category: cat }),
-                ...(type && { type }),
-              },
-            }}
-            target="_blank"
-            className={s.primary}>
-            <Plus size={16} />
-            Nuevo activo
-          </Link>
         </div>
       </header>
       <nav>
-        {states.map((v, i) => (
+        {tabs.map((v, i) => (
           <button
             key={v}
             aria-pressed={state === v}
             onClick={() => {
               reset();
 
+              if (auditor) {
+                setMany([]);
+                setCat('');
+                setType('');
+              }
               setState(v);
               const url = new URL(window.location.href);
               url.searchParams.delete('movimiento');
+              if (auditor) {
+                for (const key of [
+                  'inmueble',
+                  'property',
+                  'properties',
+                  'status',
+                ])
+                  url.searchParams.delete(key);
+              }
               if (v === 'Vigentes') url.searchParams.delete('tab');
               else url.searchParams.set('tab', v.toLowerCase());
               window.history.replaceState(null, '', url);

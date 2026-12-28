@@ -15,6 +15,7 @@ export function locationText(floor: string | null, detail: string | null) {
 export type Group = Pick<Asset, 'siteId' | 'site' | 'cat' | 'type'> & {
   kind: string | null;
   count: number;
+  assigned?: Asset[];
 };
 export type Scope = {
   groups: Group[];
@@ -91,6 +92,11 @@ export async function pageOf(
   previous?: Asset,
 ) {
   if (!groups.length) return [];
+  if (groups[0].assigned) {
+    return groups
+      .flatMap(group => group.assigned ?? [])
+      .slice(offset, offset + limit);
+  }
   const keys = groups.map(g => ({ site: g.siteId, kind: g.kind }));
   const response = await query(
     'page',

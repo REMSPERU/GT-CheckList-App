@@ -7,6 +7,7 @@ import { PropertyDrawer } from '@/components/admin/property-drawer';
 import { Alert } from '@/components/ui/alert';
 import { SearchInput } from '@/components/ui/search-input';
 import { SelectField } from '@/components/ui/select-field';
+import { useAdminSession } from '@/hooks/auth/use-admin-session';
 import { useAdminProperties } from '@/hooks/admin/use-admin-properties';
 
 import { ChevronDown, Plus, Search, LayoutGrid, List } from 'lucide-react';
@@ -20,6 +21,8 @@ const chevronClass =
 
 function AdminPropertiesContent() {
   const properties = useAdminProperties();
+  const { user } = useAdminSession();
+  const canCreate = !!user?.is_active && user.role !== 'AUDITOR';
   const [list, setList] = useState(false);
   const [resultFilter, setResultFilter] = useState('any');
   const hasIndicators =
@@ -50,13 +53,15 @@ function AdminPropertiesContent() {
         <h1 className="m-0 text-2xl font-semibold tracking-tight text-[#0b2d25]">
           Inmuebles
         </h1>
-        <button
-          type="button"
-          onClick={() => setIsDrawerOpen(true)}
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#072e27] px-4 text-sm font-semibold text-white transition hover:bg-[#104638] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700">
-          <Plus size={17} aria-hidden="true" />
-          Nuevo inmueble
-        </button>
+        {canCreate && (
+          <button
+            type="button"
+            onClick={() => setIsDrawerOpen(true)}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#072e27] px-4 text-sm font-semibold text-white transition hover:bg-[#104638] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700">
+            <Plus size={17} aria-hidden="true" />
+            Nuevo inmueble
+          </button>
+        )}
       </header>
       <section
         aria-label="Filtros de inmuebles"
@@ -184,11 +189,13 @@ function AdminPropertiesContent() {
         operability={properties.operability}
       />
 
-      <PropertyDrawer
-        open={isDrawerOpen}
-        onClose={() => setIsDrawerOpen(false)}
-        onSaveSuccess={prop => properties.addPropertyToList(prop)}
-      />
+      {canCreate && (
+        <PropertyDrawer
+          open={isDrawerOpen}
+          onClose={() => setIsDrawerOpen(false)}
+          onSaveSuccess={prop => properties.addPropertyToList(prop)}
+        />
+      )}
     </div>
   );
 }

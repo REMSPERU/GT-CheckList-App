@@ -1,6 +1,7 @@
 'use client';
 
 import { Suspense, useState, useEffect, useRef } from 'react';
+import { useSearchParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import Inventory from './_inventory/inventory';
 import Link from 'next/link';
@@ -263,6 +264,13 @@ function AdminEquipmentsContent() {
             </span>
           </div>
           <div className="flex shrink-0 items-center gap-2">
+            {user?.role === 'AUDITOR' && (
+              <Link
+                className="text-sm font-semibold text-emerald-800"
+                href="/admin/equipos">
+                Volver al inventario
+              </Link>
+            )}
             <ExportEquipmentButton
               filters={{
                 search: equipments.search,
@@ -872,11 +880,21 @@ function AdminEquipmentsContent() {
 }
 
 export default function AdminEquipmentsPage() {
+  return (
+    <Suspense>
+      <EquipmentWorkspace />
+    </Suspense>
+  );
+}
+
+function EquipmentWorkspace() {
+  const params = useSearchParams();
   const { user } = useAdminSession();
   if (
-    user?.role === 'SUPERADMIN'
+    user?.role === 'SUPERADMIN' ||
+    (user?.role === 'AUDITOR' && params.get('vista') !== 'tecnica')
   )
-    return <Inventory />;
+    return <Inventory key={user.id + user.role} />;
   return (
     <Suspense
       fallback={
