@@ -138,7 +138,7 @@ async function get(
   limit: number,
   signal?: AbortSignal,
 ): Promise<Result> {
-  if (limit <= size) {
+  if (limit <= size && new URLSearchParams(filters).get('asset')) {
     const { journal } = await readAssetActivity(
       null,
       {
@@ -281,7 +281,9 @@ export function Journal({
     [expanded, expand] = useState(''),
     [retry, reload] = useState(0);
 
-  const query = useDebouncedValue(q.trim(), 260);
+  const debounced = useDebouncedValue(q.trim(), 180);
+  const query = q.trim() ? debounced : '';
+  const typing = query !== q.trim();
   const params = new URLSearchParams({
     q: query,
     asset: assetId || '',
@@ -294,20 +296,40 @@ export function Journal({
     (Result & { request: string; error?: boolean }) | undefined
   >(() => initialPage && { ...initialPage, request });
   const firstRequest = useRef(initialPage ? request : null);
+  // Caché privada de esta vista, acotada por tiempo y cantidad de páginas.
+  const cache = useRef(new Map<string, { data: Result; until: number }>());
   useEffect(() => {
+    if (typing) return;
+    const pages = cache.current;
+    if (request === firstRequest.current && initialPage) {
+      if (!assetId)
+        pages.set(request, { data: initialPage, until: Date.now() + 20000 });
+      return;
+    }
     if (request === firstRequest.current) return;
     firstRequest.current = null;
     const c = new AbortController();
-    get(params, page * size, size, c.signal)
+    const cached = pages.get(request);
+    const load =
+      cached && cached.until > Date.now()
+        ? Promise.resolve(cached.data)
+        : get(params, page * size, size, c.signal);
+    load
       .then(data => {
-        if (!c.signal.aborted) set({ ...data, request });
+        if (c.signal.aborted) return;
+        if (!assetId && data !== cached?.data) {
+          pages.delete(request);
+          if (pages.size >= 8) pages.delete(pages.keys().next().value!);
+          pages.set(request, { data, until: Date.now() + 20000 });
+        }
+        set({ ...data, request });
       })
       .catch(() => {
         if (!c.signal.aborted)
           set({ rows: [], total: 0, request, error: true, asOf: '' });
       });
     return () => c.abort();
-  }, [params, page, request]);
+  }, [params, page, request, typing, assetId, initialPage]);
   function reset() {
     go(0);
     expand('');
