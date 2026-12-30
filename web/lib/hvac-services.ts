@@ -18,7 +18,19 @@ export interface ClosureChange {
   percent: number | null;
   correction: Correction | null;
 }
+export interface VrfClosureMember {
+  id?: string;
+  number?: number;
+  prefix?: string;
+  outside?: boolean;
+  principal?: boolean;
+  blocked?: boolean;
+  individual?: number;
+  state?: 'operativo' | 'inoperativo' | 'stand_by';
+  currentCode?: string;
+}
 export interface HvacUnit {
+  vrf?: VrfClosureMember;
   type_name?: string | null;
   system_name?: string;
   group_name?: string;
