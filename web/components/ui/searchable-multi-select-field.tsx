@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useMemo, useRef, useState, memo } from 'react';
+import { GroupCheckbox } from './group-checkbox';
 import { Search, X, Check, ChevronDown } from 'lucide-react';
 
 export interface MultiSelectOption {
@@ -15,6 +16,7 @@ interface SearchableMultiSelectFieldProps {
   placeholder: string;
   ariaLabel?: string;
   compact?: boolean;
+  groupSelection?: boolean;
 }
 
 export const SearchableMultiSelectField = memo(
@@ -25,6 +27,7 @@ export const SearchableMultiSelectField = memo(
     placeholder,
     ariaLabel,
     compact = false,
+    groupSelection = false,
   }: SearchableMultiSelectFieldProps) {
     const [isOpen, setIsOpen] = useState(false);
     const [search, setSearch] = useState('');
@@ -84,6 +87,17 @@ export const SearchableMultiSelectField = memo(
       setSearch('');
     };
 
+    const visibleValues = filteredOptions.map(o => o.value).filter(Boolean);
+    const selectedCount = visibleValues.filter(v => values.includes(v)).length;
+    function toggleVisible(add: boolean) {
+      const visible = new Set(visibleValues);
+      onChange(
+        add
+          ? [...new Set([...values, ...visible])]
+          : values.filter(v => !visible.has(v)),
+      );
+    }
+
     const selectAll = () => {
       onChange(options.filter(o => o.value !== '').map(o => o.value));
       setSearch('');
@@ -102,7 +116,19 @@ export const SearchableMultiSelectField = memo(
     }, [values, selectedOptions, placeholder]);
 
     return (
-      <div ref={containerRef} className="relative w-full">
+      <div
+        ref={containerRef}
+        className="relative w-full"
+        onKeyDown={e => {
+          if (isOpen && e.key === 'Escape') {
+            e.preventDefault();
+            setIsOpen(false);
+            setSearch('');
+            containerRef.current
+              ?.querySelector<HTMLButtonElement>('[role=combobox]')
+              ?.focus();
+          }
+        }}>
         {/* Trigger Button */}
         <button
           type="button"
@@ -178,20 +204,37 @@ export const SearchableMultiSelectField = memo(
                 )}
               </div>
 
-              <div className="flex items-center justify-between px-1 text-[11px] font-medium text-slate-500">
-                <button
-                  type="button"
-                  onClick={selectAll}
-                  className="text-emerald-800 hover:text-emerald-950 font-semibold hover:underline">
-                  Marcar todos
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onChange([])}
-                  className="text-slate-500 hover:text-slate-800 hover:underline">
-                  Desmarcar todos
-                </button>
-              </div>
+              {groupSelection ? (
+                <label className="flex cursor-pointer items-center justify-between gap-3 px-1 py-1 text-[13px] font-semibold text-slate-700">
+                  <span>
+                    {search.trim() ? 'Resultados' : 'Todos'}{' '}
+                    <span className="ml-1 font-normal text-slate-500">
+                      {visibleValues.length}
+                    </span>
+                  </span>
+                  <GroupCheckbox
+                    name={search.trim() ? 'Todos los resultados' : 'Todos'}
+                    total={visibleValues.length}
+                    count={selectedCount}
+                    pick={toggleVisible}
+                  />
+                </label>
+              ) : (
+                <div className="flex items-center justify-between px-1 text-[11px] font-medium text-slate-500">
+                  <button
+                    type="button"
+                    onClick={selectAll}
+                    className="text-emerald-800 hover:text-emerald-950 font-semibold hover:underline">
+                    Marcar todos
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onChange([])}
+                    className="text-slate-500 hover:text-slate-800 hover:underline">
+                    Desmarcar todos
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Options List */}
@@ -205,6 +248,7 @@ export const SearchableMultiSelectField = memo(
                   return (
                     <button
                       type="button"
+                      aria-pressed={isSelected}
                       key={option.value || 'all'}
                       onClick={() => toggleOption(option.value)}
                       className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs cursor-pointer transition-colors ${

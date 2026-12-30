@@ -227,42 +227,6 @@
   display: block;
   margin-top: 3px;
 }
-.global input[type='checkbox'] {
-  appearance: none;
-  width: 16px;
-  height: 16px;
-  flex: none;
-  cursor: pointer;
-  margin: 0;
-  border: 1.4px solid #9eb4bd;
-  border-radius: 4px;
-  background: white;
-  display: grid;
-  place-items: center;
-}
-.global input[type='checkbox']:disabled {
-  cursor: default;
-  border-color: #d3dfe2;
-  background: #f0f4f5;
-}
-.global input[type='checkbox']:is(:checked, :indeterminate) {
-  border-color: #00745c;
-  background: #00745c;
-}
-.global input[type='checkbox']:checked:after {
-  content: '';
-  height: 9px;
-  width: 5px;
-  border: solid white;
-  border-width: 0 2px 2px 0;
-  transform: translateY(-1px) rotate(45deg);
-}
-.global input[type='checkbox']:indeterminate:after {
-  content: '';
-  width: 8px;
-  height: 2px;
-  background: white;
-}
 .list label:hover,
 .row:hover {
   background: #f5f9f8;
