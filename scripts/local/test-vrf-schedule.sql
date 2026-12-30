@@ -112,23 +112,25 @@ begin
   assert public.gema_vrf_checklist(p,4)->'history'=c->'history';
   raise notice 'VRV 04 conserva la excepción y VRV 02 hereda el horario del inmueble';
 end $test$;
--- Ejemplo modular de prueba. No presupone la regla técnica de GT.
 do $test$
 declare
   p uuid:='d42ef9f1-2db9-4c57-a623-40066dd79719';
-  c jsonb:=public.gema_vrf_checklist(p,3);
-  first_id uuid:=(c->>'principal')::uuid;
-  second_id uuid;
+  snap jsonb:=public.gema_vrf(p);
+  u uuid:=(public.gema_vrf_checklist(p,2)->>'principal')::uuid;
 begin
-  select (u->>'id')::uuid into strict second_id from jsonb_array_elements(c->'members') u
-    where (u->>'out')::boolean and u->>'id'<>first_id::text;
-  perform public.gema_vrf_checklist(p,3,'{"action":"schedule","frequency":"SEMANAL","start":"06:30","end":"19:00"}');
-  c:=public.gema_vrf_checklist(p,3,jsonb_build_object('action','principal','id',second_id));
-  assert (c->>'principal')::uuid=second_id and (c->>'override')::boolean;
-  assert c#>>'{rule,frequency}'='SEMANAL';
-  perform public.gema_vrf_checklist(p,3,'{"action":"inherit"}');
-  c:=public.gema_vrf_checklist(p,3,jsonb_build_object('action','principal','id',first_id));
-  assert not (c->>'override')::boolean;
-  raise notice 'Cambio de principal con excepción y restauración OK';
+  begin
+    perform public.gema_vrf_checklist(p,4,jsonb_build_object('action','principal','id',u));
+    assert false,'No se permite elegir principal';
+  exception when invalid_parameter_value then null; end;
+  begin
+    perform public.gema_vrf(p,jsonb_build_object('version',snap->>'version','units',
+      jsonb_build_array(jsonb_build_object('id',u,'sys','4'))));
+    set constraints all immediate;
+    assert false,'Se aceptó un segundo condensador';
+  exception when check_violation then
+    assert sqlerrm like 'Cada sistema VRV%';
+  end;
+  assert public.gema_vrf(p)=snap;
+  raise notice 'Segundo condensador rechazado sin cambiar vínculos';
 end $test$;
 rollback;

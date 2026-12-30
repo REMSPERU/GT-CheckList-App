@@ -132,6 +132,17 @@ export async function readRelations(data: Data, file: File) {
     );
     a.sys = target;
   });
+  const original = new Map(data.units.map(a => [a.id, a.sys]));
+  const incoming = new Set(
+    units.filter(a => a.out && a.sys !== original.get(a.id)).map(a => a.sys),
+  );
+  const condensers = new Set<string>();
+  for (const unit of units) {
+    if (!unit.sys || !unit.out) continue;
+    if (condensers.has(unit.sys) && incoming.has(unit.sys))
+      throw Error(reference(unit.sys) + ' admite un solo condensador.');
+    condensers.add(unit.sys);
+  }
   if (!changes.length) throw Error('No hay cambios para aplicar.');
   if (changes.length > 500 || next - data.next > 100)
     throw Error('Importa hasta 500 cambios y 100 sistemas por vez.');

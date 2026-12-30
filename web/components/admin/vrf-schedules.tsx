@@ -46,7 +46,7 @@ function missing(system: VrfSystem) {
   if (!system.units.length) return 'Sin unidades';
   if (!system.units.some(u => u.out)) return 'Falta el condensador';
   if (!system.units.some(u => !u.out)) return 'Sin evaporadores';
-  return 'Falta definir el principal';
+  return 'Revisa los condensadores';
 }
 function Units({ system, site }: { system: VrfSystem; site: string }) {
   const groups = new Map<string, string[]>();
