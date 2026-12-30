@@ -46,7 +46,8 @@ import { getSupabaseClient } from '@/lib/supabase-browser';
 import { categoryName, componentLabel } from '@/lib/checklist-components';
 import {
   propertyChecklistResponseHref,
-  reportAssetHref,
+  reportTargetHref,
+  systemReportHref,
 } from '@/lib/property-checklist-routes';
 import {
   complianceStatuses,
@@ -735,15 +736,15 @@ function Results({
               key={filters.code}
               name="code"
               type="search"
-              aria-label="Código del activo"
-              placeholder="Código del activo"
+              aria-label="Código de activo o sistema"
+              placeholder="Código de activo o sistema"
               className="min-h-10 min-w-0 px-3 text-sm"
               maxLength={80}
               defaultValue={filters.code}
             />
             <button
               type="submit"
-              aria-label="Buscar activo"
+              aria-label="Buscar activo o sistema"
               className="p-2 text-emerald-900">
               <Search size={18} />
             </button>
@@ -780,7 +781,9 @@ function Results({
           <table className={table}>
             <thead>
               <tr>
-                <th>Activo</th>
+                <th>
+                  {items.some(i => i.vrf) ? 'Activo o sistema' : 'Activo'}
+                </th>
                 <th>Checklist</th>
                 <th>Vencimiento</th>
                 <th>Estado</th>
@@ -789,27 +792,39 @@ function Results({
             </thead>
             <tbody>
               {items.map(item => {
+                const targetHref = reportTargetHref(item, propertyId, returnTo);
                 const href =
-                  item.response_id &&
-                  propertyChecklistResponseHref(
-                    propertyId,
-                    item.response_id,
-                    returnTo,
-                  );
+                  item.vrf?.response && item.submitted
+                    ? systemReportHref(
+                        propertyId,
+                        item.vrf.num,
+                        item.submitted,
+                        item.vrf.response,
+                      )
+                    : item.response_id &&
+                      propertyChecklistResponseHref(
+                        propertyId,
+                        item.response_id,
+                        returnTo,
+                      );
                 return (
                   <tr
                     key={[item.asset_id, item.period_start, item.seq].join(
                       ':',
                     )}>
                     <td>
-                      <Link
-                        className={
-                          'whitespace-nowrap font-semibold text-slate-900 hover:text-emerald-800'
-                        }
-                        prefetch={false}
-                        href={reportAssetHref(item.root_id, returnTo)}>
-                        {item.code || 'Ver activo'}
-                      </Link>
+                      {targetHref ? (
+                        <Link
+                          className={
+                            'whitespace-nowrap font-semibold text-slate-900 hover:text-emerald-800'
+                          }
+                          prefetch={false}
+                          href={targetHref}>
+                          {item.code || 'Ver activo'}
+                        </Link>
+                      ) : (
+                        <b>{item.code}</b>
+                      )}
                       <span className="block text-xs text-slate-500">
                         {item.specialty}
                       </span>

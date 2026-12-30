@@ -1,56 +1,22 @@
 'use client';
 
 import { useId, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import {
   hasOperationalObservations,
   type OperationSummary,
 } from '@/lib/operation-breakdown';
 import { impactPercent, percent } from './property-metrics';
+import { Pager } from './operation-pager';
+export { Pager } from './operation-pager';
+import { SystemImpact } from './operation-vrf';
+import { vrfSystems } from '@/lib/vrf-operation';
 import styles from './operation-views.module.css';
 
 type Group = OperationSummary['groups'][number];
 const PAGE_SIZE = 6;
 export function weightText(value: number) {
   return value > 0 && value < 0.005 ? '< 0.01 %' : percent(value);
-}
-
-export function Pager({
-  page,
-  total,
-  size,
-  label,
-  onChange,
-}: {
-  page: number;
-  total: number;
-  size: number;
-  label: string;
-  onChange: (page: number) => void;
-}) {
-  if (total <= size) return null;
-  return (
-    <div className={styles.pager}>
-      <span aria-live="polite">
-        {page * size + 1}–{Math.min((page + 1) * size, total)} de {total}{' '}
-        {label}
-      </span>
-      <button
-        type="button"
-        aria-label={'Página anterior de ' + label}
-        disabled={page === 0}
-        onClick={() => onChange(page - 1)}>
-        <ChevronLeft size={17} />
-      </button>
-      <button
-        type="button"
-        aria-label={'Página siguiente de ' + label}
-        disabled={(page + 1) * size >= total}
-        onClick={() => onChange(page + 1)}>
-        <ChevronRight size={17} />
-      </button>
-    </div>
-  );
 }
 
 export function OperationRow({
@@ -138,7 +104,7 @@ type Category = OperationSummary['categories'][number];
 type RowProps = {
   expanded: boolean;
   onToggle: () => void;
-  onView: (key: string, reviewOnly: boolean) => void;
+  onView: (key: string, reviewOnly: boolean, system?: number) => void;
 };
 
 function BreakdownGroup({
@@ -165,6 +131,12 @@ function BreakdownGroup({
       expanded={expanded}
       onToggle={onToggle}
       showImpact>
+      {expanded && (
+        <SystemImpact
+          systems={vrfSystems(group.items)}
+          view={num => onView(group.key, false, num)}
+        />
+      )}
       <div className={styles.meta}>
         {group.total > 0 && (
           <details className={styles.weightDetails}>
@@ -263,7 +235,7 @@ export function OperationBreakdown({
   onView,
 }: {
   categories: Category[];
-  onView: (key: string, reviewOnly: boolean) => void;
+  onView: (key: string, reviewOnly: boolean, system?: number) => void;
 }) {
   const [page, setPage] = useState(0);
   const [open, setOpen] = useState('');

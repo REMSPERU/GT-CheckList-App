@@ -29,6 +29,7 @@ import ChecklistRooms from './checklist-rooms';
 import { FilterPicker } from './operation-subcategory-picker';
 import s from './checklist-settings.module.css';
 
+import { vrfLabels, vrfKinds, type VrfKind } from '@/lib/vrf-templates';
 type Data = Awaited<ReturnType<typeof loadPropertySettings>>;
 
 const norm = (v: string) =>
@@ -50,38 +51,53 @@ function settingsRows(
     .flatMap(group => {
       const owner = names.get(group.value)!;
       const category = owner.systemName || 'Otros';
-      return group.targets.map(target => {
-        const template = data.published.get(target.id);
-        const questions = template?.questions ?? [];
-        const origin = template?.version
-          ? 'Del inmueble'
-          : questions.length
-            ? 'General'
-            : 'Sin plantilla';
-        const items = [...target.assets.entries()]
-          .map(([id, parentCode]) => {
-            const code = parentCode || byId.get(id)?.codigo || 'Sin código';
-            const excluded = data.excluded.get(id) ?? [];
-            const omit = questions.filter(q => excluded.includes(q.id));
-            return { id, code, excluded, omit };
-          })
-          .sort((a, b) => sort.compare(a.code, b.code));
-        const name =
-          categoryName(owner.nombre) +
-          (target.id !== group.value || group.targets.length > 1
-            ? ' · ' + target.label
-            : '');
-        return {
-          type: target.id,
-          owner: owner.id,
-          name,
-          category,
-          origin,
-          questions,
-          version: template?.version,
-          items,
-          changes: items.filter(i => i.omit.length).length,
-        };
+      return group.targets.flatMap(target => {
+        const vrf = names.get(target.id)?.abreviatura === 'VRF';
+        const kinds: (VrfKind | undefined)[] = vrf
+          ? [...vrfKinds, undefined]
+          : [undefined];
+        return kinds.flatMap(kind => {
+          const key = kind ? target.id + '/' + kind : target.id;
+          const template = data.published.get(key);
+          const fallback =
+            kind && !template ? data.published.get(target.id) : undefined;
+          const questions = template?.questions ?? fallback?.questions ?? [];
+          const origin =
+            template?.version || fallback?.version
+              ? 'Del inmueble'
+              : questions.length
+                ? 'General'
+                : 'Sin plantilla';
+          const items = [...target.assets.entries()]
+            .filter(([id]) => !vrf || data.kinds.get(id) === kind)
+            .map(([id, parentCode]) => {
+              const code = parentCode || byId.get(id)?.codigo || 'Sin código';
+              const excluded = data.excluded.get(id) ?? [];
+              const omit = questions.filter(q => excluded.includes(q.id));
+              return { id, code, excluded, omit };
+            })
+            .sort((a, b) => sort.compare(a.code, b.code));
+          if (vrf && !kind && !items.length) return [];
+          const name = vrf
+            ? 'VRV/VRF · ' + (kind ? vrfLabels[kind] : 'Otros activos')
+            : categoryName(owner.nombre) +
+              (target.id !== group.value || group.targets.length > 1
+                ? ' · ' + target.label
+                : '');
+          return {
+            type: key,
+            kind,
+            typeId: target.id,
+            owner: owner.id,
+            name,
+            category,
+            origin,
+            questions,
+            version: template?.version,
+            items,
+            changes: items.filter(i => i.omit.length).length,
+          };
+        });
       });
     })
     .sort(
@@ -189,7 +205,7 @@ function TypeQuestions({
             <Pencil size={14} />
             {row.questions.length ? 'Editar plantilla' : 'Crear plantilla'}
           </button>
-          {!!row.version && (
+          {!!row.version && !row.kind && (
             <RemoveChecklistSetting
               key={row.type}
               kind="template"
@@ -345,6 +361,7 @@ export default function Settings({
   const params = useSearchParams();
   const rooms = section === 'entornos';
   const [data, setData] = useState<Data | null>();
+  const vrfType = equipmentTypes.find(t => t.abreviatura === 'VRF')?.id;
   const [attempt, reload] = useState(0);
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState(params.get('tipoProgramado') ?? '');
@@ -377,6 +394,7 @@ export default function Settings({
       property.id,
       typeIds ? typeIds.split(',') : [],
       ctrl.signal,
+      vrfType,
     ).then(
       result => {
         if (!ctrl.signal.aborted) setData(result);
@@ -386,7 +404,7 @@ export default function Settings({
       },
     );
     return () => ctrl.abort();
-  }, [property.id, typeIds, attempt]);
+  }, [property.id, typeIds, attempt, vrfType]);
   const catalog = useMemo(
     () => (data ? settingsRows(assets, equipmentTypes, data) : []),
     [assets, equipmentTypes, data],
@@ -492,7 +510,8 @@ export default function Settings({
           <TemplateForm
             propertyId={property.id}
             propertyLabel={property.name}
-            equipamentoId={edit.type}
+            equipamentoId={edit.typeId}
+            vrfKind={edit.kind}
             title={edit.name}
             onClose={() => setEdit(undefined)}
             onPublished={() => {

@@ -1,3 +1,4 @@
+import { unitSeries } from '../../sistemas/identity';
 import {
   yearField,
   HVAC_TYPES,
@@ -28,7 +29,10 @@ export const fold = (s: string) =>
     .toLowerCase()
     .trim();
 export const HVAC = 'Climatización y HVAC';
-function levelsFor(property: AdminPropertyRow, assets: Asset[]) {
+export function levelsFor(
+  property: Pick<AdminPropertyRow, 'floor' | 'basement'>,
+  assets: Pick<Asset, 'ubicacion'>[],
+) {
   const { floor, basement } = property;
   const existing = new Set(
     assets.map(a =>
@@ -141,7 +145,7 @@ const f = (
     key === 'cantidad_compresor' ||
     key === 'driveYear',
 });
-const vrfKinds: Values = {
+export const vrfKinds: Values = {
   Condensador: 'condensador',
   'Evaporador interior': 'evaporador_interior',
   'Torre VRF': 'torre_vrf',
@@ -331,7 +335,20 @@ export interface Entry {
   serial: string;
   identifier?: string;
 }
-export function nextEntry(db: Inventory, type: string, rows: Entry[]): Entry {
+export function nextEntry(
+  db: Inventory,
+  type: string,
+  rows: Entry[],
+  unit?: string,
+): Entry {
+  if (type === 'VRF') {
+    const kind = unit && vrfKinds[unit];
+    type = !kind
+      ? ''
+      : kind === 'condensador' || kind === 'evaporador_interior'
+        ? unitSeries(kind === 'condensador')
+        : type;
+  }
   const siteCode = db.property.code?.trim().toUpperCase();
   const prefix = siteCode && type ? siteCode + '-' + type + '-' : '';
   let last = 0;
@@ -350,7 +367,7 @@ export function nextEntry(db: Inventory, type: string, rows: Entry[]): Entry {
     serial: '',
   };
 }
-function detail(type: string, v: Values) {
+export function detail(type: string, v: Values) {
   if (!HVAC_TYPES.has(type)) return writeFields(type, v);
   const result: Record<string, unknown> = {};
   const vent = ['VENT', 'PRE', 'JF', 'INA', 'EXM', 'EXA'].includes(type);
@@ -448,6 +465,8 @@ export async function createAssets(
     new Set(codes).size !== codes.length
   )
     throw Error('Revisa los códigos. Deben ser válidos y únicos.');
+  if (kind.abreviatura === 'VRF' && !vrfKinds[values.tipo])
+    throw Error('Selecciona el tipo de unidad.');
   if (!validPump(kind.abreviatura, values))
     throw Error('Selecciona el tipo de bomba.');
   const tech = detail(kind.abreviatura, values);

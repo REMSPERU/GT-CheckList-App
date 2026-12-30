@@ -31,6 +31,7 @@ import {
   identifier,
   inventory,
   nextEntry,
+  vrfKinds,
   createAssets,
   type Entry,
   fold,
@@ -129,8 +130,23 @@ function Workspace({
     rows: [nextEntry(db, kind.abreviatura, [])],
     values: {},
   };
-  const update = (change: Partial<DraftData>) =>
-    setDrafts(prev => ({ ...prev, [key]: { ...draft, ...change } }));
+  const update = (change: Partial<DraftData>) => {
+    const next = { ...draft, ...change };
+    if (kind.abreviatura === 'VRF' && draft.values.tipo !== next.values.tipo) {
+      const generated: Entry[] = [];
+      for (const row of next.rows) {
+        const { code } = nextEntry(
+          db,
+          kind.abreviatura,
+          generated,
+          next.values.tipo,
+        );
+        generated.push({ ...row, code });
+      }
+      next.rows = generated;
+    }
+    setDrafts(prev => ({ ...prev, [key]: next }));
+  };
   const matches = db.kinds.filter(k =>
     fold(k.nombre + ' ' + k.abreviatura).includes(fold(query)),
   );
@@ -157,6 +173,18 @@ function Workspace({
           ))}
         </div>
         <div className={s.bottom}>
+          {kind.abreviatura === 'VRF' && (
+            <Link
+              className={s.back}
+              href={
+                '/admin/equipos/sistemas?propertyId=' +
+                db.property.id +
+                '&unidad=' +
+                created[0].id
+              }>
+              Asignar a sistema VRV/VRF <ArrowRight size={15} />
+            </Link>
+          )}
           <Link className={s.back} href="/admin/equipos">
             Volver a Activos
           </Link>
@@ -458,7 +486,7 @@ function Draft({
     const next = [...rows];
     for (let i = 0; i < n; i++)
       next.push({
-        ...nextEntry(db, type, next),
+        ...nextEntry(db, type, next, values.tipo),
         level: copy?.level ?? '',
         zone: copy?.zone ?? '',
       });
@@ -499,11 +527,12 @@ function Draft({
   const seen = new Set<string>();
   const conflicts = new Set<string>();
   for (const { code } of rows) {
-    if (used.has(code) || seen.has(code)) conflicts.add(code);
+    if (code && (used.has(code) || seen.has(code))) conflicts.add(code);
     seen.add(code);
   }
   const hasDuplicate = (code: string) => conflicts.has(code);
-  const invalid = rows.some(r => hasDuplicate(r.code));
+  const vrv = type === 'VRF';
+  const invalid = (vrv && !values.tipo) || rows.some(r => hasDuplicate(r.code));
   const title = rows.length + ' activos';
   const info = fields(type, values).filter(f => values[f.key]);
   const identity = (
@@ -524,6 +553,22 @@ function Draft({
           <small>* Obligatorio</small>
         )}
       </div>
+      {vrv && (
+        <div className={s.grid}>
+          <label>
+            Tipo de unidad *
+            <select
+              required
+              value={values.tipo || ''}
+              onChange={e => set({ ...values, tipo: e.target.value })}>
+              <option value="">Selecciona una unidad</option>
+              {Object.keys(vrfKinds).map(v => (
+                <option key={v}>{v}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
       {rows.map((r, i) => (
         <div key={r.id} className={multi ? s.row : s.single}>
           <label>
@@ -535,6 +580,16 @@ function Draft({
               maxLength={50}
               title="Usa letras y números separados por guiones."
               aria-invalid={hasDuplicate(r.code)}
+              readOnly={
+                vrv &&
+                (!values.tipo ||
+                  ['condensador', 'evaporador_interior'].includes(
+                    vrfKinds[values.tipo],
+                  ))
+              }
+              placeholder={
+                vrv && !values.tipo ? 'Elige el tipo de unidad' : undefined
+              }
               value={r.code}
               onChange={e =>
                 patch(r.id, 'code', e.target.value.toUpperCase().trim())

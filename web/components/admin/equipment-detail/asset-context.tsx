@@ -131,7 +131,16 @@ async function plan(asset: Asset, targets: Targets, signal: AbortSignal) {
         async type =>
           [
             type,
-            (await loadChecklistTemplate(property, type, signal)).questions,
+            (
+              await loadChecklistTemplate(
+                property,
+                type,
+                signal,
+                type === asset.id_equipamento
+                  ? asset.equipment_detail
+                  : undefined,
+              )
+            ).questions,
           ] as const,
       ),
     ),

@@ -13,6 +13,7 @@ import { useAssetSchedules } from './asset-schedule-editor';
 import s from './schedule-checklist-scope.module.css';
 
 export interface ScheduleTarget {
+  vrfNumber?: number;
   // The physical code is displayed, but exceptions are keyed by the responding component.
   id: string;
   code: string;

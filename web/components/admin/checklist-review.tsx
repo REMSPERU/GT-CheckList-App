@@ -69,25 +69,27 @@ export function SearchBox({
   );
 }
 export function Pager({
+  size = 20,
   page,
   count,
   go,
 }: {
   page: number;
   count: number;
+  size?: number;
   go: (n: number) => void;
 }) {
-  const pages = Math.max(1, Math.ceil(count / 20));
+  const pages = Math.max(1, Math.ceil(count / size));
   if (pages === 1 && page === 1) return null;
   return (
     <footer className={s.pager}>
       <span>
         {page > pages
           ? 'Sin resultados'
-          : (page - 1) * 20 +
+          : (page - 1) * size +
             1 +
             '–' +
-            Math.min(count, page * 20) +
+            Math.min(count, page * size) +
             ' de ' +
             count}
       </span>

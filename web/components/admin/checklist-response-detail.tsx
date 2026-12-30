@@ -60,11 +60,14 @@ function AdminChecklistResponseDetailContent() {
     /^\/admin\/(?:equipos\/[\da-f-]{36}(?:\?(?:back|returnTo)=[^#]*)?|inmuebles\/[\da-f-]{36}\/especialidad\/[\da-f-]{36}\?equipmentId=[\da-f-]{36})$/i,
   );
   const fromOperation =
-    /^\/admin\/inmuebles\/[\da-f-]{36}\?tab=operatividad(?:&cierre=\d{4}-\d{2}-\d{2})?$/i.test(
+    /^\/admin\/inmuebles\/[\da-f-]{36}\?tab=operatividad(?:&cierre=\d{4}-\d{2}-\d{2}(?:&sistema=\d+)?)?$/i.test(
       returnToParam ?? '',
     );
+  const vrfReturn = returnToParam?.match(
+    /^\/admin\/equipos\/sistemas\?propertyId=([\da-f-]{36})&checklist=unidad&unidad=[\da-f-]{36}$/i,
+  );
   const returnHref = propertyId
-    ? propertyReturn && returnToParam
+    ? (propertyReturn || vrfReturn?.[1] === propertyId) && returnToParam
       ? returnToParam
       : propertyChecklistHref(propertyId, 'historial')
     : returnToParam &&
@@ -74,7 +77,9 @@ function AdminChecklistResponseDetailContent() {
           /^\/admin\/checklist(?:\/respuestas)?(?:\?|$)/.test(returnToParam))
       ? returnToParam
       : returnToParam &&
-          /^\/admin\/checklist\/(?:cumplimiento|extraordinarios)(?:\?|$)/.test(returnToParam)
+          /^\/admin\/checklist\/(?:cumplimiento|extraordinarios)(?:\?|$)/.test(
+            returnToParam,
+          )
         ? returnToParam
         : '/admin/checklist/respuestas';
 
@@ -197,6 +202,8 @@ function ReturnIcon() {
 }
 
 function backLabel(href: string) {
+  if (href.startsWith('/admin/equipos/sistemas?'))
+    return 'Volver al sistema VRV/VRF';
   const section = checklistReturnSection(href);
   if (section === 'cierres') return 'Volver al historial de cierres';
   if (section === 'resumen') return 'Volver al resumen';
@@ -205,7 +212,11 @@ function backLabel(href: string) {
     href.startsWith('/admin/checklist/cumplimiento')
   )
     return 'Volver a Cumplimiento';
-  if (section === 'extraordinarios' || href.startsWith('/admin/checklist/extraordinarios')) return 'Volver a Inspecciones extraordinarias';
+  if (
+    section === 'extraordinarios' ||
+    href.startsWith('/admin/checklist/extraordinarios')
+  )
+    return 'Volver a Inspecciones extraordinarias';
   if (href.includes('?tab=operatividad')) return 'Volver a Operatividad';
   if (href.startsWith('/admin/equipos/') || href.includes('/especialidad/'))
     return 'Volver al activo';

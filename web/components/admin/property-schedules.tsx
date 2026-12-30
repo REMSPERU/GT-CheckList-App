@@ -21,6 +21,12 @@ import {
   revisionAt,
   type ScheduleHistory,
 } from '@/lib/checklist-schedule-override';
+import {
+  VrfSchedules,
+  systemCode,
+  systemSearch,
+  type VrfSystem,
+} from './vrf-schedules';
 import { AssetScheduleSection } from './asset-schedule-editor';
 import { useAdminChecklist } from '@/hooks/admin/use-admin-checklist';
 import { useLimaDay } from '@/hooks/use-checklist-report';
@@ -55,6 +61,8 @@ type Calendar = Awaited<ReturnType<typeof getAdminChecklistWorkdayCalendar>>;
 interface Scope {
   rule: Rule;
   category: string;
+  vrf?: boolean;
+  systems?: VrfSystem[];
   owner: string;
   name: string;
   part: string;
@@ -95,6 +103,13 @@ const period = (rule: Rule) =>
 const nameOf = (scope: Scope) =>
   [scope.name, scope.part].filter(Boolean).join(' · ');
 const count = (n: number) => n + ' ' + (n === 1 ? 'activo' : 'activos');
+const scopeCount = (rows: Scope[]) => {
+  const a = assetsIn(rows.filter(r => !r.vrf)),
+    v = assetsIn(rows.filter(r => r.vrf));
+  return [a ? count(a) : '', v ? v + (v === 1 ? ' sistema' : ' sistemas') : '']
+    .filter(Boolean)
+    .join(' · ');
+};
 const availability = (n: number) =>
   n === 1 ? '1 programación disponible' : n + ' programaciones disponibles';
 const assetsIn = (rows: Scope[]) =>
@@ -110,6 +125,7 @@ function scopesOf(
   rules: Rule[],
   assets: Asset[],
   types: AdminEquipmentTypeRow[],
+  systems: VrfSystem[],
 ): Scope[] {
   const byId = new Map(assets.map(a => [a.id, a]));
   const names = new Map(types.map(type => [type.id, type]));
@@ -117,6 +133,7 @@ function scopesOf(
   return rules
     .map(rule => {
       const type = rule.equipamento_id;
+      const vrf = names.get(type)?.abreviatura === 'VRF';
       const parent =
         groups.find(g => g.targets.some(t => t.id === type)) ??
         groups.find(g => g.value === type);
@@ -132,22 +149,37 @@ function scopesOf(
             ? 'Sin subcomponentes'
             : '';
       const targets: ScheduleTarget[] = [];
-      for (const id of item?.assets.keys() ?? []) {
-        const child = byId.get(id);
-        if (!child) continue;
-        const physical = child.checklist_parent_id
-          ? byId.get(child.checklist_parent_id)
-          : child;
-        if (!physical) continue;
-        targets.push({
-          id,
-          physicalId: physical.id,
-          code: physical.codigo || child.codigo || 'Sin código',
-          search: normalize([physical.codigo, child.codigo].join(' ')),
-          location: physical.ubicacion ?? child.ubicacion ?? null,
-          detail: physical.detalle_ubicacion ?? child.detalle_ubicacion ?? null,
-        });
-      }
+      if (vrf) {
+        for (const system of systems) {
+          if (!system.lead) continue;
+          targets.push({
+            id: system.lead,
+            physicalId: system.lead,
+            code: systemCode(system),
+            vrfNumber: system.num,
+            search: systemSearch(system),
+            location: null,
+            detail: null,
+          });
+        }
+      } else
+        for (const id of item?.assets.keys() ?? []) {
+          const child = byId.get(id);
+          if (!child) continue;
+          const physical = child.checklist_parent_id
+            ? byId.get(child.checklist_parent_id)
+            : child;
+          if (!physical) continue;
+          targets.push({
+            id,
+            physicalId: physical.id,
+            code: physical.codigo || child.codigo || 'Sin código',
+            search: normalize([physical.codigo, child.codigo].join(' ')),
+            location: physical.ubicacion ?? child.ubicacion ?? null,
+            detail:
+              physical.detalle_ubicacion ?? child.detalle_ubicacion ?? null,
+          });
+        }
       targets.sort((a, b) => sorter.compare(a.code, b.code));
       const match = normalize(
         [
@@ -155,10 +187,20 @@ function scopesOf(
           name,
           part,
           rule.equipmentName,
-          ...targets.map(a => a.search),
+          ...(vrf ? systems.map(systemSearch) : targets.map(a => a.search)),
         ].join(' '),
       );
-      return { rule, category, name, owner, part, targets, match };
+      return {
+        vrf,
+        systems: vrf ? systems : undefined,
+        rule,
+        category,
+        name,
+        owner,
+        part,
+        targets,
+        match,
+      };
     })
     .sort(
       (a, b) =>
@@ -183,7 +225,11 @@ function Header({
       <div>
         <h3>{scope.name}</h3>
         <p>
-          <span data-status={status}>{status}</span> · {period(scope.rule)}
+          <span data-status={status}>{status}</span>
+          <span className={s.validity}>
+            <CalendarDays size={14} aria-hidden />
+            {period(scope.rule)}
+          </span>
         </p>
       </div>
       {!!scope.targets.length && (
@@ -192,7 +238,7 @@ function Header({
           className={s.edit}
           onClick={() => edit(scope.rule)}>
           <Pencil size={14} aria-hidden />
-          Editar
+          {scope.vrf ? 'Editar horario base' : 'Editar'}
         </button>
       )}
     </div>
@@ -216,7 +262,25 @@ function dayScopes(
   const matching = query
     ? scope.targets.filter(t => t.search.includes(query))
     : [];
+  // Un sistema incompleto es visible en la configuración, pero no tiene turnos.
+  if (
+    scope.vrf &&
+    query &&
+    !matching.length &&
+    scope.systems?.some(system => systemSearch(system).includes(query))
+  )
+    return [];
   const targets = matching.length ? matching : scope.targets;
+  if (scope.vrf)
+    return targets.map(target => ({
+      ...scope,
+      targets: [target],
+      individual: target,
+      rule: effectiveRule(
+        scope.rule,
+        revisionAt(history, scope.rule.id, target.id, day),
+      ),
+    }));
   if (!history.has(scope.rule.id)) return [{ ...scope, targets }];
   const standard: ScheduleTarget[] = [];
   const individual: Scope[] = [];
@@ -398,13 +462,13 @@ function Week({
           <div key={slot + freq + range} className={s.session}>
             <div className={s.start}>
               <Clock3 size={16} aria-hidden />
-              <strong>{slot}</strong>
+              <strong>{slot === '00:00 – 23:59' ? 'Todo el día' : slot}</strong>
             </div>
             <section className={s.block}>
               <header>
                 <h2>{freq}</h2>
                 {range && <span>{range}</span>}
-                <strong>{count(assetsIn(items))}</strong>
+                <strong>{scopeCount(items)}</strong>
               </header>
               <div className={s.sessionList}>
                 {items.map(r => (
@@ -416,11 +480,17 @@ function Week({
                     }>
                     <span>
                       {r.individual
-                        ? r.individual.code + ' · ' + nameOf(r)
+                        ? r.vrf
+                          ? r.individual.code
+                          : r.individual.code + ' · ' + nameOf(r)
                         : nameOf(r)}
                     </span>
                     <small>
-                      {r.individual ? 'Individual' : r.targets.length}
+                      {r.vrf
+                        ? 'Sistema'
+                        : r.individual
+                          ? 'Individual'
+                          : r.targets.length}
                     </small>
                     <ChevronRight size={15} aria-hidden />
                   </button>
@@ -548,10 +618,16 @@ function ByCategory({
               Frecuencia<strong>{frequency[rule.frequency]}</strong>
             </span>
             <span>
-              Horario<strong>{time(rule)}</strong>
+              Horario
+              <strong>
+                {selected.vrf && time(rule) === '00:00 – 23:59'
+                  ? 'Todo el día'
+                  : time(rule)}
+              </strong>
             </span>
             <span>
-              Registros por activo<strong>{rule.occurrences_per_day}</strong>
+              Registros por {selected.vrf ? 'sistema' : 'activo'}
+              <strong>{rule.occurrences_per_day}</strong>
             </span>
           </div>
           {rule.work_days?.length ? (
@@ -571,7 +647,24 @@ function ByCategory({
             <p>Calendario general</p>
           )}
         </div>
-        {selected.targets.length ? (
+        {selected.vrf ? (
+          <AssetScheduleSection
+            rule={rule}
+            title={nameOf(selected)}
+            history={history}
+            targets={selected.targets}
+            today={today}
+            refresh={refresh}>
+            <VrfSchedules
+              rule={rule}
+              systems={selected.systems ?? []}
+              targets={selected.targets}
+              today={today}
+              history={history}
+              query={query}
+            />
+          </AssetScheduleSection>
+        ) : selected.targets.length ? (
           <AssetScheduleSection
             rule={rule}
             title={nameOf(selected)}
@@ -615,9 +708,36 @@ export default function PropertySchedules({
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('');
   const [status, setStatus] = useState('');
+  const [attempt, retry] = useState(0);
+  const [systems, setSystems] = useState<{
+    site: string;
+    attempt: number;
+    data: VrfSystem[] | null;
+  }>();
+  const vrfType = equipmentTypes.find(t => t.abreviatura === 'VRF')?.id;
+  const needSystems =
+    !!vrfType &&
+    (schedules.some(r => r.equipamento_id === vrfType) ||
+      assets.some(a => a.id_equipamento === vrfType));
+  useEffect(() => {
+    if (!needSystems) return;
+    const ctrl = new AbortController();
+    getSupabaseClient()
+      .rpc('gema_vrf_schedule_scope', { p: property.id })
+      .abortSignal(ctrl.signal)
+      .then(({ data, error }) => {
+        if (!ctrl.signal.aborted)
+          setSystems({ site: property.id, attempt, data: error ? null : data });
+      });
+    return () => ctrl.abort();
+  }, [property.id, needSystems, attempt]);
+  const scope =
+    systems?.site === property.id && systems.attempt === attempt
+      ? systems.data
+      : undefined;
   const all = useMemo(
-    () => scopesOf(schedules, assets, equipmentTypes),
-    [schedules, assets, equipmentTypes],
+    () => scopesOf(schedules, assets, equipmentTypes, scope ?? []),
+    [schedules, assets, equipmentTypes, scope],
   );
   const query = normalize(search);
   const categories = Array.from(new Set(all.map(r => r.category))).map(
@@ -645,6 +765,7 @@ export default function PropertySchedules({
     if (key === 'semana') url.searchParams.set('programacion', 'semana');
     else url.searchParams.delete('programacion');
     if (typeId) url.searchParams.set('tipoProgramado', typeId);
+    if (typeId && typeId !== chosen) url.searchParams.delete('sistema');
     if (key !== view) window.history.pushState(null, '', url);
     else window.history.replaceState(null, '', url);
   }
@@ -740,6 +861,14 @@ export default function PropertySchedules({
       {checklist.errorMessage && !editing && (
         <p role="alert">{checklist.errorMessage}</p>
       )}
+      {needSystems && scope === null && (
+        <p role="alert" className={s.empty}>
+          No se pudieron cargar los sistemas VRV/VRF.{' '}
+          <button type="button" onClick={() => retry(n => n + 1)}>
+            Reintentar
+          </button>
+        </p>
+      )}
       {history === null ? (
         <p role="alert" className={s.empty}>
           No se pudieron cargar las programaciones individuales.{' '}
@@ -747,7 +876,9 @@ export default function PropertySchedules({
             Reintentar
           </button>
         </p>
-      ) : checklist.loadingCatalogs || !history ? (
+      ) : checklist.loadingCatalogs ||
+        !history ||
+        (needSystems && scope === undefined) ? (
         !checklist.errorMessage && (
           <p className={s.empty} role="status">
             Cargando programaciones…
@@ -784,6 +915,7 @@ export default function PropertySchedules({
       )}
       {editing && (
         <ScheduleRuleEditor
+          systems={scope}
           checklist={checklist}
           assets={assets}
           onClose={() => {

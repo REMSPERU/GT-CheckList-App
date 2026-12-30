@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState, useLayoutEffect } from 'react';
 import { Check, ChevronDown, X } from 'lucide-react';
 import styles from './operation-views.module.css';
 
@@ -59,7 +59,7 @@ export function FilterPicker({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState(0);
-  const [above, setAbove] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
   const listId = useId();
   const input = useRef<HTMLInputElement>(null);
   const selected = options.find(o => o.key === value);
@@ -85,11 +85,49 @@ export function FilterPicker({
         : undefined,
     });
   const active = Math.min(index, filtered.length - 1);
+  // Dentro de un diálogo el menú también necesita escapar del área desplazable.
+  useLayoutEffect(() => {
+    const menu = menuRef.current,
+      field = input.current?.parentElement;
+    if (!open || !menu || !field || !menu.showPopover) return;
+    const position = () => {
+      const rect = field.getBoundingClientRect();
+      const below = window.innerHeight - rect.bottom - 16;
+      const head =
+        field
+          .closest('dialog')
+          ?.querySelector('header')
+          ?.getBoundingClientRect().bottom ?? 0;
+      const above = rect.top - 16 - (head && rect.top - head > 180 ? head : 0);
+      const up = below < Math.min(300, menu.scrollHeight + 2) && above > below;
+      const width = Math.min(Math.max(264, rect.width), window.innerWidth - 24);
+      Object.assign(menu.style, {
+        position: 'fixed',
+        margin: '0',
+        width: width + 'px',
+        right: 'auto',
+        left:
+          Math.max(12, Math.min(rect.left, window.innerWidth - width - 12)) +
+          'px',
+        top: up ? 'auto' : rect.bottom + 6 + 'px',
+        bottom: up ? window.innerHeight - rect.top + 6 + 'px' : 'auto',
+        maxHeight: Math.min(328, Math.max(84, up ? above : below)) + 'px',
+      });
+    };
+    menu.showPopover();
+    position();
+    function reposition(e: Event) {
+      if (e.target !== menu) position();
+    }
+    window.addEventListener('resize', position);
+    window.addEventListener('scroll', reposition, true);
+    return () => {
+      window.removeEventListener('resize', position);
+      window.removeEventListener('scroll', reposition, true);
+      if (menu.isConnected) menu.hidePopover();
+    };
+  }, [open]);
   function show() {
-    const rect = input.current?.getBoundingClientRect();
-    setAbove(
-      !!rect && window.innerHeight - rect.bottom < 310 && rect.top > 380,
-    );
     setOpen(true);
     highlight(
       Math.max(
@@ -126,7 +164,6 @@ export function FilterPicker({
       data-disabled={disabled}
       data-selected={!!value}
       data-open={open}
-      data-above={above}
       onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget)) close();
       }}>
@@ -174,7 +211,9 @@ export function FilterPicker({
             highlight(0);
             return;
           }
-          if (e.key === 'Escape') {
+          if (e.key === 'Escape' && open) {
+            e.preventDefault();
+            e.stopPropagation();
             close();
             return;
           }
@@ -225,6 +264,8 @@ export function FilterPicker({
       )}
       {open && (
         <div
+          ref={menuRef}
+          popover="manual"
           className={styles.options}
           id={listId}
           role="listbox"
@@ -248,10 +289,10 @@ export function FilterPicker({
                 onClick={() => select(o.key)}
                 onMouseMove={() => setIndex(i)}>
                 <span>{o.name}</span>
-                {(grouped || required) && value === o.key && (
-                  <Check size={14} aria-hidden />
-                )}
                 {o.count !== undefined && <small>{o.count}</small>}
+                {value === o.key && (
+                  <Check size={15} strokeWidth={2.25} aria-hidden />
+                )}
               </div>
             </div>
           ))}

@@ -1,3 +1,4 @@
+import { vrfKinds, type VrfKind } from '@/lib/vrf-templates';
 import { getSupabaseClient } from '@/lib/supabase-browser';
 import type {
   AssetQuestion,
@@ -18,6 +19,7 @@ export async function loadPropertySettings(
   propertyId: string,
   typeIds: string[],
   signal: AbortSignal,
+  vrfType?: string,
 ) {
   const db = getSupabaseClient();
   const published = new Map<string, Published>();
@@ -85,6 +87,35 @@ export async function loadPropertySettings(
       if (data.length < 500) break;
     }
   }
-  await Promise.all([loadTemplates(), loadExclusions()]);
-  return { published, excluded };
+  const kinds = new Map<string, VrfKind>();
+  async function loadVrf() {
+    if (!vrfType || !typeIds.includes(vrfType)) return;
+    const versions = await db
+      .from('current_checklist_vrf_templates')
+      .select('equipamento_id,kind,version,questions')
+      .eq('property_id', propertyId)
+      .eq('equipamento_id', vrfType)
+      .abortSignal(signal)
+      .returns<(Published & { kind: VrfKind })[]>();
+    if (versions.error) throw versions.error;
+    for (const row of versions.data)
+      published.set(vrfType + '/' + row.kind, row);
+    for (let from = 0; ; from += 500) {
+      const result = await db
+        .from('equipos')
+        .select('id,kind:equipment_detail->>tipo')
+        .eq('id_property', propertyId)
+        .eq('id_equipamento', vrfType)
+        .order('id')
+        .range(from, from + 499)
+        .abortSignal(signal)
+        .returns<{ id: string; kind: VrfKind }[]>();
+      if (result.error) throw result.error;
+      for (const row of result.data)
+        if (vrfKinds.includes(row.kind)) kinds.set(row.id, row.kind);
+      if (result.data.length < 500) break;
+    }
+  }
+  await Promise.all([loadTemplates(), loadExclusions(), loadVrf()]);
+  return { published, excluded, kinds };
 }

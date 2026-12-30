@@ -19,12 +19,13 @@ import {
 import { periodParams, readPeriod, shiftDay } from '@/lib/checklist-period';
 import {
   propertyChecklistHref,
-  reportAssetHref,
+  reportTargetHref,
 } from '@/lib/property-checklist-routes';
 import {
   getPropertyChecklistOverview,
   type ChecklistWindow,
 } from '@/services/admin/checklist-compliance.service';
+import { VrfComplianceRows } from './vrf-compliance';
 import { ChecklistPeriodPicker } from './checklist-period-picker';
 import { Frame, Pager, frequency } from './checklist-review';
 import { CountColumns, SummaryRing } from './checklist-summary';
@@ -62,7 +63,15 @@ function Bar({ value }: { value: number }) {
   );
 }
 
-function PendingAssets({ row, back }: { row: ChecklistWindow; back: string }) {
+function PendingAssets({
+  row,
+  back,
+  propertyId,
+}: {
+  row: ChecklistWindow;
+  back: string;
+  propertyId: string;
+}) {
   const params = useSearchParams();
   const restore = params.get('pendiente') === windowKey(row);
   const [query, setQuery] = useState(
@@ -87,7 +96,10 @@ function PendingAssets({ row, back }: { row: ChecklistWindow; back: string }) {
     <div className={s.assets}>
       <div className={s.assetBar}>
         <strong>
-          Activos pendientes <small>{n(assets.length)}</small>
+          {row.vrf_systems?.length
+            ? 'Sistemas pendientes'
+            : 'Activos pendientes'}{' '}
+          <small>{n(assets.length)}</small>
         </strong>
         <label>
           <Search size={15} aria-hidden />
@@ -108,14 +120,16 @@ function PendingAssets({ row, back }: { row: ChecklistWindow; back: string }) {
         <p role="status">Sin coincidencias.</p>
       ) : (
         <div className={s.codes}>
-          {assets.slice((current - 1) * 20, current * 20).map(asset => (
-            <Link
-              key={asset.root_id}
-              prefetch={false}
-              href={reportAssetHref(asset.root_id, origin)}>
-              {asset.code || 'Ver activo'}
-            </Link>
-          ))}
+          {assets.slice((current - 1) * 20, current * 20).map(asset => {
+            const href = reportTargetHref(asset, propertyId, origin);
+            return href ? (
+              <Link key={asset.root_id} prefetch={false} href={href}>
+                {asset.code || 'Ver activo'}
+              </Link>
+            ) : (
+              <span key={asset.root_id}>{asset.code}</span>
+            );
+          })}
         </div>
       )}
       <Pager count={assets.length} page={current} go={setPage} />
@@ -124,11 +138,13 @@ function PendingAssets({ row, back }: { row: ChecklistWindow; back: string }) {
 }
 
 function Pending({
+  propertyId,
   rows,
   to,
   today,
   back,
 }: {
+  propertyId: string;
   rows: ChecklistWindow[];
   to: string;
   today: string;
@@ -214,7 +230,9 @@ function Pending({
                   <ChevronDown size={16} aria-hidden />
                 </span>
               </button>
-              {isOpen && <PendingAssets row={row} back={back} />}
+              {isOpen && (
+                <PendingAssets propertyId={propertyId} row={row} back={back} />
+              )}
             </div>
           );
         })}
@@ -233,7 +251,16 @@ function Pending({
   );
 }
 
-function Categories({ data }: { data: ChecklistSummary }) {
+function Categories({
+  data,
+  propertyId,
+}: {
+  data: ChecklistSummary;
+  propertyId: string;
+}) {
+  const params = useSearchParams();
+  const focus = Number(params.get('sistema'));
+  const origin = '/admin/inmuebles/' + propertyId + '?' + params.toString();
   return (
     <div className={s.breakdown}>
       <div className={s.columns}>
@@ -243,7 +270,17 @@ function Categories({ data }: { data: ChecklistSummary }) {
         <span>Vencidos</span>
       </div>
       {data.categories.map(group => (
-        <details key={group.name} className={s.category}>
+        <details
+          key={group.name}
+          className={s.category}
+          open={
+            focus &&
+            [...group.children.values()].some(child =>
+              child.systems?.some(v => v.num === focus),
+            )
+              ? true
+              : undefined
+          }>
           <summary className={s.columns}>
             <span>
               <ChevronDown size={15} aria-hidden />
@@ -251,12 +288,38 @@ function Categories({ data }: { data: ChecklistSummary }) {
             </span>
             <CountColumns counts={group.counts} />
           </summary>
-          {[...group.children.values()].map(child => (
-            <div key={child.name} className={s.columns}>
-              <span>{child.name}</span>
-              <CountColumns counts={child.counts} />
-            </div>
-          ))}
+          {[...group.children.values()].map(child =>
+            child.systems?.length ? (
+              <details
+                className={s.systemDetail}
+                key={child.name}
+                open={
+                  child.systems.some(v => v.num === focus) ||
+                  group.children.size === 1
+                    ? true
+                    : undefined
+                }>
+                <summary className={s.columns}>
+                  <span>
+                    <ChevronDown size={14} aria-hidden />
+                    {child.name}
+                  </span>
+                  <CountColumns counts={child.counts} />
+                </summary>
+                <VrfComplianceRows
+                  rows={child.systems}
+                  site={propertyId}
+                  focus={focus}
+                  origin={origin}
+                />
+              </details>
+            ) : (
+              <div key={child.name} className={s.columns}>
+                <span>{child.name}</span>
+                <CountColumns counts={child.counts} />
+              </div>
+            ),
+          )}
         </details>
       ))}
     </div>
@@ -295,7 +358,11 @@ function ResultsPanel({
             type="button"
             aria-pressed={showAssets}
             onClick={() => select(true)}>
-            Por activo
+            {data.categories.some(c =>
+              [...c.children.values()].some(t => t.systems?.length),
+            )
+              ? 'Por registro'
+              : 'Por activo'}
           </button>
         </div>
       </div>
@@ -320,7 +387,7 @@ function ResultsPanel({
             </div>
           )}
           <Frame>
-            <Categories data={data} />
+            <Categories propertyId={propertyId} data={data} />
           </Frame>
         </>
       )}
@@ -350,7 +417,13 @@ function OverviewContent({
   const filter = showAssets ? (params.get('result') ?? '') : '';
   const details = useRef<HTMLDivElement>(null);
   const pending = (
-    <Pending rows={data.pending} today={today} to={to} back={back} />
+    <Pending
+      propertyId={propertyId}
+      rows={data.pending}
+      today={today}
+      to={to}
+      back={back}
+    />
   );
   const results = (
     <div ref={details} className={s.detailHost}>

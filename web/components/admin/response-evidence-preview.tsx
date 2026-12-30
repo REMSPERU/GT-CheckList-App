@@ -2,14 +2,8 @@
 
 import { percent } from './property-metrics';
 import { Fragment, useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
-import {
-  ArrowUpRight,
-  ChevronLeft,
-  ChevronRight,
-  Expand,
-  MapPinOff,
-} from 'lucide-react';
+import { ViewChecklistLink } from './view-checklist-link';
+import { ChevronLeft, ChevronRight, Expand, MapPinOff } from 'lucide-react';
 import {
   responseOutcome,
   sharedResponseReason,
@@ -262,9 +256,7 @@ export function ResponseEvidencePreview({
                 .join(' · ')}
             </p>
           </div>
-          <Link prefetch={false} href={href}>
-            Ver checklist <ArrowUpRight size={16} aria-hidden />
-          </Link>
+          <ViewChecklistLink href={href} />
         </header>
         <div className={s.body}>
           <Evidence key={row.id} row={row} />

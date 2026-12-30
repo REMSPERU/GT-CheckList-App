@@ -47,6 +47,40 @@ export function propertyChecklistResponseHref(
   return `/admin/inmuebles/${propertyId}/checklists/${responseId}?returnTo=${encodeURIComponent(returnTo)}`;
 }
 
+export function systemReportHref(
+  site: string,
+  num: number,
+  date: string,
+  response?: string,
+) {
+  return propertyChecklistHref(site, 'resumen', {
+    range: 'day',
+    cutoff: date.slice(0, 10),
+    sistema: String(num),
+    ...(response ? { registro: response } : {}),
+  });
+}
+export function reportTargetHref(
+  item: { root_id: string; vrf?: { num: number; removed: boolean } | null },
+  site: string,
+  returnTo: string,
+) {
+  if (!item.vrf) return reportAssetHref(item.root_id, returnTo);
+  return vrfInventoryHref(site, item.vrf);
+}
+export function vrfInventoryHref(
+  site: string,
+  system: { num: number; removed: boolean },
+) {
+  if (system.removed) return null;
+  return (
+    '/admin/equipos/sistemas?propertyId=' +
+    encodeURIComponent(site) +
+    '&sistema=' +
+    system.num
+  );
+}
+
 export function reportAssetHref(assetId: string, returnTo: string) {
   return (
     '/admin/equipos/' + assetId + '?returnTo=' + encodeURIComponent(returnTo)

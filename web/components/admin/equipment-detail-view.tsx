@@ -345,6 +345,32 @@ export function EquipmentDetailView({
     '/admin/equipos' + (rawBack ? '?' + rawBack : '');
   const head = (
     <div className={s.code}>
+      {(/VRV|VRF/i.test(e.equipmentName || '') ||
+        /-VR[FV]-/.test(e.codigo || '')) && (
+        <div className="mb-2 flex flex-wrap gap-2">
+          <a
+            className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-sm font-medium text-emerald-900 hover:bg-emerald-100"
+            href={
+              '/admin/equipos/sistemas?propertyId=' +
+              e.id_property +
+              '&unidad=' +
+              id
+            }>
+            Ver sistema VRV/VRF
+          </a>
+          <a
+            className="rounded-md border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            href={
+              '/admin/equipos/sistemas?propertyId=' +
+              e.id_property +
+              '&unidad=' +
+              id +
+              '&checklist=unidad'
+            }>
+            Checklist del sistema
+          </a>
+        </div>
+      )}
       <h1>{e.codigo || 'Sin código'}</h1>
       <span>
         {e.equipmentName}{' '}

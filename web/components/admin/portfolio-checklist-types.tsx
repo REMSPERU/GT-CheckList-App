@@ -11,7 +11,10 @@ import {
   groupChecklistPeriods,
   type ChecklistTypeGroup,
 } from '@/lib/checklist-overview';
-import { reportAssetHref } from '@/lib/property-checklist-routes';
+import {
+  reportTargetHref,
+  systemReportHref,
+} from '@/lib/property-checklist-routes';
 import { getSupabaseClient } from '@/lib/supabase-browser';
 import {
   complianceStatuses,
@@ -193,7 +196,14 @@ function TypeRow({
             <span className={s.singlePeriod}>
               <span className={s.date}>{periodLabel(row)}</span>
               <span className={s.assets}>
-                {row.assets} {row.assets === 1 ? 'activo' : 'activos'}
+                {row.assets}{' '}
+                {row.is_vrf
+                  ? row.assets === 1
+                    ? 'sistema'
+                    : 'sistemas'
+                  : row.assets === 1
+                    ? 'activo'
+                    : 'activos'}
               </span>
             </span>
           ) : (
@@ -245,7 +255,14 @@ function Periods({
                 </span>
               </span>
               <span className={s.assets}>
-                {row.assets} {row.assets === 1 ? 'activo' : 'activos'}
+                {row.assets}{' '}
+                {row.is_vrf
+                  ? row.assets === 1
+                    ? 'sistema'
+                    : 'sistemas'
+                  : row.assets === 1
+                    ? 'activo'
+                    : 'activos'}
               </span>
               <Metrics row={row} only={only} status={filters.status} />
             </>
@@ -381,56 +398,70 @@ function Entries({ row, filters, returnTo }: Scope & { row: PortfolioType }) {
   return (
     <div className={s.entries} aria-busy={!state} inert={!state}>
       <div className={s.entry}>
-        <span>Activo</span>
+        <span>{row.is_vrf ? 'Sistema' : 'Activo'}</span>
         <span>Vencimiento</span>
         <span>Estado</span>
         <span>Registro</span>
       </div>
-      {report.items.map(item => (
-        <div
-          className={s.entry}
-          data-recorded={!!item.submitted}
-          key={JSON.stringify([item.asset_id, item.period_start, item.seq])}>
-          <Link prefetch={false} href={reportAssetHref(item.root_id, returnTo)}>
-            {item.code || 'Ver activo'}
-            <ArrowUpRight aria-hidden size={12} />
-          </Link>
-          <span>
-            <small>Vencimiento </small>
-            {date(item.deadline)}
-            {item.seq > 1 && ' · N.º ' + item.seq}
-          </span>
-          <span className={s.status} data-tone={item.status}>
-            {complianceStatuses[item.status]}
-          </span>
-          {item.submitted && item.response_id ? (
-            <Link
-              prefetch={false}
-              href={
-                '/admin/checklist/' +
-                item.response_id +
-                '?returnTo=' +
-                encodeURIComponent(returnTo)
-              }
-              title="Ver respuesta">
-              <small>Registro </small>
-              {date(item.submitted)}
-              <ArrowUpRight size={13} aria-hidden />
-            </Link>
-          ) : (
+      {report.items.map(item => {
+        const target = reportTargetHref(item, item.property_id, returnTo);
+        return (
+          <div
+            className={s.entry}
+            data-recorded={!!item.submitted}
+            key={JSON.stringify([item.asset_id, item.period_start, item.seq])}>
+            {target ? (
+              <Link prefetch={false} href={target}>
+                {item.code || 'Ver activo'}
+                <ArrowUpRight aria-hidden size={12} />
+              </Link>
+            ) : (
+              <b>{item.code}</b>
+            )}
             <span>
-              {item.submitted ? (
-                <>
-                  <small>Registro </small>
-                  {date(item.submitted)}
-                </>
-              ) : (
-                '—'
-              )}
+              <small>Vencimiento </small>
+              {date(item.deadline)}
+              {item.seq > 1 && ' · N.º ' + item.seq}
             </span>
-          )}
-        </div>
-      ))}
+            <span className={s.status} data-tone={item.status}>
+              {complianceStatuses[item.status]}
+            </span>
+            {item.submitted && item.response_id ? (
+              <Link
+                prefetch={false}
+                href={
+                  item.vrf?.response
+                    ? systemReportHref(
+                        item.property_id,
+                        item.vrf.num,
+                        item.submitted,
+                        item.vrf.response,
+                      )
+                    : '/admin/checklist/' +
+                      item.response_id +
+                      '?returnTo=' +
+                      encodeURIComponent(returnTo)
+                }
+                title="Ver respuesta">
+                <small>Registro </small>
+                {date(item.submitted)}
+                <ArrowUpRight size={13} aria-hidden />
+              </Link>
+            ) : (
+              <span>
+                {item.submitted ? (
+                  <>
+                    <small>Registro </small>
+                    {date(item.submitted)}
+                  </>
+                ) : (
+                  '—'
+                )}
+              </span>
+            )}
+          </div>
+        );
+      })}
       {!report.items.length && (
         <p className={s.notice}>
           Sin registros.{' '}
