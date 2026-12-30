@@ -15,11 +15,13 @@ import {
   ScheduleWorkDaysField,
 } from './schedule-rule-fields';
 import { FilterPicker } from './operation-subcategory-picker';
+import { systemCode, type VrfSystem } from './vrf-schedules';
 import s from './schedule-rule-editor.module.css';
 
 interface EditorProps {
   checklist: ReturnType<typeof useAdminChecklist>;
   assets: ChecklistAsset[];
+  systems?: VrfSystem[] | null;
   onClose: () => void;
 }
 
@@ -52,12 +54,17 @@ function ScopePreview({ items }: { items: ChecklistAsset[] }) {
 export function ScheduleRuleEditor({
   checklist: c,
   assets,
+  systems,
   onClose,
 }: EditorProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const [submitted, setSubmitted] = useState(false);
   const title = useId();
   const id = c.selectedScheduleEquipmentType;
+  const vrf =
+    !!id && c.equipmentTypes.some(t => t.id === id && t.abreviatura === 'VRF');
+  const programmable = systems?.filter(system => system.lead) ?? [];
+  const unit = vrf ? 'sistema' : 'activo';
   const scope = c.scheduleScope;
   const ready = scope?.rule.status === 'ready';
   const busy = c.savingSchedule;
@@ -121,7 +128,7 @@ export function ScheduleRuleEditor({
   const today = limaDay();
   const validation =
     !Number.isInteger(count) || count < 1 || count > 24
-      ? 'Indica entre 1 y 24 veces por activo.'
+      ? 'Indica entre 1 y 24 veces por ' + unit + '.'
       : !c.scheduleWindowStart ||
           !c.scheduleWindowEnd ||
           c.scheduleWindowStart >= c.scheduleWindowEnd
@@ -132,6 +139,7 @@ export function ScheduleRuleEditor({
           : '';
   const blocked =
     locked ||
+    (vrf && !programmable.length) ||
     !c.selectedScheduleProperty ||
     !group ||
     !items.length ||
@@ -253,8 +261,32 @@ export function ScheduleRuleEditor({
                   ))}
                 </div>
               )}
-              {!ambiguous && !!items.length && (
-                <ScopePreview key={id} items={items} />
+              {vrf ? (
+                programmable.length ? (
+                  <details className={s.preview}>
+                    <summary>
+                      {programmable.length}{' '}
+                      {programmable.length === 1 ? 'sistema' : 'sistemas'}{' '}
+                      <ChevronDown size={15} />
+                    </summary>
+                    <ul>
+                      {programmable.map(system => (
+                        <li key={system.num}>{systemCode(system)}</li>
+                      ))}
+                    </ul>
+                  </details>
+                ) : (
+                  <p className={s.warning}>
+                    {systems === null
+                      ? 'No se pudieron verificar los sistemas.'
+                      : !systems
+                        ? 'Cargando sistemas…'
+                        : 'Falta completar al menos un sistema.'}
+                  </p>
+                )
+              ) : (
+                !ambiguous &&
+                !!items.length && <ScopePreview key={id} items={items} />
               )}
             </div>
           )}
@@ -300,7 +332,7 @@ export function ScheduleRuleEditor({
               </button>
             </p>
           )}
-          {ready && !legacy && template?.kind === 'missing' && (
+          {!vrf && ready && !legacy && template?.kind === 'missing' && (
             <p className={s.warning}>
               No hay preguntas activas para este tipo de activo.
             </p>
@@ -333,11 +365,11 @@ export function ScheduleRuleEditor({
                   disabled={locked}
                 />
                 <div className={s.repeat}>
-                  <span>Veces por activo</span>
+                  <span>Veces por {unit}</span>
                   <div>
                     <button
                       type="button"
-                      aria-label="Disminuir veces por activo"
+                      aria-label={'Disminuir veces por ' + unit}
                       disabled={count <= 1}
                       onClick={() =>
                         c.setScheduleOccurrencesPerDay(
@@ -348,7 +380,7 @@ export function ScheduleRuleEditor({
                     </button>
                     <input
                       type="number"
-                      aria-label="Veces por activo"
+                      aria-label={'Veces por ' + unit}
                       min={1}
                       max={24}
                       required
@@ -359,7 +391,7 @@ export function ScheduleRuleEditor({
                     />
                     <button
                       type="button"
-                      aria-label="Aumentar veces por activo"
+                      aria-label={'Aumentar veces por ' + unit}
                       disabled={count >= 24}
                       onClick={() =>
                         c.setScheduleOccurrencesPerDay(

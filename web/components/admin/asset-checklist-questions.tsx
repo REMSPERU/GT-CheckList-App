@@ -58,6 +58,7 @@ export function AssetChecklistQuestions({
         ) : (
           equipment.id_equipamento && (
             <QuestionSettings
+              detail={equipment.equipment_detail}
               assetId={equipment.id}
               propertyId={equipment.id_property}
               typeId={equipment.id_equipamento}
@@ -69,6 +70,7 @@ export function AssetChecklistQuestions({
 }
 
 function QuestionSettings({
+  detail,
   assetId,
   propertyId,
   typeId,
@@ -76,6 +78,7 @@ function QuestionSettings({
   assetId: string;
   propertyId: string;
   typeId: string;
+  detail?: unknown;
 }) {
   const [questions, setQuestions] = useState<AssetQuestion[] | null>(null);
   const [excluded, setExcluded] = useState<string[]>([]);
@@ -91,7 +94,7 @@ function QuestionSettings({
           .select('checklist_excluded_question_ids')
           .eq('id', assetId)
           .single(),
-        loadChecklistTemplate(propertyId, typeId),
+        loadChecklistTemplate(propertyId, typeId, undefined, detail),
       ]);
       if (asset.error) throw asset.error;
       if (active) {
@@ -105,7 +108,7 @@ function QuestionSettings({
     return () => {
       active = false;
     };
-  }, [assetId, propertyId, typeId]);
+  }, [assetId, propertyId, typeId, detail]);
 
   return (
     <div className="mt-4 space-y-3">

@@ -1,3 +1,4 @@
+import { vrfKind } from '@/lib/vrf-templates';
 import { getSupabaseClient } from '@/lib/supabase-browser';
 
 export interface AssetQuestion {
@@ -17,8 +18,24 @@ export async function loadChecklistTemplate(
   propertyId: string,
   typeId: string,
   signal?: AbortSignal,
+  detail?: unknown,
 ) {
   const db = getSupabaseClient();
+  const kind = vrfKind(detail);
+  if (kind) {
+    const specific = db
+      .from('current_checklist_vrf_templates')
+      .select('questions')
+      .eq('property_id', propertyId)
+      .eq('equipamento_id', typeId)
+      .eq('kind', kind);
+    if (signal) specific.abortSignal(signal);
+    const { data, error } = await specific.maybeSingle<{
+      questions: AssetQuestion[];
+    }>();
+    if (error) throw error;
+    if (data) return { source: 'property' as const, questions: data.questions };
+  }
   const lookup = db
     .from('current_checklist_property_templates')
     .select('questions')

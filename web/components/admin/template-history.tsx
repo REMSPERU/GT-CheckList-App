@@ -1,3 +1,4 @@
+import type { VrfKind } from '@/lib/vrf-templates';
 import { useEffect, useState } from 'react';
 import { FilterPicker } from './operation-subcategory-picker';
 import { ArrowRight, ChevronDown, Copy } from 'lucide-react';
@@ -291,21 +292,26 @@ function Revisions({ rows, action }: { rows: Revision[]; action: Actions }) {
   );
 }
 export function TemplateHistory({
+  vrfKind,
   propertyId,
   typeId,
   current,
   restore,
   dirty,
-}: Actions & { propertyId: string; typeId: string }) {
+}: Actions & { propertyId: string; typeId: string; vrfKind?: VrfKind }) {
   const [rows, setRows] = useState<Revision[] | null>();
   useEffect(() => {
     const abort = new AbortController();
     async function load() {
-      const { data, error } = await getSupabaseClient()
-        .from('checklist_property_templates')
+      const query = getSupabaseClient()
+        .from(
+          vrfKind ? 'checklist_vrf_templates' : 'checklist_property_templates',
+        )
         .select('version,created_at,questions')
         .eq('property_id', propertyId)
-        .eq('equipamento_id', typeId)
+        .eq('equipamento_id', typeId);
+      if (vrfKind) query.eq('kind', vrfKind);
+      const { data, error } = await query
         .order('version', { ascending: false })
         .abortSignal(abort.signal)
         .returns<Revision[]>();
@@ -315,7 +321,7 @@ export function TemplateHistory({
       if (!abort.signal.aborted) setRows(null);
     });
     return () => abort.abort();
-  }, [propertyId, typeId, current]);
+  }, [propertyId, typeId, current, vrfKind]);
   return (
     <section className={ui.history} aria-label="Versiones publicadas">
       {rows === undefined ? (

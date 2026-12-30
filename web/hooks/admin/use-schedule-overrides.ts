@@ -45,10 +45,12 @@ export async function saveScheduleOverride(
   assetId: string,
   expectedId: string | null,
   changes: ScheduleChanges,
+  system?: number,
 ) {
   const { error } = await getSupabaseClient().rpc(
-    'save_checklist_schedule_override',
+    system ? 'save_vrf_schedule_override' : 'save_checklist_schedule_override',
     {
+      ...(system ? { p_num: system } : {}),
       p_schedule_id: scheduleId,
       p_equipo_id: assetId,
       p_expected_id: expectedId,
@@ -60,9 +62,13 @@ export async function saveScheduleOverride(
   );
   if (error)
     throw new Error(
-      error.code === '40001'
-        ? 'La programación cambió. Cierra y vuelve a abrir el activo para revisarla.'
-        : 'No se pudo guardar el horario del activo. Inténtalo de nuevo.',
+      system
+        ? error.code === '40001'
+          ? 'El sistema o su horario cambió. Vuelve a abrir la programación.'
+          : 'No se pudo guardar el horario del sistema.'
+        : error.code === '40001'
+          ? 'La programación cambió. Cierra y vuelve a abrir el activo para revisarla.'
+          : 'No se pudo guardar el horario del activo. Inténtalo de nuevo.',
     );
 }
 

@@ -1,3 +1,4 @@
+import type { VrfKind } from '@/lib/vrf-templates';
 import { useEffect, useState } from 'react';
 import { Check, History, Copy, ChevronDown, ChevronLeft } from 'lucide-react';
 import { FilterPicker } from './operation-subcategory-picker';
@@ -83,7 +84,9 @@ export function TemplateForm({
   onClose,
   propertyLabel,
   equipamentoId,
+  vrfKind,
 }: {
+  vrfKind?: VrfKind;
   propertyId: string;
   propertyLabel: string;
   equipamentoId: string;
@@ -129,6 +132,23 @@ export function TemplateForm({
 
     void (async () => {
       try {
+        if (vrfKind) {
+          const { data, error } = await supabase
+            .from('current_checklist_vrf_templates')
+            .select('version,questions')
+            .eq('property_id', propertyId)
+            .eq('equipamento_id', equipamentoId)
+            .eq('kind', vrfKind)
+            .maybeSingle<PublishedTemplate>();
+          if (error) throw error;
+          if (!active) return;
+          if (data) {
+            const questions = questionDrafts(data.questions);
+            setBaseline(questions);
+            setDraft({ version: data.version, canSave: true, questions });
+            return;
+          }
+        }
         const { data, error } = await supabase
           .from('current_checklist_property_templates')
           .select('version, questions')
@@ -143,20 +163,25 @@ export function TemplateForm({
         if (data) {
           const questions = questionDrafts(data.questions);
           setBaseline(questions);
-          setDraft({ version: data.version, canSave: true, questions });
+          setDraft({
+            version: vrfKind ? 0 : data.version,
+            canSave: true,
+            questions,
+          });
           return;
         }
 
-        const previous = schemaUnavailable
-          ? null
-          : await supabase
-              .from('checklist_property_templates')
-              .select('version')
-              .eq('property_id', propertyId)
-              .eq('equipamento_id', equipamentoId)
-              .order('version', { ascending: false })
-              .limit(1)
-              .maybeSingle();
+        const previous =
+          schemaUnavailable || vrfKind
+            ? null
+            : await supabase
+                .from('checklist_property_templates')
+                .select('version')
+                .eq('property_id', propertyId)
+                .eq('equipamento_id', equipamentoId)
+                .order('version', { ascending: false })
+                .limit(1)
+                .maybeSingle();
         if (previous?.error) throw previous.error;
         const inherited = await listAdminChecklistQuestions(
           supabase,
@@ -188,7 +213,7 @@ export function TemplateForm({
     return () => {
       active = false;
     };
-  }, [propertyId, equipamentoId]);
+  }, [propertyId, equipamentoId, vrfKind]);
 
   if (!draft) {
     return error ? <p role="alert">{error}</p> : <p>Cargando preguntas…</p>;
@@ -217,14 +242,21 @@ export function TemplateForm({
     setSuccess('');
     const version = (draft.version || draft.previousVersion || 0) + 1;
     try {
-      const { error } = await getSupabaseClient()
-        .from('checklist_property_templates')
-        .insert({
-          property_id: propertyId,
-          equipamento_id: equipamentoId,
-          version,
-          questions: weightedQuestions(draft.questions),
-        });
+      const { error } = vrfKind
+        ? await getSupabaseClient().rpc('publish_vrf_template', {
+            p: propertyId,
+            k: vrfKind,
+            expected: draft.version,
+            items: weightedQuestions(draft.questions),
+          })
+        : await getSupabaseClient()
+            .from('checklist_property_templates')
+            .insert({
+              property_id: propertyId,
+              equipamento_id: equipamentoId,
+              version,
+              questions: weightedQuestions(draft.questions),
+            });
       if (error?.code === 'P0015') {
         setError(error.message);
         return;
@@ -261,7 +293,13 @@ export function TemplateForm({
             <button
               className={ui.back}
               type="button"
-              aria-label={history ? 'Cerrar historial' : 'Volver a categorías'}
+              aria-label={
+                history
+                  ? 'Cerrar historial'
+                  : vrfKind
+                    ? 'Volver a plantillas'
+                    : 'Volver a categorías'
+              }
               disabled={saving}
               onClick={() => {
                 if (history) showHistory(false);
@@ -327,6 +365,7 @@ export function TemplateForm({
       )}
       {history && (
         <TemplateHistory
+          vrfKind={vrfKind}
           propertyId={propertyId}
           typeId={equipamentoId}
           current={draft.version}

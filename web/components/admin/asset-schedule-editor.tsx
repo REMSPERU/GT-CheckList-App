@@ -42,7 +42,7 @@ export function useAssetSchedules() {
 const time = (r: Rule) =>
   r.window_start.slice(0, 5) + ' – ' + r.window_end.slice(0, 5);
 const shortDays = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
-function dayText(days: number[] | null) {
+export function dayText(days: number[] | null) {
   if (!days?.length) return 'Calendario general';
   const sorted = [...days].sort((a, b) => a - b);
   if (days.length === 7) return 'Todos los días';
@@ -66,7 +66,7 @@ const reset: ScheduleChanges = {
   work_days: null,
 };
 
-function AssetScheduleEditor({
+export function AssetScheduleEditor({
   asset,
   rule,
   revision,
@@ -122,6 +122,7 @@ function AssetScheduleEditor({
         asset.id,
         revision?.id ?? null,
         restoring ? reset : changes,
+        asset.vrfNumber,
       );
       onClose(true);
     } catch (e) {
@@ -161,7 +162,9 @@ function AssetScheduleEditor({
             <span>Programación del inmueble</span>
             <div>
               <strong>{frequency[rule.frequency]}</strong>
-              <span>{time(rule)}</span>
+              <span>
+                {time(rule) === '00:00 – 23:59' ? 'Todo el día' : time(rule)}
+              </span>
               <span>{dayText(rule.work_days)}</span>
             </div>
           </div>
