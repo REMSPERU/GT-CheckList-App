@@ -145,7 +145,7 @@ export function Inspection({
       ? dateLabel(rule.period_start) + ' – ' + dateLabel(rule.period_end)
       : dateLabel(rule.period_end));
   const expected = rule.occurrences_per_day;
-  async function run(action: 'schedule' | 'principal', values: object = {}) {
+  async function run(action: 'schedule', values: object = {}) {
     if (!sheet || busy || !admin) return;
     wait(true);
     fail('');
@@ -260,26 +260,6 @@ export function Inspection({
                   refresh(x => x + 1);
                 }}
               />
-              {members.filter(m => m.out).length > 1 && (
-                <label>
-                  Condensador principal{' '}
-                  <select
-                    disabled={busy}
-                    value={principal || ''}
-                    onChange={e => run('principal', { id: e.target.value })}>
-                    <option value="" disabled>
-                      Seleccionar
-                    </option>
-                    {members
-                      .filter(m => m.out)
-                      .map(m => (
-                        <option value={m.id} key={m.id}>
-                          {m.code}
-                        </option>
-                      ))}
-                  </select>
-                </label>
-              )}
               {principal && base && (
                 <SystemSchedule
                   key={base + principal}

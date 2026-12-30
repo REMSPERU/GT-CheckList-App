@@ -15,6 +15,7 @@ export type VrfEntry = {
     percent: number;
     out?: boolean;
     principal?: boolean;
+    omitted?: number;
     ordinal?: number;
     asset?: string;
     bad: number;
@@ -90,6 +91,7 @@ export function VrfUnits({
     focus &&
     rows.find(u => (u.asset ? u.asset === focus.id : u.code === focus.code));
   const shown = focused ? [focused, ...rows.filter(u => u !== focused)] : rows;
+  const omitted = entry.units.find(u => u.principal)?.omitted ?? 0;
   const principalDown = entry.units.some(
     u => u.principal && u.status === 'inoperativo',
   );
@@ -112,8 +114,9 @@ export function VrfUnits({
       </div>
       {principalDown && (
         <p className="px-4 py-2 text-sm text-amber-900 bg-amber-50">
-          Condensador principal inoperativo · Sistema al 0 %. Abajo se muestra
-          la revisión individual.
+          Condensador inoperativo · Sistema al 0 %.
+          {omitted > 0 &&
+            ` Se omitió la revisión de ${omitted} ${omitted === 1 ? 'evaporador' : 'evaporadores'}.`}
         </p>
       )}
       <div className={css.rows} data-compact={!!origin || undefined}>

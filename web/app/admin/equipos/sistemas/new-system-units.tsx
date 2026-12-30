@@ -31,7 +31,7 @@ export function NewSystemUnits({
   const [quantity, setQuantity] = useState('1');
   const [rows, setRows] = useState<UnitRow[]>([empty]);
   const [values, setValues] = useState<Values>({});
-  const max = 100 - extra.length;
+  const max = out ? 1 : 100 - extra.length;
   const qty = Number(quantity);
   const validQty = Number.isInteger(qty) && qty >= 1 && qty <= max;
   const occupied = new Set(extra.map(a => a.code));
@@ -96,7 +96,11 @@ export function NewSystemUnits({
                 key={String(kind)}
                 type="button"
                 aria-pressed={kind === out}
-                onClick={() => choose(kind)}>
+                disabled={kind && !outside}
+                onClick={() => {
+                  choose(kind);
+                  if (kind) setQuantity('1');
+                }}>
                 <Unit outside={kind} />
                 {kind ? 'Condensador' : 'Evaporador'}
               </button>
@@ -106,6 +110,7 @@ export function NewSystemUnits({
             Cantidad
             <input
               type="number"
+              readOnly={out}
               min={1}
               max={max}
               required

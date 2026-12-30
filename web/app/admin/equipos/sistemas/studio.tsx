@@ -92,6 +92,7 @@ function selectionLabel(units: Asset[]) {
 function connectionWarning(units: Asset[]) {
   if (!units.length) return 'Sin activos';
   if (!count(units, true)) return 'Falta el condensador';
+  if (count(units, true) > 1) return 'Deja un solo condensador';
   if (!count(units, false)) return 'Faltan evaporadores';
 
   return '';
@@ -991,18 +992,35 @@ function Board({
           }
           close={() => open('')}>
           <div className={s.body}>
+            {count(selected, true) > 1 && (
+              <p role="status">
+                Elige un solo condensador para asignar a un sistema.
+              </p>
+            )}
             {systems.map(x => (
               <button
                 key={x.id}
                 className={s.tab}
-                disabled={selected.every(u => u.sys === x.id)}
+                disabled={
+                  selected.every(u => u.sys === x.id) ||
+                  (selected.some(u => u.out && u.sys !== x.id) &&
+                    (count(selected, true) > 1 || all(x.id).some(u => u.out)))
+                }
                 onClick={() => move(x.id, chosen)}>
                 {sysCode(x.id)}
-                <small>{assetCount(all(x.id).length)}</small>
+                <small>
+                  {selected.some(u => u.out && u.sys !== x.id) &&
+                  all(x.id).some(u => u.out)
+                    ? 'Ya tiene condensador'
+                    : assetCount(all(x.id).length)}
+                </small>
                 <ChevronRight size={16} />
               </button>
             ))}
-            <button className={s.tab} onClick={() => open('new')}>
+            <button
+              className={s.tab}
+              disabled={count(selected, true) > 1}
+              onClick={() => open('new')}>
               <Plus size={15} /> Crear sistema con la selección
             </button>
             <button
@@ -1254,10 +1272,12 @@ function Editor({
   const linked = list.filter(a => a.sys !== id);
   const modified = !existing || linked.length + unlinked.length > 0;
   const error =
-    !existing &&
-    data.systems.some(x => x.name.toLowerCase() === code.toLowerCase())
-      ? 'Ya existe un sistema con este nombre.'
-      : '';
+    count(list, true) > 1
+      ? 'Cada sistema admite un solo condensador.'
+      : !existing &&
+          data.systems.some(x => x.name.toLowerCase() === code.toLowerCase())
+        ? 'Ya existe un sistema con este nombre.'
+        : '';
   const valid =
     modified &&
     !error &&
@@ -1381,16 +1401,24 @@ function Editor({
               {items.length > 1 && (
                 <div className={e.bulk}>
                   {outside ? 'Condensadores' : 'Evaporadores'}
-                  <button onClick={() => include(items)}>
-                    <Plus size={13} aria-hidden />
-                    Añadir {items.length}
-                  </button>
+                  {!outside && (
+                    <button onClick={() => include(items)}>
+                      <Plus size={13} aria-hidden />
+                      Añadir {items.length}
+                    </button>
+                  )}
                 </div>
               )}
               {items.map(a => (
                 <button
                   key={a.id}
                   className={e.candidate}
+                  disabled={outside && list.some(u => u.out)}
+                  title={
+                    outside && list.some(u => u.out)
+                      ? 'Quita el condensador actual para añadir otro'
+                      : undefined
+                  }
                   aria-label={'Añadir ' + a.code + ' · ' + source}
                   onClick={() => include([a])}>
                   <Unit outside={a.out} />

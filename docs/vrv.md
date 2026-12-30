@@ -6,7 +6,7 @@
 - El sistema conserva su código, por ejemplo STARK-AA-VRV-04. Las unidades siguen series separadas por inmueble y tipo, como STARK-VRV-COND-001 y STARK-VRV-EVA-001. No contienen el número del sistema. Crear, trasladar o desvincular un sistema no renumera sus activos.
 - La creación general, la creación en grupo y los reemplazos toman el siguiente número de cada serie, incluyendo unidades de baja y sin asignar. El Excel muestra el código de activo y el del sistema por separado. Para trasladar una unidad se escribe el código de destino en Sistema. Se aceptan también los nombres anteriores. Un mismo texto nuevo agrupa varias filas bajo el próximo código disponible. La vista previa muestra los cambios antes de guardarlos.
 - Las migraciones no cambian códigos existentes. Solo se recodificaron las 42 copias de prueba de Torre Stark en local. Las inspecciones y los movimientos anteriores conservan los códigos del momento del registro.
-- El lector web de QR se evaluará en Inventario general. La lectura de un QR único para el checklist del sistema queda pendiente de GT.
+- El lector web de QR se evaluará en Inventario general. Cada unidad requiere su propio QR y su propia lectura al revisarla. El sistema agrupa el checklist y cada activo conserva su historial individual.
 
 ## Creación en la web
 
@@ -41,8 +41,9 @@
 - Ajustar horario permite cambiar la frecuencia, las horas y los días del sistema. Al quitar la excepción vuelve a aplicar la programación vigente del inmueble. La excepción permanece en el sistema al trasladar, sustituir o cambiar el condensador principal. Si queda incompleto, se suspende hasta completarlo. El condensador trasladado sigue la programación de destino.
 - En la web se consultan las preguntas de cada unidad y el historial. El superadministrador puede gestionar plantillas y programación. La función pública de la web rechaza borradores y envíos de respuestas.
 - El registro corresponde exclusivamente a la app. La integración móvil del checklist agrupado está pendiente. El motor interno se prueba en transacciones locales con una respuesta por unidad y un cumplimiento por sistema.
-- Si falla el único condensador, la operatividad del sistema es 0 %. Se mantiene el resultado individual de cada revisión. Si falla solo un evaporador y las otras 19 unidades están al 100 %, el resultado del sistema es 95 %.
-- El tratamiento de varios condensadores sigue pendiente de GT. La simulación local mantiene la dependencia del principal. No extrapolarla a otros diseños.
+- En nuevas revisiones el condensador representa el 60 % y los evaporadores se reparten el 40 % por igual. Con un condensador operativo, 18 evaporadores al 100 % y uno inoperativo, el sistema queda en 97.89 %.
+- Si el condensador está inoperativo, el sistema queda en 0 %. Se registra un cumplimiento con la revisión del condensador y se omiten los evaporadores, sin asignarles fallas ni generar respuestas ficticias.
+- Un condensador y uno o más evaporadores por sistema. GT volverá a inventariar los inmuebles. No deducir relaciones por siglas o correlativos, ni eliminar códigos, QR o historiales existentes.
 
 ## Reemplazo desde el sistema
 
