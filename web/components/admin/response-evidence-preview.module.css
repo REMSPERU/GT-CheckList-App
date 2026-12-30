@@ -100,7 +100,7 @@
   overflow-wrap: anywhere;
 }
 .detail header,
-.detail header a,
+a.viewChecklist,
 .outcome,
 .alert,
 .data dl > div,
@@ -131,7 +131,11 @@
 .data > p {
   color: var(--muted);
 }
-.detail header a {
+a.viewChecklist {
+  justify-content: center;
+  width: fit-content;
+  text-decoration: none;
+  transition: background 160ms;
   flex: none;
   color: white;
   font-weight: 600;
@@ -139,7 +143,7 @@
   background: #005648;
   border-radius: 7px;
 }
-.detail header a:hover {
+a.viewChecklist:hover {
   background: #003f35;
 }
 .body {
@@ -323,7 +327,7 @@
   .photo {
     height: clamp(185px, 58cqi, 250px);
   }
-  .detail header a {
+  a.viewChecklist {
     font-size: 12px;
     gap: 4px;
     padding: 9px 10px;

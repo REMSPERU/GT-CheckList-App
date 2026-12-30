@@ -1,0 +1,95 @@
+.list {
+  background: #f6f9f9;
+  padding: 0 16px 0 36px;
+  container-type: inline-size;
+}
+.entry {
+  border-top: 1px solid #e2ebea;
+  scroll-margin: 12px;
+}
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(120px, 26%) 126px;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 2px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.row a,
+.row button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: #075949;
+  transition: background 0.16s;
+}
+.row a svg {
+  color: #648981;
+}
+.row a:hover {
+  color: #008269;
+}
+.row small {
+  display: block;
+  color: #526779;
+  font-size: 12px;
+  margin-top: 2px;
+}
+.row button {
+  justify-self: end;
+  min-height: 33px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 1px solid #b9d6cf;
+  background: white;
+  font-size: 12px;
+}
+.row button:hover,
+.row button[aria-expanded='true'] {
+  background: #e2f3ee;
+  border-color: #92bfb3;
+}
+.row button[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.info b {
+  color: #067051;
+  font-weight: 620;
+}
+.info[data-status='pending'] b,
+.info[data-status='late'] b {
+  color: #945307;
+}
+.info[data-status='overdue'] b {
+  color: #ae3831;
+}
+.preview {
+  padding-bottom: 14px;
+  font-size: 13px;
+}
+@container (max-width:505px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 9px;
+  }
+  .row button {
+    grid-column: 1/-1;
+    justify-self: start;
+  }
+  .info {
+    text-align: right;
+  }
+}
+@container (max-width:540px) {
+  .list {
+    padding: 0 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .row button,
+  .row a {
+    transition: none;
+  }
+}

@@ -17,7 +17,21 @@ interface Scope {
 }
 export type Group = Counts & Scope;
 
+export interface VrfTarget {
+  num: number;
+  removed: boolean;
+  outside?: number;
+  inside?: number;
+  response?: string;
+  submitted?: string;
+}
+export interface VrfObligation extends VrfTarget {
+  seq: number;
+  code: string;
+  status: Status;
+}
 export interface PortfolioType extends Counts, Scope {
+  is_vrf?: boolean;
   period_start: string;
   period_end: string;
   category: string;
@@ -32,6 +46,7 @@ export interface DailyProgress {
   completed: number;
 }
 export interface ComplianceItem extends Scope {
+  vrf?: VrfTarget | null;
   code: string | null;
   category: string;
   component: string | null;
@@ -121,7 +136,12 @@ export interface ChecklistWindow extends Counts {
   period_start: string;
   deadline: string;
   closed: boolean;
-  pending_assets: { root_id: string; code: string | null }[];
+  pending_assets: {
+    root_id: string;
+    code: string | null;
+    vrf?: VrfTarget | null;
+  }[];
+  vrf_systems?: VrfObligation[][] | null;
 }
 
 export interface PropertyChecklistOverview {

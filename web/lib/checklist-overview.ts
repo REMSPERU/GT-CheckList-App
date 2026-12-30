@@ -1,5 +1,6 @@
 import type {
   ChecklistWindow,
+  VrfObligation,
   PortfolioType,
   Counts,
 } from '@/services/admin/checklist-compliance.service';
@@ -69,7 +70,12 @@ export function groupChecklistPeriods(rows: PortfolioType[]) {
   );
 }
 
+export type SystemSlot = VrfObligation & {
+  deadline: string;
+  period_start: string;
+};
 interface Breakdown {
+  systems?: SystemSlot[];
   name: string;
   counts: Counts;
 }
@@ -108,6 +114,17 @@ export function summarizeChecklists(rows: ChecklistWindow[]) {
     if (!sub) {
       sub = { name: row.category, counts: empty() };
       parent.children.set(row.category, sub);
+    }
+    if (row.vrf_systems?.length) {
+      const list = (sub.systems ??= []);
+      for (const system of row.vrf_systems) {
+        for (const item of system)
+          list.push({
+            ...item,
+            deadline: row.deadline,
+            period_start: row.period_start,
+          });
+      }
     }
     add(sub.counts, row);
   }
