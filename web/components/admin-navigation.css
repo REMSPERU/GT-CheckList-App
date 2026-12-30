@@ -391,7 +391,9 @@
   background: white;
   color: #213348;
   border: 1px solid #dce3e9;
-  box-shadow: 0 4px 14px #081d2b17, 0 1px 3px #081d2b08;
+  box-shadow:
+    0 4px 14px #081d2b17,
+    0 1px 3px #081d2b08;
   border-radius: 8px;
   padding: 6px;
   animation: gn-appear 0.15s ease both;
@@ -589,4 +591,28 @@
     transition: none !important;
     animation: none !important;
   }
+}
+
+.gn-panel .gn-notices {
+  display: flex;
+  align-items: center;
+  color: white;
+}
+.gn-notices b {
+  margin-left: auto;
+  background: #fbd69d;
+  color: #512e0e;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 12px;
+}
+.gn-docked .gn-notices {
+  position: relative;
+}
+.gn-docked .gn-notices b {
+  position: absolute;
+  top: 0;
+  right: 0;
+  font-size: 10px;
+  padding: 0 3px;
 }

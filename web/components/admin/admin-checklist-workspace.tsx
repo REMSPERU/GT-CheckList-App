@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useCallback, useState } from 'react';
+import { Fragment, Suspense, useCallback, useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -66,6 +66,7 @@ const REVIEW_STATUS_OPTIONS = [
   { value: 'photos', label: 'Con fotos' },
 ];
 
+const ChecklistTracking = dynamic(() => import('./checklist-tracking'));
 const labels: Record<AdminChecklistTab, string> = {
   compliance: 'Cumplimiento',
   responses: 'Respuestas',
@@ -163,6 +164,13 @@ function AdminChecklistContent({
   const globalSchedule =
     activeTab === 'schedule' && !searchParams.get('inmueble');
   const checklist = useAdminChecklist(activeTab, undefined, globalSchedule);
+  const showDaily = user?.role === 'SUPERADMIN' || user?.role === 'AUDITOR';
+  const daily =
+    showDaily && activeTab === 'compliance'
+      ? pathname === '/admin/checklist/seguimiento' ||
+        user?.role === 'AUDITOR' ||
+        searchParams.get('seguimiento')
+      : null;
   const params = new URLSearchParams(searchParams.toString());
   const [open, setOpen] = useState(params.get('respuesta') ?? '');
   params.delete('respuesta');
@@ -281,6 +289,13 @@ function AdminChecklistContent({
           operation.tabs +
           ' flex-wrap !gap-y-0 border-b border-slate-200 max-sm:!grid max-sm:grid-cols-2 max-sm:!gap-x-4 max-sm:text-center max-sm:items-stretch max-sm:[&_a]:content-center'
         }>
+        {user?.role === 'AUDITOR' && (
+          <Link
+            href="/admin/checklist/seguimiento"
+            aria-current={daily ? 'page' : undefined}>
+            Seguimiento
+          </Link>
+        )}
         {(Object.keys(labels) as AdminChecklistTab[]).map(tab => {
           if (
             !user ||
@@ -289,23 +304,52 @@ function AdminChecklistContent({
           )
             return null;
           return (
-            <Link
-              key={tab}
-              className={
-                tab === 'inspections' ? 'max-sm:col-span-2' : undefined
-              }
-              scroll={false}
-              href={SECTION_ROUTES[tab]}
-              aria-current={tab === activeTab ? 'page' : undefined}>
-              {labels[tab]}
-            </Link>
+            <Fragment key={tab}>
+              <Link
+                className={
+                  tab === 'inspections' ? 'max-sm:col-span-2' : undefined
+                }
+                scroll={false}
+                href={SECTION_ROUTES[tab]}
+                aria-current={!daily && tab === activeTab ? 'page' : undefined}>
+                {labels[tab]}
+              </Link>
+              {showDaily && tab === 'compliance' && (
+                <Link
+                  scroll={false}
+                  href="/admin/checklist/seguimiento"
+                  aria-current={daily ? 'page' : undefined}>
+                  Seguimiento
+                </Link>
+              )}
+            </Fragment>
           );
         })}
       </nav>
       <Alert>{checklist.errorMessage}</Alert>
       <Alert variant="success">{checklist.successMessage}</Alert>
       {activeTab === 'compliance' ? (
-        <ChecklistCompliance />
+        daily ? (
+          <section className={review.view}>
+            <ChecklistTracking
+              key={user?.id}
+              auditor={user?.role === 'AUDITOR'}
+              initial={searchParams.get('buscar') || ''}
+              cutoff={searchParams.get('cutoff') || ''}
+              change={updates => {
+                const next = new URLSearchParams(searchParams.toString());
+                for (const [k, v] of Object.entries(updates))
+                  if (v) next.set(k, v);
+                  else next.delete(k);
+                router.push(pathname + '?' + next.toString(), {
+                  scroll: false,
+                });
+              }}
+            />
+          </section>
+        ) : (
+          <ChecklistCompliance />
+        )
       ) : activeTab === 'responses' ? (
         <section className={review.view}>
           <ChecklistQrAlerts />
@@ -646,12 +690,18 @@ function AdminChecklistContent({
 
 export function AdminChecklistRoutePage({
   activeTab,
+  tracking = false,
 }: {
   activeTab: AdminChecklistTab;
+  tracking?: boolean;
 }) {
   const { user } = useAdminSession();
   if (!user?.is_active) return null;
-  if (!canOpen(activeTab, user.role)) return null;
+  if (
+    !canOpen(activeTab, user.role) &&
+    !(tracking && activeTab === 'compliance' && user.role === 'AUDITOR')
+  )
+    return null;
   return (
     <Suspense
       fallback={

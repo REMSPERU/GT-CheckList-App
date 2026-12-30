@@ -28,6 +28,8 @@ import {
 } from '@/services/admin/checklist-schedule-batch';
 import { useChecklistReport, useLimaDay } from '@/hooks/use-checklist-report';
 import { frequency } from './checklist-review';
+import checkbox from '../ui/group-checkbox.module.css';
+import { GroupCheckbox as Check } from '@/components/ui/group-checkbox';
 import { FilterPicker } from './operation-subcategory-picker';
 import { HistoryPager } from './history-controls';
 import { BatchEditor, days, hours, targetKey } from './schedule-batch-editor';
@@ -83,30 +85,6 @@ function groupBy(rows: Target[], sites: boolean, templates: boolean) {
 }
 const amount = (n: number, singular: string, plural = singular + 's') =>
   n.toLocaleString('es-PE') + ' ' + (n === 1 ? singular : plural);
-function Check({
-  name,
-  total,
-  count,
-  pick,
-}: {
-  name: string;
-  total: number;
-  count: number;
-  pick: (add: boolean) => void;
-}) {
-  return (
-    <input
-      type="checkbox"
-      aria-label={name}
-      ref={el => {
-        if (el) el.indeterminate = count > 0 && count < total;
-      }}
-      disabled={!total}
-      checked={!!total && count === total}
-      onChange={() => pick(count === 0)}
-    />
-  );
-}
 function SearchField({
   placeholder,
   value,
@@ -713,6 +691,7 @@ export default function GlobalSchedules({
               <label key={g.id} data-active={scope.has(g.id)}>
                 <input
                   type="checkbox"
+                  className={checkbox.box}
                   checked={scope.has(g.id)}
                   aria-label={g.name}
                   onChange={e => {

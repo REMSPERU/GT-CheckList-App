@@ -32,6 +32,7 @@ import { listAdminProperties } from '@/services/admin/properties.service';
 import { getSupabaseClient } from '@/lib/supabase-browser';
 import { normalizeSearchText } from '@/utils/search';
 import type { AdminPropertyRow } from '@/types/admin';
+import { TrackingLink } from './admin/tracking-inbox';
 import './admin-navigation.css';
 
 type Item = { href: string; label: string; icon: LucideIcon };
@@ -430,6 +431,7 @@ export function AdminNavigation({
             <kbd>Ctrl K</kbd>
           </button>
         )}
+        <TrackingLink onNavigate={navigate} />
         <nav aria-label="Navegación principal">
           {(docked ? groups : sections).map(g => {
             const Icon = groupIcons[g.title] ?? g.items[0].icon;
