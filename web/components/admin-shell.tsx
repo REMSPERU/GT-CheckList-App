@@ -2,6 +2,7 @@
 
 import { type ReactNode, useState, useEffect } from 'react';
 
+import { TrackingProvider } from './admin/tracking-inbox';
 import { AdminNavigation } from './admin-navigation';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -133,6 +134,8 @@ export function AdminShell({ children }: AdminShellProps) {
   const isUnauthorizedRoute = (() => {
     if (isCheckingSession || !user) return false;
 
+    if (pathname === '/admin/checklist/seguimiento')
+      return !['AUDITOR', 'SUPERADMIN'].includes(user.role);
     if (pathname === '/admin/checklist/cumplimiento') {
       return !getGemaPermissions(user.role).canScheduleChecklists;
     }
@@ -285,18 +288,20 @@ export function AdminShell({ children }: AdminShellProps) {
     'Usuario';
 
   return (
-    <AdminNavigation
-      key={user.id}
-      groups={NAV_GROUPS.map(group => ({
-        ...group,
-        items: visibleGroupItems(group),
-      })).filter(group => group.items.length)}
-      name={displayName}
-      role={userRoleDisplay}
-      userId={user.id}
-      busy={isSigningOut}
-      onLogout={handleSignOutConfirmed}>
-      {isUnauthorizedRoute ? null : children}
-    </AdminNavigation>
+    <TrackingProvider key={user.id} enabled={user.role === 'AUDITOR'}>
+      <AdminNavigation
+        key={user.id}
+        groups={NAV_GROUPS.map(group => ({
+          ...group,
+          items: visibleGroupItems(group),
+        })).filter(group => group.items.length)}
+        name={displayName}
+        role={userRoleDisplay}
+        userId={user.id}
+        busy={isSigningOut}
+        onLogout={handleSignOutConfirmed}>
+        {isUnauthorizedRoute ? null : children}
+      </AdminNavigation>
+    </TrackingProvider>
   );
 }
