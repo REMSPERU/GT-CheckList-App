@@ -33,7 +33,12 @@ export function Technical({
   return (
     <div className={s.grid}>
       {fields(type, values)
-        .filter(f => initial || f.key !== identifier(type)?.key)
+        .filter(
+          f =>
+            initial ||
+            (f.key !== identifier(type)?.key &&
+              !(type === 'VRF' && f.key === 'tipo')),
+        )
         .map(
           ({
             key,
