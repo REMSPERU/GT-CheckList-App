@@ -623,7 +623,9 @@ function SpecialtyList() {
                     <span>{equipmentType.systemName}</span>
                   </span>
                   <span className="rounded-full border border-emerald-500/30 bg-emerald-950/70 px-3 py-1 text-emerald-200">
-                    {equipmentType.frecuencia || 'Sin frecuencia'}
+                    {equipmentType.abreviatura === 'VRF'
+                      ? 'Por sistema'
+                      : equipmentType.frecuencia || 'Sin frecuencia'}
                   </span>
                 </div>
                 <div>

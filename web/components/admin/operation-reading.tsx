@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
+import Image from 'next/image';
+import { ViewChecklistLink } from './view-checklist-link';
 import type { ClosureReading } from '@/lib/hvac-services';
 import type {
   AdminChecklistAnswerItem,
@@ -45,12 +46,14 @@ function photoUrl(photo: AdminChecklistPhotoRef) {
 export function OperationReading({
   reading,
   compact = false,
+  systemNumber,
   day,
   propertyId,
   component,
 }: {
   reading: ClosureReading;
   compact?: boolean;
+  systemNumber?: number;
   day: string;
   propertyId: string;
   component: boolean;
@@ -117,7 +120,11 @@ export function OperationReading({
         .filter((s): s is string => !!s),
     ),
   ];
-  const back = operationHref(propertyId) + '&cierre=' + day;
+  const back =
+    operationHref(propertyId) +
+    '&cierre=' +
+    day +
+    (systemNumber ? '&sistema=' + systemNumber : '');
   return (
     <article className="grid gap-3 py-4 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -129,17 +136,14 @@ export function OperationReading({
           )}
           Checklist del {limaTimestamp(reading.submitted)}
         </p>
-        <Link
-          className="font-semibold text-emerald-800 hover:underline"
-          prefetch={false}
+        <ViewChecklistLink
           href={
             '/admin/checklist/' +
             reading.response +
             '?returnTo=' +
             encodeURIComponent(back)
-          }>
-          Ver checklist
-        </Link>
+          }
+        />
       </div>
       {data === undefined ? (
         <p role="status">Cargando observaciones…</p>
@@ -246,7 +250,10 @@ export function OperationReading({
                   className="overflow-hidden rounded-lg border border-slate-200 hover:border-emerald-700"
                   target="_blank"
                   rel="noreferrer">
-                  <img
+                  <Image
+                    unoptimized
+                    width={96}
+                    height={64}
                     className="h-16 w-24 object-cover"
                     alt={'Evidencia ' + (i + 1)}
                     src={url}

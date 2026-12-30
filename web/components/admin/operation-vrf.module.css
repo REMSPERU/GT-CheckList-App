@@ -1,0 +1,219 @@
+.list {
+  container-type: inline-size;
+  border-top: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+.item + .item {
+  border-top: 1px solid var(--border);
+}
+.heading {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 13px 7px;
+  font-size: 13px;
+  transition: background 0.18s ease;
+}
+.heading:hover {
+  background: #f3f8f7;
+}
+.heading b {
+  display: block;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.heading small,
+.contents > small,
+.role > span small {
+  font-size: 12px;
+  color: var(--quiet);
+}
+.heading > small,
+.heading > strong {
+  grid-column: 3;
+  text-align: right;
+}
+.heading strong {
+  color: var(--leaf);
+  font-size: 15px;
+}
+.summary,
+.attention {
+  display: flex;
+  align-items: center;
+}
+.summary {
+  flex-wrap: wrap;
+  gap: 3px 14px;
+}
+.attention {
+  gap: 6px;
+  font-weight: 550;
+  color: #455b68;
+}
+.attention::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #db8c25;
+}
+.attention[data-down]::before {
+  background: #c04233;
+}
+.heading [data-down='true'],
+.contents > p {
+  color: #ac3123;
+}
+.heading svg {
+  color: #377060;
+  transition: transform 0.16s ease;
+}
+.heading[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}
+.item[data-open='true'] .heading b {
+  color: var(--leaf);
+}
+.contents {
+  background: #f5f9f8;
+  border: 1px solid #e2ece9;
+  border-radius: 10px;
+  margin: 0 0 13px;
+  display: grid;
+  gap: 14px;
+  padding: 14px;
+  min-width: 0;
+}
+.contents > p {
+  font-size: 13px;
+}
+.role {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+.role + .role {
+  border-top: 1px solid #deebe8;
+  padding-top: 13px;
+}
+.role > span {
+  padding-top: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #324e58;
+}
+.role > span small {
+  margin-left: 3px;
+  font-weight: 400;
+}
+.role .units {
+  grid-template-columns: repeat(auto-fill, minmax(43px, 1fr));
+  gap: 6px;
+}
+.role .units button {
+  min-height: 34px;
+  line-height: 1.2;
+  padding: 5px 1px;
+  font-size: 12px;
+  border-width: 0 0 2px;
+}
+.role .units button[data-state='noted'] {
+  position: relative;
+  color: #75420a;
+  background: #fff1d9;
+  border-bottom-color: #edb568;
+}
+.units button[data-state='noted']::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #cc7815;
+}
+.impact {
+  margin: 5px 20px 10px;
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+}
+.impact > div:first-child,
+.impact > button {
+  display: grid;
+  align-items: center;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) 18% 21% 16%;
+  gap: 6px;
+  padding: 10px 12px;
+  font-size: 13px;
+  text-align: right;
+  border-bottom: 1px solid var(--border);
+}
+.impact > div:first-child {
+  background: #f0f6f5;
+  color: var(--quiet);
+  font-size: 12px;
+}
+.impact > button:hover {
+  background: #f1faf7;
+}
+.impact span:first-child {
+  display: flex;
+  text-align: left;
+  align-items: center;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.impact button span:first-child,
+.impact strong {
+  color: var(--leaf);
+  font-weight: 600;
+}
+@container (max-width:510px) {
+  .role {
+    grid-template-columns: 1fr;
+    gap: 7px;
+  }
+  .role > span {
+    padding: 0;
+  }
+  .role > span small {
+    display: inline;
+    margin-left: 6px;
+  }
+  .contents {
+    padding: 10px;
+  }
+  .heading {
+    gap: 4px 6px;
+    padding-inline: 0;
+  }
+  .summary {
+    gap: 3px 10px;
+  }
+  .heading > small,
+  .heading > strong {
+    grid-row: 1;
+  }
+  .impact > button,
+  .impact > div:first-child {
+    font-size: 12px;
+    grid-template-columns: minmax(0, 1fr) 78px 62px;
+    padding-inline: 3px;
+  }
+  .impact span:nth-child(2) {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .heading,
+  .heading svg {
+    transition: none;
+  }
+}

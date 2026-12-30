@@ -763,7 +763,9 @@ function PropertyDetailContent() {
                                 />
                                 <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-transparent to-transparent" />
                                 <span className="absolute bottom-2.5 left-3 rounded-md bg-lime-300 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-[#061e1b] shadow-sm">
-                                  {type.frecuencia || 'Sin frecuencia'}
+                                  {type.abreviatura === 'VRF'
+                                    ? 'Por sistema'
+                                    : type.frecuencia || 'Sin frecuencia'}
                                 </span>
                               </div>
 

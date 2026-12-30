@@ -1,5 +1,9 @@
 'use client';
 
+import { useSearchParams } from 'next/navigation';
+import { SystemList } from './operation-vrf';
+import { vrfCode, vrfRole, vrfSystems } from '@/lib/vrf-operation';
+import vr from './operation-vrf.module.css';
 import { useId, useRef, useState } from 'react';
 import {
   ArrowUpRight,
@@ -11,6 +15,7 @@ import {
 import type { OperationSummary } from '@/lib/operation-breakdown';
 import type { ClosureReading, HvacUnit } from '@/lib/hvac-services';
 import { SubcategoryPicker } from './operation-subcategory-picker';
+import { formatUbicacion } from '@/lib/ubicacion';
 import { formatDate } from '@/utils/date';
 import { OperationReading } from './operation-reading';
 import { percent, impactPercent } from './property-metrics';
@@ -29,6 +34,7 @@ type Props = Pick<OperationSummary, 'categories'> & {
   day: string;
   readings: Map<string, ClosureReading[]>;
   pending: boolean;
+  focus?: number;
 };
 const states = {
   ok: ['Operativos', '#58d8a5'],
@@ -44,6 +50,8 @@ function status(unit: HvacUnit): State {
 }
 
 function place(reading?: ClosureReading) {
+  if (reading?.location && !reading.location.includes(' - '))
+    return formatUbicacion(reading.location);
   return reading?.location
     ?.trim()
     .replace(/^(\d+)\s*-\s*/, 'Piso $1 · ')
@@ -72,6 +80,7 @@ function Evidence({ row, context }: { row: Row; context: Props }) {
         <OperationReading
           key={r.response}
           compact
+          systemNumber={row.unit.vrf?.number}
           reading={r}
           day={context.day}
           propertyId={context.propertyId}
@@ -102,7 +111,11 @@ const label = (row: Row) =>
     ? row.unit.weight
       ? 'Sin evaluar'
       : 'Sin peso'
-    : labels[status(row.unit)];
+    : row.unit.vrf?.blocked &&
+        !row.unit.vrf.principal &&
+        row.unit.vrf.state !== 'inoperativo'
+      ? 'Sin servicio por el principal'
+      : labels[status(row.unit)];
 const groupName = (row: Row) =>
   row.unit.group_name || row.unit.family || 'Sin subcategoría';
 const assetOrder = (a: Row, b: Row) =>
@@ -111,11 +124,13 @@ const assetOrder = (a: Row, b: Row) =>
 const PREVIEW = 9;
 
 function AssetResults({
+  system = false,
   group,
   items,
   context,
   compact = false,
 }: {
+  system?: boolean;
   group?: Group;
   items: Row[];
   context: Props;
@@ -125,7 +140,8 @@ function AssetResults({
   const [expanded, setExpanded] = useState(false);
   const [expandedTypes, setExpandedTypes] = useState<string[]>([]);
   const pageSize = group ? 36 : 10;
-  const codes = group?.items.map(item => item.unit.code ?? '') ?? [];
+  const codes =
+    (system ? items : group?.items)?.map(item => item.unit.code ?? '') ?? [];
   const numbered = !!group && codes.every(code => /^.+-\d+$/.test(code));
   const repeated = new Set<string>();
   const seen = new Set<string>();
@@ -146,9 +162,15 @@ function AssetResults({
   function series(row: Row) {
     return JSON.stringify([row.unit.type_name?.trim(), prefix(row)]);
   }
-  const mixed = !!group && new Set(items.map(series)).size > 1;
+  const mixed = !system && !!group && new Set(items.map(series)).size > 1;
   const preview = compact && !expanded && !mixed && items.length > PREVIEW + 1;
-  const sorted = [...items].sort(assetOrder);
+  const sorted = [...items].sort(
+    system
+      ? (a, b) =>
+          Number(!!b.unit.vrf?.outside) - Number(!!a.unit.vrf?.outside) ||
+          codeOrder.compare(a.unit.code ?? '', b.unit.code ?? '')
+      : assetOrder,
+  );
   // Mantener la navegación del detalle en el mismo orden que las filas.
   const buckets = new Map<string, Row[]>();
   if (mixed)
@@ -177,22 +199,42 @@ function AssetResults({
         {label(current)}
       </div>
       <div className={styles.category}>
-        {[
-          ...new Set([
-            current.unit.system_name,
-            groupName(current),
-            current.unit.type_name,
-          ]),
-        ]
-          .filter(Boolean)
-          .join(' / ')}
+        {current.unit.vrf
+          ? [
+              vrfCode(current.unit) || 'Sin asignar',
+              vrfRole(current.unit),
+              place(context.readings.get(current.unit.id)?.[0]),
+            ]
+              .filter(Boolean)
+              .join(' · ')
+          : [
+              ...new Set([
+                current.unit.system_name,
+                groupName(current),
+                current.unit.type_name,
+              ]),
+            ]
+              .filter(Boolean)
+              .join(' / ')}
       </div>
-      {place(context.readings.get(current.unit.id)?.[0]) && (
-        <p>{place(context.readings.get(current.unit.id)?.[0])}</p>
-      )}
+      {!current.unit.vrf &&
+        place(context.readings.get(current.unit.id)?.[0]) && (
+          <p>{place(context.readings.get(current.unit.id)?.[0])}</p>
+        )}
       {current.unit.code && repeated.has(current.unit.code.trim()) && (
         <p className={styles.duplicate}>Código compartido por varias fichas.</p>
       )}
+      {current.unit.vrf?.currentCode && (
+        <p>Código actual · {current.unit.vrf.currentCode}</p>
+      )}
+      {current.unit.vrf?.blocked &&
+        !current.unit.vrf.principal &&
+        current.unit.vrf.individual != null && (
+          <p className={styles.reason}>
+            Revisión individual · {percent(current.unit.vrf.individual)}. El
+            condensador principal quedó inoperativo.
+          </p>
+        )}
       <Evidence key={current.unit.id} context={context} row={current} />
       <dl className={styles.facts}>
         <div>
@@ -226,8 +268,19 @@ function AssetResults({
     const code = row.unit.code ?? groupName(row);
     const parts = code.split('-');
     const duplicate = repeated.has(code.trim());
+    const suffix = parts.at(-1);
+    const sameNumber =
+      system &&
+      items.some(
+        other =>
+          other.unit.id !== row.unit.id &&
+          other.unit.vrf?.outside === row.unit.vrf?.outside &&
+          other.unit.code?.split('-').at(-1) === suffix,
+      );
     const description = [
       code,
+      vrfCode(row.unit),
+      vrfRole(row.unit),
       ...(duplicate ? ['Código repetido'] : []),
       ...(!group ? [groupName(row), row.unit.system_name] : []),
       label(row),
@@ -253,9 +306,11 @@ function AssetResults({
             <span className={styles.assetName}>
               <b>{code}</b>
               <small>
-                {[row.unit.system_name, groupName(row)]
-                  .filter(Boolean)
-                  .join(' / ')}
+                {row.unit.vrf
+                  ? [vrfCode(row.unit), vrfRole(row.unit)]
+                  : [row.unit.system_name, groupName(row)]
+                      .filter(Boolean)
+                      .join(' / ')}
               </small>
             </span>
             <span className={styles.resultStatus}>
@@ -267,7 +322,7 @@ function AssetResults({
           </>
         ) : numbered ? (
           <>
-            {parts.at(-1)}
+            {sameNumber ? code : suffix}
             {duplicate && <sup className={styles.mark}>*</sup>}
           </>
         ) : (
@@ -289,7 +344,29 @@ function AssetResults({
   );
   return (
     <>
-      {mixed ? (
+      {system ? (
+        [true, false, undefined].map(out => {
+          const roleRows = visible.filter(r => r.unit.vrf?.outside === out);
+          if (!roleRows.length) return null;
+          const titles =
+            out === undefined
+              ? ['Unidad', 'Unidades']
+              : out
+                ? ['Condensador', 'Condensadores']
+                : ['Evaporador', 'Evaporadores'];
+          return (
+            <div className={vr.role} key={String(out)}>
+              <span>
+                {titles[roleRows.length === 1 ? 0 : 1]}{' '}
+                <small>{roleRows.length > 1 ? roleRows.length : null}</small>
+              </span>
+              <div className={styles.tiles + ' ' + vr.units}>
+                {roleRows.map(renderAsset)}
+              </div>
+            </div>
+          );
+        })
+      ) : mixed ? (
         <div className={styles.series}>
           {[...buckets].map(([key, rows]) => {
             const code = prefix(rows[0]);
@@ -348,7 +425,7 @@ function AssetResults({
       {group && repeated.size > 0 && (
         <p className={styles.duplicate}>* Código repetido</p>
       )}
-      {!mixed && !preview && (
+      {!mixed && !preview && (!system || ordered.length > pageSize) && (
         <div className={styles.resultFooter}>
           {compact && expanded && (
             <button
@@ -443,6 +520,7 @@ function AssetSection({
   context: Props;
   compact?: boolean;
 }) {
+  const systems = vrfSystems(group.items);
   return (
     <section className={styles.assets} aria-label={group.name}>
       <header>
@@ -454,19 +532,45 @@ function AssetSection({
         </small>
         {group.score != null && <strong>{percent(group.score)}</strong>}
       </header>
-      <AssetResults
-        group={group}
-        items={group.items}
-        context={context}
-        compact={compact}
-      />
+      {systems.length ? (
+        <SystemList
+          key={context.focus ?? 0}
+          focus={context.focus}
+          systems={systems}
+          render={v => (
+            <AssetResults
+              system
+              group={group}
+              items={v.rows}
+              context={context}
+            />
+          )}
+        />
+      ) : (
+        <AssetResults
+          group={group}
+          items={group.items}
+          context={context}
+          compact={compact}
+        />
+      )}
     </section>
   );
 }
 
 export function OperationViews(context: Props) {
   const [query, setQuery] = useState('');
-  const [subcategory, setSubcategory] = useState('');
+  const requested = Number(useSearchParams().get('sistema'));
+  const initial = requested
+    ? context.categories
+        .flatMap(c => c.subcategories)
+        .find(g => g.items.some(r => r.unit.vrf?.number === requested))
+    : undefined;
+  const [requestId, reopen] = useState(0);
+  const [focus, setFocus] = useState<number | undefined>(
+    initial ? requested : undefined,
+  );
+  const [subcategory, setSubcategory] = useState(initial?.key ?? '');
   const [openCategory, setOpenCategory] = useState<string | null>(null);
   const [categoryPage, setCategoryPage] = useState(0);
   const groups = context.categories.flatMap(category => category.subcategories);
@@ -477,7 +581,9 @@ export function OperationViews(context: Props) {
     setChoice(value);
     setCategoryPage(0);
   }
-  function viewSubcategory(key: string, reviewOnly: boolean) {
+  function viewSubcategory(key: string, reviewOnly: boolean, system?: number) {
+    setFocus(system);
+    if (system) reopen(n => n + 1);
     setSubcategory(key);
     setOpenCategory(null);
     setQuery('');
@@ -502,7 +608,15 @@ export function OperationViews(context: Props) {
     const items = same
       ? group.items
       : group.items.filter(r =>
-          normalize([r.unit.code, r.unit.type_name].join(' ')).includes(term),
+          normalize(
+            [
+              r.unit.code,
+              r.unit.type_name,
+              vrfCode(r.unit),
+              vrfRole(r.unit),
+              r.unit.vrf?.currentCode,
+            ].join(' '),
+          ).includes(term),
         );
     const shown = !choice
       ? items
@@ -711,8 +825,8 @@ export function OperationViews(context: Props) {
               selectedGroup && (
                 <AssetSection
                   group={selectedGroup}
-                  key={selectedGroup.key}
-                  context={context}
+                  key={selectedGroup.key + ':' + requestId}
+                  context={{ ...context, focus }}
                 />
               )
             )
