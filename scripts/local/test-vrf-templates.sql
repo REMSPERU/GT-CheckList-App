@@ -78,7 +78,7 @@ declare
  s jsonb:=public.gema_vrf(p); n integer:=(s->>'next')::integer;
  k int:=(s->'serials'->>'EVA')::int; d date:=(now() at time zone 'America/Lima')::date;
  c jsonb; answers jsonb; result jsonb; names text[]:=array['QA Principal','QA Evaporador'];
- expected int; bad jsonb; sample text; j integer;
+ expected numeric; bad jsonb; sample text; j integer;
 begin
  for i in 1..2 loop
   j:=n+i-1;
@@ -101,7 +101,7 @@ begin
   perform pg_temp.test_vrf(p,j,jsonb_build_object('action','draft','version',c->>'version','answers',answers-sample));
   assert jsonb_array_length(public.gema_vrf_checklist(p,j)->'history')=0;
   assert (pg_temp.test_vrf(p,j)->'answers')=answers-sample;
-  foreach bad in array array[answers-sample,answers||jsonb_build_object(gen_random_uuid()::text,'{}'::jsonb)] loop
+  foreach bad in array array[answers-(c->>'principal'),answers||jsonb_build_object(gen_random_uuid()::text,'{}'::jsonb)] loop
    begin
     perform pg_temp.test_vrf(p,j,jsonb_build_object('action','submit','version',c->>'version','answers',bad));
     raise exception 'Aceptó respuestas incompletas o ajenas';
@@ -109,14 +109,18 @@ begin
   end loop;
   perform pg_temp.test_vrf(p,j,jsonb_build_object('action','submit','version',c->>'version','answers',answers));
   result:=public.gema_vrf_checklist(p,j)->'history'->0;
-  expected:=case i when 1 then 0 else 95 end;
+  expected:=case i when 1 then 0 else 97.89 end;
   assert (result->>'score')::numeric=expected;
+  if i=1 then
+   assert jsonb_array_length(result->'units')=1 and result#>>'{units,0,omitted}'='19';
+  else
   assert (select count(distinct u->>'asset')=20 and count(distinct u->>'id')=20
     and count(distinct u->>'code')=20 and count(u->>'ordinal')=20 from jsonb_array_elements(result->'units') u);
+  end if;
   assert (select count(*)=1 from public.property_checklist_slots(p,d,d) where code=names[i] and status='on_time');
-  assert (select avg((public.operation_reading(r)->>'score')::numeric)=expected from public.checklist_response r
+  assert (select round(sum((public.operation_reading(r)->>'score')::numeric * case when r.equipo_id::text=c->>'principal' then 0.60 else 0.40/19 end),2)=expected from public.checklist_response r
      where r.id in(select (u->>'id')::uuid from jsonb_array_elements(result->'units') u));
-  raise notice '%: 20 respuestas independientes, 1 cumplimiento, operatividad % %%',names[i],expected;
+  raise notice '%: Respuestas %, 1 cumplimiento, operatividad % %%',names[i],jsonb_array_length(result->'units'),expected;
  end loop;
 end $qa$;
 rollback;

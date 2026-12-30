@@ -44,7 +44,7 @@ export function SystemList({
                   {!expanded &&
                     (v.blocked ? (
                       <span className={s.attention} data-down>
-                        Falla del principal
+                        Condensador inoperativo
                       </span>
                     ) : v.issues > 0 ? (
                       <span className={s.attention}>
