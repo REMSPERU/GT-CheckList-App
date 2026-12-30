@@ -126,3 +126,7 @@
     min-height: 38px;
   }
 }
+
+.days button[data-week='true']:enabled:not([aria-pressed='true']) {
+  background: #d1ede4;
+}
