@@ -749,7 +749,9 @@ function PropertyDetailContent() {
                             </button>
 
                             <Link
-                              href={`/admin/inmuebles/${property.id}/especialidad/${type.id}`}
+                              href={type.abreviatura === 'VRF'
+                                ? `/admin/equipos/sistemas?propertyId=${property.id}&origen=inmueble`
+                                : `/admin/inmuebles/${property.id}/especialidad/${type.id}`}
                               className="flex w-full flex-col text-left">
                               {/* Card Image Area */}
                               <div className="relative aspect-[16/9] w-full overflow-hidden bg-slate-100">

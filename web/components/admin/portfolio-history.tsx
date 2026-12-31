@@ -1,4 +1,5 @@
 'use client';
+import { RequestStatus } from '@/components/ui/request-status';
 import { useCallback, useState } from 'react';
 import { ChevronDown, History } from 'lucide-react';
 import { useChecklistReport, useLimaDay } from '@/hooks/use-checklist-report';
@@ -57,9 +58,13 @@ function byDate(rows: RecordRow[]) {
   return [...days.values()];
 }
 export function PortfolioHistory({
+  auditors,
+  technicians,
   params,
   change,
 }: {
+  auditors: string[];
+  technicians: string[];
   params: URLSearchParams;
   change: (values: Record<string, string>) => void;
 }) {
@@ -80,13 +85,15 @@ export function PortfolioHistory({
           p_from: from,
           p_to: to,
           p_site: null,
+          ...(technicians.length && { p_technicians: technicians }),
+          ...(auditors.length && { p_auditors: auditors }),
         })
-        .abortSignal(signal);
+        .abortSignal(AbortSignal.any([signal, AbortSignal.timeout(30000)]));
       if (error || !Array.isArray(data))
         throw error ?? new Error('Cierres no disponibles');
       return byDate(data);
     },
-    [from, to],
+    [from, to, auditors, technicians],
   );
   const { state, refresh } = useChecklistReport(request, 'global');
   const days = state?.report ?? [];
@@ -143,7 +150,7 @@ export function PortfolioHistory({
       {state?.error ? (
         <button onClick={refresh}>Reintentar carga de cierres</button>
       ) : !state ? (
-        <p role="status">Cargando cierres…</p>
+        <RequestStatus>Cargando cierres…</RequestStatus>
       ) : !days.length ? (
         <p className={h.empty}>No hay cierres en este período.</p>
       ) : (

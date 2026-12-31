@@ -38,12 +38,10 @@ async function query(
       method: 'POST',
       headers: { ...(await headers()), 'Content-Type': 'application/json' },
       body: JSON.stringify(filters),
-      signal: auditor
-        ? AbortSignal.any([
-            AbortSignal.timeout(15000),
-            ...(signal ? [signal] : []),
-          ])
-        : signal,
+      signal: AbortSignal.any([
+        AbortSignal.timeout(30000),
+        ...(signal ? [signal] : []),
+      ]),
     },
   );
   if (!response.ok) throw Error('No se pudo cargar el inventario.');

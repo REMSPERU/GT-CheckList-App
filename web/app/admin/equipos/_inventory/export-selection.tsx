@@ -1,3 +1,4 @@
+import { RequestStatus } from '@/components/ui/request-status';
 import {
   pageOf,
   collect,
@@ -106,9 +107,10 @@ export function useExportSelection(local: Asset[] = empty, scope?: Scope) {
   const [allMatches, loadMatches] = useState('');
   const resolveMatches = !!query && allMatches === query;
   const requested = hasScope || all || resolveMatches ? 0 : limit;
+  const [attempt, retry] = useState(0);
   const key = useMemo(
-    () => ({ request, query, requested }),
-    [request, query, requested],
+    () => ({ request, query, requested, attempt }),
+    [request, query, requested, attempt],
   );
   const [remote, receive] = useState<{
     key: typeof key;
@@ -242,6 +244,7 @@ export function useExportSelection(local: Asset[] = empty, scope?: Scope) {
     show,
     remoteTotal: request ? total(request.groups) : available.length,
     loading: !!request && remote?.key !== key,
+    retry: () => retry(n => n + 1),
     failed: !!request && remote?.key === key && remote.error,
     matches:
       request && query && remote?.key === key ? remote.amount : undefined,
@@ -483,9 +486,14 @@ function Assets({ state: t }: { state: Selection }) {
         className={s.list}
         key={JSON.stringify([query, [...t.sites], [...t.types]])}>
         {t.loading ? (
-          <span role="status">Cargando activos…</span>
+          <RequestStatus>Cargando activos…</RequestStatus>
         ) : t.failed ? (
-          <span role="alert">No se pudieron cargar los activos.</span>
+          <span role="alert">
+            No se pudieron cargar los activos.{' '}
+            <button type="button" onClick={t.retry}>
+              Reintentar
+            </button>
+          </span>
         ) : matches.length ? (
           <label className={s.category}>
             <input

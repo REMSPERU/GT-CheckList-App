@@ -1,5 +1,6 @@
+import { RequestStatus } from '@/components/ui/request-status';
 import { SystemSchedule } from './system-schedule';
-import { type VrfKind, vrfLabels } from '@/lib/vrf-templates';
+import { type VrfKind, vrfLabels, vrfKinds } from '@/lib/vrf-templates';
 import { UnitTemplates } from './unit-templates';
 import { InspectionWorkspace } from './inspection-workspace';
 import c from './inspection.module.css';
@@ -50,11 +51,14 @@ export type Sheet = {
   templates: Record<VrfKind, { version: number; questions: Unit['questions'] }>;
 };
 async function request(p: string, n: number, cmd: object) {
-  const { data, error } = await getSupabaseClient().rpc('gema_vrf_checklist', {
+  const query = getSupabaseClient().rpc('gema_vrf_checklist', {
     p,
     n,
     cmd,
   });
+  const { data, error } = await ('action' in cmd
+    ? query
+    : query.abortSignal(AbortSignal.timeout(25000)));
   if (error) throw new Error(error.message);
   return data as Sheet;
 }
@@ -102,20 +106,57 @@ export function Inspection({
     };
   }, [site, num, revision]);
   if (!sheet)
-    return <div className={s.body}>{error || 'Cargando checklist…'}</div>;
+    return (
+      <div className={s.body}>
+        {error ? (
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-3 p-4">
+            No se pudo cargar el checklist.
+            <button
+              className="rounded-lg border px-3 py-2"
+              type="button"
+              onClick={() => {
+                fail('');
+                refresh(x => x + 1);
+              }}>
+              Reintentar
+            </button>
+          </div>
+        ) : (
+          <RequestStatus>Cargando checklist…</RequestStatus>
+        )}
+      </div>
+    );
   const { members, reason, rule, history, base, principal } = sheet;
+  const needsTemplates =
+    admin &&
+    vrfKinds.some(
+      kind =>
+        members.some(m => m.out === (kind === 'condensador')) &&
+        !sheet.templates[kind].questions.length,
+    );
+  const showWorkspace =
+    members.length > 0 &&
+    (!needsTemplates ||
+      history.length > 0 ||
+      members.some(m => m.questions.length > 0));
   const focused = members.find(m => m.id === focusUnit);
   if (template)
     return (
       <div className={c.templateEditor}>
         <TemplateForm
+          key={template}
           vrfKind={template}
+          vrfTemplate={sheet.templates[template]}
           propertyId={site}
           propertyLabel={sheet.building}
           equipamentoId={sheet.typeId}
           title={'VRV/VRF · ' + vrfLabels[template]}
           onClose={() => showTemplate(undefined)}
           onPublished={() => {
+            set(undefined);
+            fail('');
             say('Plantilla publicada · ' + vrfLabels[template]);
             refresh(x => x + 1);
             showTemplate(undefined);
@@ -222,8 +263,24 @@ export function Inspection({
             La unidad cambió de sistema. Actualiza el inventario.
           </div>
         )}
-        {reason && reason !== 'Periodo completado' && (
-          <div className={c.alert}>{reason}</div>
+        {reason &&
+          reason !== 'Periodo completado' &&
+          !(
+            frequency === 'Sin programación' &&
+            reason === 'Sin programación activa'
+          ) &&
+          !(needsTemplates && reason.startsWith('Faltan preguntas')) && (
+            <div className={c.alert}>{reason}</div>
+          )}
+        {needsTemplates && panel === 'checklist' && (
+          <div className="p-4">
+            <UnitTemplates
+              sheet={sheet}
+              edit={showTemplate}
+              busy={busy}
+              missingOnly
+            />
+          </div>
         )}
         {panel === 'settings' && admin && (
           <section className={s.review}>
@@ -351,7 +408,7 @@ export function Inspection({
         {members.length === 0 && panel === 'checklist' && (
           <div className={c.alert}>Sin unidades asignadas</div>
         )}
-        {members.length > 0 && (
+        {showWorkspace && (
           <div hidden={panel !== 'checklist'}>
             <InspectionWorkspace
               sheet={sheet}

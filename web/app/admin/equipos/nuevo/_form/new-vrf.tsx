@@ -1,3 +1,4 @@
+import { RequestStatus } from '@/components/ui/request-status';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowLeft, Check } from 'lucide-react';
 import { formatUbicacion } from '@/lib/ubicacion';
@@ -105,7 +106,9 @@ export function NewVrf({
             </button>
           </div>
         )}
-        {!data && !error && <p className={s.block}>Cargando sistema…</p>}
+        {!data && !error && (
+          <RequestStatus className={s.block}>Cargando sistema…</RequestStatus>
+        )}
         {data && (
           <div hidden={!!review} className={e.inline}>
             <NewSystemUnits

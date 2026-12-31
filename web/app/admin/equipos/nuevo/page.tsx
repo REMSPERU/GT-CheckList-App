@@ -1,5 +1,6 @@
 'use client';
 
+import { RequestStatus } from '@/components/ui/request-status';
 import Link from 'next/link';
 import { fold, HVAC } from './_form/inventory';
 import { AssetForm, type Drafts } from './_form/asset-form';
@@ -21,7 +22,6 @@ import {
 } from 'lucide-react';
 import { useMemo, useEffect, useState, useRef } from 'react';
 
-import { Alert } from '@/components/ui/alert';
 import { useAdminSession } from '@/hooks/auth/use-admin-session';
 import { getSupabaseClient } from '@/lib/supabase-browser';
 import { listAdminEquipmentTypes } from '@/services/admin/equipment-types.service';
@@ -155,9 +155,16 @@ function NewAsset() {
         </div>
       </div>
       {error ? (
-        <Alert>{error}</Alert>
+        <div
+          className="flex items-center gap-3 text-sm text-red-800"
+          role="alert">
+          {error}{' '}
+          <button type="button" onClick={() => window.location.reload()}>
+            Reintentar
+          </button>
+        </div>
       ) : !types.length ? (
-        <p role="status">Cargando catálogo…</p>
+        <RequestStatus>Cargando catálogo…</RequestStatus>
       ) : ready && property ? (
         <>
           <div className={s.scope}>

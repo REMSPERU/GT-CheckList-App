@@ -17,6 +17,7 @@ interface SearchableMultiSelectFieldProps {
   ariaLabel?: string;
   compact?: boolean;
   groupSelection?: boolean;
+  selectionNoun?: string;
 }
 
 export const SearchableMultiSelectField = memo(
@@ -28,6 +29,7 @@ export const SearchableMultiSelectField = memo(
     ariaLabel,
     compact = false,
     groupSelection = false,
+    selectionNoun,
   }: SearchableMultiSelectFieldProps) {
     const [isOpen, setIsOpen] = useState(false);
     const [search, setSearch] = useState('');
@@ -112,8 +114,9 @@ export const SearchableMultiSelectField = memo(
     const displayLabel = useMemo(() => {
       if (values.length === 0) return placeholder;
       if (selectedOptions.length === 1) return selectedOptions[0].label;
+      if (selectionNoun) return selectedOptions.length + ' ' + selectionNoun;
       return `${selectedOptions.length} seleccionados`;
-    }, [values, selectedOptions, placeholder]);
+    }, [values, selectedOptions, placeholder, selectionNoun]);
 
     return (
       <div
@@ -150,7 +153,7 @@ export const SearchableMultiSelectField = memo(
               }`}>
               {displayLabel}
             </span>
-            {values.length > 0 && (
+            {!selectionNoun && values.length > 0 && (
               <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-800 px-1 text-[10px] font-bold text-white shrink-0">
                 {values.length}
               </span>

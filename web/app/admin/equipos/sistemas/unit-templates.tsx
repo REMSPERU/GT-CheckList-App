@@ -1,6 +1,6 @@
 import { formatUbicacion } from '@/lib/ubicacion';
 import { useState } from 'react';
-import { ChevronDown, Pencil } from 'lucide-react';
+import { ChevronDown, Pencil, Plus } from 'lucide-react';
 import { vrfKinds, vrfLabels, type VrfKind } from '@/lib/vrf-templates';
 import { AssetQuestionOptions } from '@/components/admin/asset-checklist-questions';
 import { FilterPicker } from '@/components/admin/operation-subcategory-picker';
@@ -13,10 +13,12 @@ export function UnitTemplates({
   edit,
   saved,
   busy,
+  missingOnly = false,
 }: {
+  missingOnly?: boolean;
   sheet: Sheet;
   edit: (kind: VrfKind) => void;
-  saved: (id: string, ids: string[]) => void;
+  saved?: (id: string, ids: string[]) => void;
   busy: boolean;
 }) {
   const [selected, select] = useState('');
@@ -31,6 +33,7 @@ export function UnitTemplates({
         const units = sheet.members.filter(m => m.out === outside);
         const active = units.find(m => m.id === selected);
         const { questions, version } = sheet.templates[kind];
+        if (missingOnly && (!units.length || questions.length)) return null;
         const label = vrfLabels[kind];
         const count = units.filter(
           m => m.questions.length < questions.length,
@@ -51,7 +54,7 @@ export function UnitTemplates({
               </div>
             </div>
             <div className={c.templateActions}>
-              {!!questions.length && !!units.length && (
+              {saved && !!questions.length && !!units.length && (
                 <button
                   type="button"
                   aria-expanded={!!active}
@@ -77,11 +80,11 @@ export function UnitTemplates({
                   label.toLowerCase()
                 }
                 onClick={() => edit(kind)}>
-                <Pencil size={14} />
+                {version ? <Pencil size={14} /> : <Plus size={14} />}
                 {version ? 'Editar' : 'Crear'}
               </button>
             </div>
-            {active && (
+            {active && saved && (
               <div className={c.assetRules}>
                 <FilterPicker
                   label="Activo del sistema"

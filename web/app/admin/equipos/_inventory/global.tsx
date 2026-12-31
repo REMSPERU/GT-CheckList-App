@@ -1,3 +1,5 @@
+import { VrfGroups } from './vrf-groups';
+import { RequestStatus } from '@/components/ui/request-status';
 import { total, collect, pageOf, type Scope, type Group } from './catalog';
 import { useState, useMemo, useEffect, type ReactNode } from 'react';
 import {
@@ -15,6 +17,8 @@ import { inventory, type ExportSource } from './export-panel';
 import { HistoryPager } from '@/components/admin/history-controls';
 import type { Asset } from './types';
 import s from './global.module.css';
+const isVrf = (type: string) =>
+  type.trim().toUpperCase() === 'SISTEMAS VRV/VRF';
 const n = (v: number) => v.toLocaleString('es-PE');
 const title = (v: string) =>
   v.toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
@@ -159,23 +163,25 @@ export function Global({
         ? group.items
         : undefined;
   }, [types, active, sub, review, sites]);
+  const [attempt, retry] = useState(0);
   const [loaded, store] = useState<{
     target: Group[];
     p: number;
     items: Asset[];
+    failed?: boolean;
   }>();
   useEffect(() => {
-    if (!target) return;
+    if (!target || isVrf(active)) return;
     const ctrl = new AbortController();
     pageOf({ ...scope, groups: target }, p * 8, 8, ctrl.signal)
       .then(items => {
         if (!ctrl.signal.aborted) store({ target, p, items });
       })
       .catch(() => {
-        if (!ctrl.signal.aborted) warn('No se pudieron consultar los activos.');
+        if (!ctrl.signal.aborted) store({ target, p, items: [], failed: true });
       });
     return () => ctrl.abort();
-  }, [target, p, scope]);
+  }, [target, p, scope, attempt, active]);
   function check(batch: Asset[] | Group[], label: string) {
     if (!action || !batch.length) return <span />;
     const isGroup = (items: Asset[] | Group[]): items is Group[] =>
@@ -229,6 +235,27 @@ export function Global({
     );
   }
   function assets(arr: Group[] | Asset[], hideSite = false) {
+    if (!review && isVrf(active) && target) {
+      return (
+        <VrfGroups
+          key={target[0].siteId}
+          groups={target}
+          scope={scope}
+          manage={sites.length === 1}
+          check={check}
+          render={(batch, index, changePage) =>
+            assetTable(
+              batch,
+              batch.slice(index * 8, index * 8 + 8),
+              batch.length,
+              true,
+              index,
+              changePage,
+            )
+          }
+        />
+      );
+    }
     const amount = review ? selected.length : total(arr as Group[]);
     const start = Math.min(p, Math.floor((selected.length - 1) / 8)) * 8;
     const data = review
@@ -236,7 +263,30 @@ export function Global({
       : loaded && loaded.target === target && loaded.p === p
         ? loaded.items
         : undefined;
-    if (!data) return <p role="status">{warning || 'Cargando activos…'}</p>;
+    if (!data) return <RequestStatus>Cargando activos…</RequestStatus>;
+    if (!review && loaded?.failed)
+      return (
+        <p role="alert">
+          No se pudieron consultar los activos.{' '}
+          <button
+            onClick={() => {
+              store(undefined);
+              retry(n => n + 1);
+            }}>
+            Reintentar
+          </button>
+        </p>
+      );
+    return assetTable(arr, data, amount, hideSite, p, move);
+  }
+  function assetTable(
+    arr: Group[] | Asset[],
+    data: Asset[],
+    amount: number,
+    hideSite: boolean,
+    index: number,
+    changePage: (page: number) => void,
+  ) {
     return (
       <div className={s.assets}>
         <div className={s.assetHeading}>
@@ -282,11 +332,11 @@ export function Global({
         ))}
         {amount > 8 && (
           <HistoryPager
-            page={Math.min(p, Math.floor((amount - 1) / 8))}
+            page={Math.min(index, Math.floor((amount - 1) / 8))}
             count={amount}
             size={8}
             label="activos"
-            go={move}
+            go={changePage}
           />
         )}
       </div>
@@ -296,7 +346,7 @@ export function Global({
   return (
     <section className={s.workspace}>
       {warning && <p role="alert">{warning}</p>}{' '}
-      {busy && <p role="status">Seleccionando activos…</p>}
+      {busy && <RequestStatus>Seleccionando activos…</RequestStatus>}
       {selected.length > 0 && (
         <div className={s.batch}>
           <button
@@ -449,7 +499,8 @@ export function Global({
                   </div>
                   {expanded && (
                     <div className={s.inside}>
-                      {columns.length || single ? (
+                      {(columns.length && (!isVrf(name) || subset)) ||
+                      single ? (
                         <>
                           {subset && (
                             <div className={s.context}>

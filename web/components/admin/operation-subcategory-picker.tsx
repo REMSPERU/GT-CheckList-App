@@ -48,6 +48,8 @@ export function FilterPicker({
   required = false,
   searchable = true,
   allowCustom = false,
+  emptyLabel = 'Sin coincidencias',
+  maxLength,
   disabled = false,
 }: PickerProps & {
   label: string;
@@ -58,6 +60,8 @@ export function FilterPicker({
   required?: boolean;
   searchable?: boolean;
   allowCustom?: boolean;
+  emptyLabel?: string;
+  maxLength?: number;
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -185,9 +189,15 @@ export function FilterPicker({
       }}>
       <input
         ref={input}
+        maxLength={maxLength}
         disabled={disabled}
         aria-required={required || undefined}
-        readOnly={!searchable}
+        readOnly={!searchable && !(required && !value)}
+        inputMode={!searchable ? 'none' : undefined}
+        required={!searchable && required}
+        onBeforeInput={event => {
+          if (!searchable) event.preventDefault();
+        }}
         spellCheck={false}
         type="text"
         role="combobox"
@@ -217,6 +227,7 @@ export function FilterPicker({
           else if (!searchable) close();
         }}
         onChange={e => {
+          if (!searchable) return;
           if (!open) show();
           setQuery(e.target.value);
           highlight(0);
@@ -325,7 +336,7 @@ export function FilterPicker({
               </div>
             </div>
           ))}
-          {!filtered.length && <div role="status">Sin coincidencias</div>}
+          {!filtered.length && <div role="status">{emptyLabel}</div>}
         </div>
       )}
     </div>

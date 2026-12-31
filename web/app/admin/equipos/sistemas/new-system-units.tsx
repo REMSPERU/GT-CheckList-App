@@ -178,9 +178,6 @@ export function NewSystemUnits({
       copy[i] = { ...(current[i] ?? empty), ...change };
       return copy;
     });
-  const brands = Array.from(
-    new Set(data.units.map(a => a.brand).filter(Boolean)),
-  ).sort();
   return (
     <>
       <form
@@ -302,7 +299,6 @@ export function NewSystemUnits({
                     type="VRF"
                     values={values}
                     set={out ? setOutInfo : setInInfo}
-                    brands={brands}
                   />
                 </div>
                 {!out && draft.length > 1 && (
@@ -382,7 +378,6 @@ export function NewSystemUnits({
                             values={{ ...shared, ...changes }}
                             changed={changes}
                             mixed={mixed}
-                            brands={brands}
                             set={next => {
                               const patch = { ...changes };
                               for (const [key, value] of Object.entries(next)) {
@@ -557,7 +552,6 @@ export function NewSystemUnits({
                       <Technical
                         type="VRF"
                         values={{ ...values, ...active.overrides }}
-                        brands={brands}
                         changed={active.overrides}
                         set={next => {
                           const delta: Values = {};

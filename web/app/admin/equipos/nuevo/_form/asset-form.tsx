@@ -1,4 +1,5 @@
 'use client';
+import { RequestStatus } from '@/components/ui/request-status';
 import { NewVrf } from './new-vrf';
 import { useAdminSession } from '@/hooks/auth/use-admin-session';
 import { Parts } from './parts';
@@ -62,7 +63,11 @@ export function AssetForm({ property, types, ...rest }: Props) {
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     const ctrl = new AbortController();
-    inventory(property, types, ctrl.signal)
+    inventory(
+      property,
+      types,
+      AbortSignal.any([ctrl.signal, AbortSignal.timeout(30000)]),
+    )
       .then(data => {
         if (!ctrl.signal.aborted) setDb(data);
       })
@@ -86,7 +91,7 @@ export function AssetForm({ property, types, ...rest }: Props) {
       </div>
     );
   if (!db || db.property.id !== property.id)
-    return <p role="status">Cargando tipos de activo…</p>;
+    return <RequestStatus>Cargando tipos de activo…</RequestStatus>;
   return <Workspace db={db} {...rest} />;
 }
 interface DraftData {

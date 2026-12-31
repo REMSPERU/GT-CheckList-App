@@ -46,5 +46,13 @@ export function locationText(floor: string | null, detail: string | null) {
   const place = floor?.trim()
     ? formatUbicacion(floor.trim().replace(/^P(\d+)$/i, '$1'))
     : '';
-  return [place, detail?.trim()].filter(Boolean).join(' · ');
+  const zone = detail?.trim();
+  if (
+    zone &&
+    place &&
+    (zone.toUpperCase() === floor?.trim().toUpperCase() ||
+      zone.toUpperCase() === place.toUpperCase())
+  )
+    return place;
+  return [place, zone].filter(Boolean).join(' · ');
 }
