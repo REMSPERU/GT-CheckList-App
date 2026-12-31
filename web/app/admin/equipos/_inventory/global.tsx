@@ -241,7 +241,6 @@ export function Global({
           key={target[0].siteId}
           groups={target}
           scope={scope}
-          manage={sites.length === 1}
           check={check}
           render={(batch, index, changePage) =>
             assetTable(

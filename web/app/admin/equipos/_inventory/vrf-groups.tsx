@@ -58,13 +58,11 @@ async function readGroups(scope: Scope, groups: Group[], signal: AbortSignal) {
 export function VrfGroups({
   scope,
   groups,
-  manage,
   check,
   render,
 }: {
   scope: Scope;
   groups: Group[];
-  manage: boolean;
   check: (batch: Asset[], label: string) => ReactNode;
   render: (
     batch: Asset[],
@@ -90,7 +88,9 @@ export function VrfGroups({
     );
     return () => ctrl.abort();
   }, [groups, scope, attempt]);
-  const href = '/admin/equipos/sistemas?propertyId=' + groups[0].siteId;
+  const site = groups[0].siteId;
+  const manage = !!site && groups.every(group => group.siteId === site);
+  const href = '/admin/equipos/sistemas?propertyId=' + site;
   if (rows === undefined)
     return <RequestStatus>Cargando sistemas…</RequestStatus>;
   if (!rows)
