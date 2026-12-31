@@ -29,7 +29,7 @@ import {
 
 import { HistoryPager } from './history-controls';
 import { FilterPicker } from './operation-subcategory-picker';
-import { ReportPeriodControls } from './report-period-controls';
+import { CompliancePeriodControls } from './compliance-period-controls';
 import { CountColumns, SummaryRing } from './checklist-summary';
 import {
   done,
@@ -296,34 +296,12 @@ function Report({ propertyId }: { propertyId?: string }) {
             </div>
           </div>
 
-          <ReportPeriodControls
+          <CompliancePeriodControls
             from={filters.from}
             to={filters.to}
-            min="2000-01-01"
-            max={today}
+            today={today}
             maxDays={31}
-            onRange={(from, cutoff) =>
-              change({ ...reset, from, cutoff, range: 'custom' })
-            }
-            shortcutsLabel="Período de cumplimiento"
-            shortcuts={[1, 7, 15, 30].map(n => (
-              <button
-                type="button"
-                key={n}
-                aria-pressed={
-                  filters.to === today && filters.from === shift(today, 1 - n)
-                }
-                onClick={() =>
-                  navigate({
-                    ...reset,
-                    cutoff: '',
-                    from: '',
-                    range: n === 1 ? 'day' : String(n),
-                  })
-                }>
-                {n === 1 ? 'Hoy' : n + ' días'}
-              </button>
-            ))}
+            onChange={params => navigate({ ...reset, ...params })}
           />
         </>
       )}
