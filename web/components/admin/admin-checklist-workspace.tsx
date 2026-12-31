@@ -34,6 +34,7 @@ import { shiftDay, earliestChecklistDate } from '@/lib/checklist-period';
 import { getSupabaseClient } from '@/lib/supabase-browser';
 import { useChecklistReport, useLimaDay } from '@/hooks/use-checklist-report';
 import { fetchAllPropertyEquipos } from '@/services/admin/property-assets';
+import { ResponseOrder } from './response-order';
 import { FilterPicker } from './operation-subcategory-picker';
 import { Frame, SearchBox } from './checklist-review';
 import { HistoryPager } from './history-controls';
@@ -174,6 +175,8 @@ function AdminChecklistContent({
   const params = new URLSearchParams(searchParams.toString());
   const [open, setOpen] = useState(params.get('respuesta') ?? '');
   params.delete('respuesta');
+  params.delete('incidencia');
+  params.delete('senal');
   const detailReturnTo =
     pathname + (params.size ? '?' + params.toString() : '');
   const siteId = searchParams.get('inmueble') ?? '';
@@ -403,7 +406,7 @@ function AdminChecklistContent({
               onChange={checklist.handleEquipmentTypeChange}
             />
           </div>
-          <PortfolioActivity checklist={checklist} />
+          <PortfolioActivity checklist={checklist} back={detailReturnTo} />
           <div className={r.list}>
             <Frame>
               <div className={r.inboxHeader}>
@@ -425,6 +428,10 @@ function AdminChecklistContent({
                     options={REVIEW_STATUS_OPTIONS}
                     value={checklist.responseReviewStatus}
                     onChange={checklist.handleResponseReviewStatusChange}
+                  />
+                  <ResponseOrder
+                    value={checklist.responseOrder}
+                    onChange={checklist.changeOrder}
                   />
                 </div>
               </div>
@@ -448,6 +455,10 @@ function AdminChecklistContent({
                   <>
                     <ResponseEvidencePreview
                       items={checklist.responses}
+                      byScore={
+                        !!checklist.responseOrder &&
+                        checklist.responseOrder !== 'oldest'
+                      }
                       sameDay={
                         !!checklist.submittedDay ||
                         (!!checklist.fromDay &&
