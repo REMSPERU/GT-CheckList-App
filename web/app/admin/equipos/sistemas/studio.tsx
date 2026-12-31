@@ -28,6 +28,7 @@ import { exportRelations, readRelations } from './relations';
 import { systemReference, unitLabel } from './identity';
 import { Replacement, type Successor } from './replacement';
 import { Unit } from './units';
+import { EditSheets, describeSheet } from './edit-sheets';
 import { NewSystemUnits } from './new-system-units';
 import { request, parseState, type State, type Row } from './system-data';
 import type { levelsFor } from '../nuevo/_form/inventory';
@@ -48,6 +49,8 @@ export type Asset = {
   sys: string;
   suggestion?: string;
   zone?: string;
+  changes?: Record<string, unknown>;
+  summary?: string[];
   technical?: Record<string, unknown>;
 };
 type System = { id: string; name: string };
@@ -153,8 +156,12 @@ function difference(before: Data, after: Data) {
       ),
     ],
     units: after.units
-      .filter(a => prior.get(a.id) !== a.sys)
-      .map(a => (a.id.startsWith('local') ? a : { id: a.id, sys: a.sys })),
+      .filter(a => a.changes || prior.get(a.id) !== a.sys)
+      .map(a =>
+        a.id.startsWith('local')
+          ? a
+          : { id: a.id, sys: a.sys, changes: a.changes },
+      ),
   };
 }
 function siteTitle(name: string) {
@@ -1217,24 +1224,32 @@ function Editor({
   const [selected, set] = useState(() =>
     existing ? original.map(a => a.id) : initial,
   );
+  const [edits, put] = useState<Record<string, Asset>>({});
+  const [targets, openSheets] = useState<Asset[]>([]);
+  const [picked, pick] = useState<string[]>([]);
+  const edited = Object.values(edits);
   const [extra, add] = useState<Asset[]>([]);
   const [filter, search] = useState('');
   const [query, find] = useState('');
   const [discard, confirmDiscard] = useState(false);
-  const [history, setHistory] = useState<{ ids: string[]; drafts: Asset[] }[]>(
-    [],
-  );
+  const [history, setHistory] = useState<
+    { ids: string[]; drafts: Asset[]; edits: Record<string, Asset> }[]
+  >([]);
   const systemCode = (key: string) => systemReference(data.prefix, key);
   const [adding, setAdding] = useState(false);
   const [review, setReview] = useState(false);
   const [showError, setShowError] = useState(false);
   const selectedIds = new Set(selected);
-  const list = [...data.units.filter(a => selectedIds.has(a.id)), ...extra];
+  const list = [
+    ...data.units.filter(a => selectedIds.has(a.id)).map(a => edits[a.id] ?? a),
+    ...extra,
+  ];
   const unlinked = data.units.filter(
     a => a.sys === id && !selectedIds.has(a.id),
   );
   const linked = list.filter(a => a.sys !== id);
-  const modified = !existing || linked.length + unlinked.length > 0;
+  const modified =
+    !existing || edited.length + linked.length + unlinked.length > 0;
   const error =
     count(list, true) > 1
       ? 'Cada sistema admite un solo condensador.'
@@ -1246,7 +1261,7 @@ function Editor({
     modified &&
     !error &&
     list.length > 0 &&
-    linked.length + unlinked.length <= 500;
+    edited.length + linked.length + unlinked.length <= 500;
   const warning = connectionWarning(list);
   const max = 100 - extra.length;
   const term = filter.toLocaleLowerCase().trim();
@@ -1291,16 +1306,22 @@ function Editor({
         .toLocaleLowerCase()
         .includes(inSystem),
   );
-  function changeUnits(ids: string[], drafts = extra) {
+  function changeUnits(ids: string[], drafts = extra, nextEdits = edits) {
     if (existing) {
       setHistory([
         ...(modified ? history.slice(-49) : []),
-        { ids: selected, drafts: extra },
+        { ids: selected, drafts: extra, edits },
       ]);
       confirmDiscard(false);
     }
     set(ids);
     add(drafts);
+    pick([]);
+    put(
+      Object.fromEntries(
+        Object.entries(nextEdits).filter(([key]) => ids.includes(key)),
+      ),
+    );
   }
   function include(group: Asset[]) {
     find('');
@@ -1312,6 +1333,8 @@ function Editor({
     setHistory(history.slice(0, -1));
     set(previous.ids);
     add(previous.drafts);
+    put(previous.edits);
+    pick([]);
     find('');
   }
   function requestClose() {
@@ -1336,7 +1359,7 @@ function Editor({
         systems: existing ? data.systems : [...data.systems, system],
         units: data.units
           .map(a => ({
-            ...a,
+            ...(edits[a.id] ?? a),
             sys: selectedIds.has(a.id) ? id : a.sys === id ? '' : a.sys,
           }))
           .concat(extra.map(a => ({ ...a, sys: id }))),
@@ -1413,6 +1436,10 @@ function Editor({
     }
     const noun = outside ? 'Condensadores' : 'Evaporadores';
     const rows = Array.from(locations);
+    const canEditSheet = (a: Asset) =>
+      a.id.startsWith('local-') || (!!existing && a.sys === id);
+    const available = items.filter(canEditSheet);
+    const chosen = available.filter(a => picked.includes(a.id));
     if (existing)
       rows.sort(([a], [b]) => a.localeCompare(b, 'es', { numeric: true }));
     return (
@@ -1446,30 +1473,98 @@ function Editor({
             </button>
           )}
         </h3>
+        {!outside && available.length > 1 && (
+          <div className={e.chooseSheets}>
+            <label>
+              <input
+                type="checkbox"
+                checked={chosen.length === available.length}
+                ref={el => {
+                  if (el)
+                    el.indeterminate =
+                      chosen.length > 0 && chosen.length < available.length;
+                }}
+                onChange={() =>
+                  pick(chosen.length ? [] : available.map(a => a.id))
+                }
+              />
+              {chosen.length
+                ? chosen.length === 1
+                  ? '1 seleccionado'
+                  : chosen.length + ' seleccionados'
+                : 'Seleccionar todos'}
+            </label>
+            <button
+              type="button"
+              disabled={!chosen.length}
+              onClick={() => openSheets(chosen)}>
+              <Pencil size={13} />{' '}
+              {chosen.length === 1 ? 'Editar ficha' : 'Editar fichas'}
+            </button>
+          </div>
+        )}
         {rows.map(([location, assets]) => (
           <div key={location} className={e.location}>
             <small>{location}</small>
             <div>
-              {assets.map(a => (
-                <button
-                  key={a.id}
-                  aria-label={'Quitar ' + a.code}
-                  data-changed={a.sys !== id}
-                  title={
-                    a.code +
-                    (a.sys && a.sys !== id
-                      ? ' · Desde ' + systemCode(a.sys)
-                      : a.id.startsWith('local-')
-                        ? ' · Nuevo'
-                        : '')
-                  }
-                  onClick={() => removeUnits([a])}>
-                  {a.code.startsWith(data.prefix + '-VRV-')
-                    ? a.code.slice(data.prefix.length + 5)
-                    : a.code}
-                  <X size={13} aria-hidden />
-                </button>
-              ))}
+              {assets.map(a =>
+                canEditSheet(a) ? (
+                  <div
+                    key={a.id}
+                    className={e.sheetChip}
+                    data-active={picked.includes(a.id)}
+                    data-edited={!!a.changes || a.id.startsWith('local-')}>
+                    {!outside && available.length > 1 && (
+                      <input
+                        type="checkbox"
+                        aria-label={'Seleccionar ' + a.code}
+                        checked={picked.includes(a.id)}
+                        onChange={ev =>
+                          pick(
+                            ev.target.checked
+                              ? [...picked, a.id]
+                              : picked.filter(k => k !== a.id),
+                          )
+                        }
+                      />
+                    )}
+                    <button
+                      title={'Editar ficha de ' + a.code}
+                      aria-label={'Editar ficha de ' + a.code}
+                      onClick={() => openSheets([a])}>
+                      {a.code.startsWith(data.prefix + '-VRV-')
+                        ? a.code.slice(data.prefix.length + 5)
+                        : a.code}
+                      {a.changes ? <Check size={13} /> : <Pencil size={12} />}
+                    </button>
+                    <button
+                      title={'Quitar ' + a.code}
+                      aria-label={'Quitar ' + a.code}
+                      onClick={() => removeUnits([a])}>
+                      <X size={13} />
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    key={a.id}
+                    aria-label={'Quitar ' + a.code}
+                    data-changed={a.sys !== id}
+                    title={
+                      a.code +
+                      (a.sys && a.sys !== id
+                        ? ' · Desde ' + systemCode(a.sys)
+                        : a.id.startsWith('local-')
+                          ? ' · Nuevo'
+                          : '')
+                    }
+                    onClick={() => removeUnits([a])}>
+                    {a.code.startsWith(data.prefix + '-VRV-')
+                      ? a.code.slice(data.prefix.length + 5)
+                      : a.code}
+                    <X size={13} aria-hidden />
+                  </button>
+                ),
+              )}
             </div>
           </div>
         ))}
@@ -1480,6 +1575,7 @@ function Editor({
     a => !a.sys && !a.id.startsWith('local-'),
   );
   const changes = [
+    { title: 'Fichas editadas', rows: edited },
     {
       title: extra.length === 1 ? 'Nuevo activo' : 'Nuevos activos',
       rows: extra,
@@ -1498,25 +1594,56 @@ function Editor({
       rows: unlinked,
     },
   ];
-  const affected =
-    review && existing
-      ? Array.from(new Set(linked.map(a => a.sys).filter(Boolean)), source => {
-          const before = data.units.filter(a => a.sys === source);
-          const after = before.filter(a => !selectedIds.has(a.id));
-          const warning = connectionWarning(after);
-          return {
-            source,
-            warning:
-              !warning || warning === connectionWarning(before)
-                ? ''
-                : !after.length
-                  ? 'Quedará sin activos'
-                  : count(after, true)
-                    ? 'Quedará sin evaporadores'
-                    : 'Quedará sin condensador',
-          };
-        }).filter(item => item.warning)
-      : [];
+  const affected = review
+    ? Array.from(new Set(linked.map(a => a.sys).filter(Boolean)), source => {
+        const before = data.units.filter(a => a.sys === source);
+        const after = before.filter(a => !selectedIds.has(a.id));
+        const warning = connectionWarning(after);
+        return {
+          source,
+          warning:
+            !warning || warning === connectionWarning(before)
+              ? ''
+              : !after.length
+                ? 'Quedará sin activos'
+                : count(after, true)
+                  ? 'Quedará sin evaporadores'
+                  : 'Quedará sin condensador',
+        };
+      }).filter(item => item.warning)
+    : [];
+  if (targets.length)
+    return (
+      <Pop
+        large
+        editorCode={code}
+        title={
+          targets.length === 1
+            ? targets[0].code
+            : 'Editar ' + targets.length + ' evaporadores'
+        }
+        close={() => openSheets([])}>
+        <EditSheets
+          data={data}
+          targets={targets}
+          back={() => openSheets([])}
+          apply={updates => {
+            const next = { ...edits };
+            const drafts = new Map(extra.map(a => [a.id, a]));
+            for (const a of updates) {
+              if (drafts.has(a.id)) {
+                drafts.set(a.id, a);
+                continue;
+              }
+              if (a.changes) next[a.id] = a;
+              else delete next[a.id];
+            }
+            changeUnits(selected, Array.from(drafts.values()), next);
+            openSheets([]);
+          }}
+        />
+      </Pop>
+    );
   if (adding)
     return (
       <Pop
@@ -1580,7 +1707,10 @@ function Editor({
             type="search"
             aria-label="Buscar en el sistema"
             value={query}
-            onChange={event => find(event.target.value)}
+            onChange={event => {
+              pick([]);
+              find(event.target.value);
+            }}
             placeholder="Buscar por código o ubicación"
           />
         </label>
@@ -1655,8 +1785,10 @@ function Editor({
                       <span>
                         {label(a)} · {describe(a)}
                       </span>
-                      {a.technical?.serie ? (
-                        <span>Serie · {String(a.technical.serie)}</span>
+                      {a.summary ? (
+                        <span>{a.summary.join(' · ')}</span>
+                      ) : a.id.startsWith('local-') ? (
+                        <span>{describeSheet(a)}</span>
                       ) : null}
                       {a.sys && a.sys !== id && (
                         <strong>Desde {systemCode(a.sys)}</strong>
@@ -1716,10 +1848,14 @@ function Editor({
               </button>
             )}
             <small role="status">
-              {linked.length + unlinked.length > 500
+              {edited.length + linked.length + unlinked.length > 500
                 ? 'Máximo 500 cambios'
                 : existing && modified && !review
                   ? [
+                      edited.length &&
+                        (edited.length === 1
+                          ? '1 ficha editada'
+                          : edited.length + ' fichas editadas'),
                       linked.length && linked.length + ' por incorporar',
                       unlinked.length && unlinked.length + ' por retirar',
                     ]

@@ -975,3 +975,77 @@
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
+
+.chooseSheets,
+.chooseSheets label,
+.sheetChip,
+.scope {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.chooseSheets {
+  justify-content: space-between;
+  margin: 4px 0 10px;
+  color: #395365;
+  font-size: 12px;
+}
+.chooseSheets input,
+.sheetChip input {
+  width: 14px;
+  height: 14px;
+  accent-color: #00745c;
+  margin: 0;
+  cursor: pointer;
+}
+.editor .chooseSheets button {
+  padding: 6px 10px;
+  background: #e4f4ef;
+  color: #00604d;
+  font-size: 12px;
+  gap: 6px;
+  border-radius: 6px;
+}
+.sheetChip {
+  border: 1px solid #d7e3e4;
+  border-radius: 7px;
+  background: white;
+  gap: 1px;
+}
+.sheetChip input {
+  margin-left: 8px;
+}
+.sheetChip[data-active='true'],
+.sheetChip[data-edited='true'] {
+  background: #e6f6ef;
+  border-color: #8dceba;
+}
+.editor .location .sheetChip button {
+  background: transparent;
+  border: none;
+  padding: 7px;
+  gap: 6px;
+}
+.editor
+  .location
+  .sheetChip
+  button:first-of-type:not(:disabled):is(:hover, :focus-visible) {
+  color: #005946;
+  background: #def2ea;
+}
+.sheetChip[data-edited='true'] button:first-of-type svg {
+  color: #008163;
+}
+.scope {
+  max-height: 85px;
+  overflow: auto;
+  margin-bottom: 18px;
+}
+.scope span {
+  font-size: 12px;
+  color: #00604d;
+  background: #e6f6ef;
+  padding: 5px 8px;
+  border-radius: 5px;
+}
