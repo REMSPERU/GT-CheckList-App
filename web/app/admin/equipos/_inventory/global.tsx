@@ -456,7 +456,7 @@ export function Global({
                       )}
                       <button
                         aria-expanded={expanded}
-                        onClick={() => drill(name)}>
+                        onClick={() => drill(expanded ? '' : name)}>
                         <ChevronRight size={16} />
                         <span>
                           {name}
