@@ -1,3 +1,4 @@
+import { RequestStatus } from '@/components/ui/request-status';
 import type { VrfKind } from '@/lib/vrf-templates';
 import { useEffect, useState } from 'react';
 import { Check, History, Copy, ChevronDown, ChevronLeft } from 'lucide-react';
@@ -85,7 +86,9 @@ export function TemplateForm({
   propertyLabel,
   equipamentoId,
   vrfKind,
+  vrfTemplate,
 }: {
+  vrfTemplate?: PublishedTemplate;
   vrfKind?: VrfKind;
   propertyId: string;
   propertyLabel: string;
@@ -99,6 +102,7 @@ export function TemplateForm({
   const [baseline, setBaseline] = useState<QuestionDraft[]>([]);
   const [draft, setDraft] = useState<TemplateDraft | null>(null);
   const [saving, setSaving] = useState(false);
+  const [attempt, retry] = useState(0);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [sources, setSources] = useState<LibraryTemplate[]>([]);
@@ -133,21 +137,18 @@ export function TemplateForm({
     void (async () => {
       try {
         if (vrfKind) {
-          const { data, error } = await supabase
-            .from('current_checklist_vrf_templates')
-            .select('version,questions')
-            .eq('property_id', propertyId)
-            .eq('equipamento_id', equipamentoId)
-            .eq('kind', vrfKind)
-            .maybeSingle<PublishedTemplate>();
-          if (error) throw error;
-          if (!active) return;
-          if (data) {
-            const questions = questionDrafts(data.questions);
-            setBaseline(questions);
-            setDraft({ version: data.version, canSave: true, questions });
-            return;
-          }
+          if (!vrfTemplate) throw new Error('Plantilla no disponible');
+          const questions = vrfTemplate.questions.length
+            ? questionDrafts(vrfTemplate.questions)
+            : [makeQuestionDraft()];
+          setBaseline(questions);
+          setDraft({
+            version: vrfTemplate.version,
+            questions,
+            canSave: true,
+            inherited: !vrfTemplate.version && !!vrfTemplate.questions.length,
+          });
+          return;
         }
         const { data, error } = await supabase
           .from('current_checklist_property_templates')
@@ -164,24 +165,23 @@ export function TemplateForm({
           const questions = questionDrafts(data.questions);
           setBaseline(questions);
           setDraft({
-            version: vrfKind ? 0 : data.version,
+            version: data.version,
             canSave: true,
             questions,
           });
           return;
         }
 
-        const previous =
-          schemaUnavailable || vrfKind
-            ? null
-            : await supabase
-                .from('checklist_property_templates')
-                .select('version')
-                .eq('property_id', propertyId)
-                .eq('equipamento_id', equipamentoId)
-                .order('version', { ascending: false })
-                .limit(1)
-                .maybeSingle();
+        const previous = schemaUnavailable
+          ? null
+          : await supabase
+              .from('checklist_property_templates')
+              .select('version')
+              .eq('property_id', propertyId)
+              .eq('equipamento_id', equipamentoId)
+              .order('version', { ascending: false })
+              .limit(1)
+              .maybeSingle();
         if (previous?.error) throw previous.error;
         const inherited = await listAdminChecklistQuestions(
           supabase,
@@ -213,10 +213,34 @@ export function TemplateForm({
     return () => {
       active = false;
     };
-  }, [propertyId, equipamentoId, vrfKind]);
+  }, [propertyId, equipamentoId, vrfKind, vrfTemplate, attempt]);
 
   if (!draft) {
-    return error ? <p role="alert">{error}</p> : <p>Cargando preguntas…</p>;
+    return (
+      <div className="flex items-center gap-3 p-5 text-sm">
+        {onClose && (
+          <button type="button" onClick={onClose} aria-label="Volver">
+            <ChevronLeft size={18} />
+          </button>
+        )}
+        {error ? (
+          <>
+            <span role="alert">{error}</span>
+            <button
+              type="button"
+              className="rounded-lg border px-3 py-2"
+              onClick={() => {
+                setError('');
+                retry(n => n + 1);
+              }}>
+              Reintentar
+            </button>
+          </>
+        ) : (
+          <RequestStatus>Cargando preguntas…</RequestStatus>
+        )}
+      </div>
+    );
   }
 
   const {

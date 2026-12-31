@@ -377,6 +377,20 @@ export default function Settings({
   }, [notice]);
   const [creating, setCreating] = useState(false);
   const [edit, setEdit] = useState<Entry>();
+  const vrfTemplate = useMemo(
+    () =>
+      edit?.kind
+        ? {
+            version: edit.version ?? 0,
+            questions: edit.questions.map(q => ({
+              id: q.id,
+              text: q.text,
+              weight: Number(q.weight),
+            })),
+          }
+        : undefined,
+    [edit],
+  );
   const typeIds = useMemo(
     () =>
       [
@@ -512,6 +526,7 @@ export default function Settings({
             propertyLabel={property.name}
             equipamentoId={edit.typeId}
             vrfKind={edit.kind}
+            vrfTemplate={vrfTemplate}
             title={edit.name}
             onClose={() => setEdit(undefined)}
             onPublished={() => {
