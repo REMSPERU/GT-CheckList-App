@@ -4,6 +4,10 @@ import { useCallback } from 'react';
 import { useChecklistReport } from '@/hooks/use-checklist-report';
 import type { ChecklistPeriod } from '@/lib/checklist-period';
 import { getSupabaseClient } from '@/lib/supabase-browser';
+import {
+  CompliancePeriodControls,
+  type ComplianceRange,
+} from './compliance-period-controls';
 import { ClosurePicker } from './closure-picker';
 import s from './checklist-overview.module.css';
 
@@ -74,34 +78,41 @@ export function ChecklistPeriodPicker({
   period,
   today,
   change,
+  onRange,
 }: {
   propertyId: string;
   period: ChecklistPeriod;
   today: string;
   change: (day: string) => void;
+  onRange: (params: ComplianceRange) => void;
 }) {
   const { from, to } = period;
-  const current = to === today && from === to;
   return (
-    <div className={s.dateBar}>
-      <h2>Cumplimiento</h2>
-      {from !== to ? (
-        <span className={s.period}>
-          {date.formatRange(new Date(from), new Date(to))}
-        </span>
-      ) : (
-        <DayPicker
-          propertyId={propertyId}
-          selected={to}
-          today={today}
-          change={change}
-        />
-      )}
-      {!current && (
-        <button type="button" onClick={() => change(today)}>
-          Hoy
-        </button>
-      )}
-    </div>
+    <>
+      <div className={s.dateBar}>
+        <h2>Cumplimiento</h2>
+        {from === to ? (
+          <DayPicker
+            propertyId={propertyId}
+            selected={to}
+            today={today}
+            change={change}
+          />
+        ) : (
+          to !== today && (
+            <button type="button" onClick={() => change(to)}>
+              Ver solo el {date.format(Date.parse(to))}
+            </button>
+          )
+        )}
+      </div>
+      <CompliancePeriodControls
+        from={from}
+        to={to}
+        today={today}
+        maxDays={366}
+        onChange={onRange}
+      />
+    </>
   );
 }

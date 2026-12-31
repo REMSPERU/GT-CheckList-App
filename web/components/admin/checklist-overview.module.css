@@ -574,3 +574,28 @@
     transition: none;
   }
 }
+
+.periodRows {
+  max-height: 260px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  background: #f8fbfa;
+}
+.periodRows .columns {
+  color: #415c6b;
+  font-size: 12px;
+  padding-block: 10px;
+}
+.periodRows .columns span:first-child {
+  padding-inline-start: 24px;
+}
+
+.columns span.windowName {
+  display: grid;
+  gap: 3px;
+}
+.windowName small {
+  color: #526b7b;
+  font-size: 12px;
+  line-height: 1.4;
+}

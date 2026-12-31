@@ -251,11 +251,31 @@ function Pending({
   );
 }
 
+const dates = new Intl.DateTimeFormat('es-PE', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+function windowLabel(row: ChecklistWindow) {
+  const start = new Date(row.period_start),
+    end = new Date(row.deadline.slice(0, 10));
+  return [
+    row.component && componentLabel(row.component),
+    frequency[row.frequency] ?? row.frequency,
+    start <= end ? dates.formatRange(start, end) : dates.format(start),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 function Categories({
   data,
+  multipleDays,
   propertyId,
 }: {
   data: ChecklistSummary;
+  multipleDays: boolean;
   propertyId: string;
 }) {
   const params = useSearchParams();
@@ -313,9 +333,35 @@ function Categories({
                   origin={origin}
                 />
               </details>
+            ) : multipleDays && child.windows && child.windows.length > 1 ? (
+              <details className={s.systemDetail} key={child.name}>
+                <summary className={s.columns}>
+                  <span>
+                    <ChevronDown size={14} aria-hidden />
+                    {child.name}
+                  </span>
+                  <CountColumns counts={child.counts} />
+                </summary>
+                <div className={s.periodRows}>
+                  {child.windows
+                    .slice()
+                    .reverse()
+                    .map(row => (
+                      <div key={windowKey(row)} className={s.columns}>
+                        <span>{windowLabel(row)}</span>
+                        <CountColumns counts={row} />
+                      </div>
+                    ))}
+                </div>
+              </details>
             ) : (
               <div key={child.name} className={s.columns}>
-                <span>{child.name}</span>
+                <span className={s.windowName}>
+                  {child.name}
+                  {multipleDays && child.windows?.[0] && (
+                    <small>{windowLabel(child.windows[0])}</small>
+                  )}
+                </span>
                 <CountColumns counts={child.counts} />
               </div>
             ),
@@ -328,12 +374,14 @@ function Categories({
 
 function ResultsPanel({
   propertyId,
+  multipleDays,
   data,
   showAssets,
   select,
 }: {
   propertyId: string;
   data: ChecklistSummary;
+  multipleDays: boolean;
   showAssets: boolean;
   select: (assets: boolean, status?: string) => void;
 }) {
@@ -387,7 +435,11 @@ function ResultsPanel({
             </div>
           )}
           <Frame>
-            <Categories propertyId={propertyId} data={data} />
+            <Categories
+              propertyId={propertyId}
+              data={data}
+              multipleDays={multipleDays}
+            />
           </Frame>
         </>
       )}
@@ -397,6 +449,7 @@ function ResultsPanel({
 
 function OverviewContent({
   propertyId,
+  from,
   today,
   to,
   back,
@@ -405,6 +458,7 @@ function OverviewContent({
   select,
 }: {
   propertyId: string;
+  from: string;
   today: string;
   to: string;
   back: string;
@@ -428,6 +482,7 @@ function OverviewContent({
   const results = (
     <div ref={details} className={s.detailHost}>
       <ResultsPanel
+        multipleDays={from !== to}
         data={data}
         select={select}
         propertyId={propertyId}
@@ -537,6 +592,20 @@ export default function ChecklistOverview({
         period={period}
         today={today}
         change={changeDay}
+        onRange={({ range, from, cutoff }) => {
+          const next: Record<string, string> = { ...historyParams };
+          if (range !== 'day') next.range = range;
+          if (from) next.from = from;
+          if (cutoff) next.cutoff = cutoff;
+          router.replace(
+            propertyChecklistHref(
+              propertyId,
+              showAssets ? 'cumplimiento' : 'resumen',
+              next,
+            ),
+            { scroll: false },
+          );
+        }}
       />
       {state?.error && (
         <div className={s.error} role="alert">
@@ -564,6 +633,7 @@ export default function ChecklistOverview({
         </Frame>
       ) : (
         <OverviewContent
+          from={from}
           key={back}
           propertyId={propertyId}
           today={today}
