@@ -946,3 +946,24 @@
     gap: 4px;
   }
 }
+
+.root .combo:has(.unitPicker) > input {
+  border-radius: 7px 0 0 7px;
+}
+.root .combo .unitPicker {
+  flex: 0 0 86px;
+  margin-left: -1px;
+  border-radius: 0 7px 7px 0;
+  background: #f5f9f9;
+}
+.root .unitPicker > input[role='combobox'] {
+  padding-left: 7px;
+  font-size: 12px;
+  background: transparent;
+}
+.root .unitPicker > button {
+  width: 22px;
+}
+.root .unitPicker input[aria-required='true']::placeholder {
+  color: #a93026;
+}

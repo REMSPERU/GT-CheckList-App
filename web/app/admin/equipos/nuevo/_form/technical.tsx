@@ -1,6 +1,7 @@
 'use client';
 import { Parts, groups } from './parts';
-import { yearField } from './catalog';
+import { HvacBrand } from './hvac-brand';
+import { HVAC_TYPES, yearField } from './catalog';
 import { useState } from 'react';
 import { FilterPicker } from '@/components/admin/operation-subcategory-picker';
 import {
@@ -15,7 +16,7 @@ export function Technical({
   type,
   values,
   set,
-  brands,
+  brands = [],
   initial,
   changed,
   mixed,
@@ -24,7 +25,7 @@ export function Technical({
   type: string;
   values: Values;
   set: (v: Values) => void;
-  brands: string[];
+  brands?: string[];
   initial?: Values;
   changed?: Values;
   mixed?: Set<string>;
@@ -67,6 +68,7 @@ export function Technical({
           }) => {
             const name =
               key === 'marca' ||
+              key === 'driveBrand' ||
               key.startsWith('marca_') ||
               key.endsWith('_marca');
             const year = yearField(key);
@@ -91,7 +93,14 @@ export function Technical({
                     <b className={s.required}> *</b>
                   )}
                 </span>
-                {name || year ? (
+                {name && HVAC_TYPES.has(type) ? (
+                  <HvacBrand
+                    label={label}
+                    value={values[key] ?? ''}
+                    mixed={mixed?.has(key)}
+                    onChange={v => update(key, v)}
+                  />
+                ) : name || year ? (
                   <FilterPicker
                     className={s.fieldPicker}
                     label={label}
@@ -115,27 +124,25 @@ export function Technical({
                     ).map(v => ({ key: v, name: v }))}
                   />
                 ) : options && !unit ? (
-                  <select
+                  <FilterPicker
+                    className={s.fieldPicker}
+                    label={label}
+                    noun={label.toLowerCase()}
                     required={required}
-                    aria-label={label}
-                    value={values[key] ?? ''}
-                    onChange={e => update(key, e.target.value)}>
-                    <option value="">
-                      {mixed?.has(key)
+                    searchable={!required && options.length > 8}
+                    allLabel={
+                      mixed?.has(key)
                         ? 'Varios valores'
                         : required
                           ? 'Seleccionar'
-                          : 'Sin confirmar'}
-                    </option>
-                    {values[key] && !options.includes(values[key]) && (
-                      <option value={values[key]}>{values[key]}</option>
-                    )}
-                    {options.map(o => (
-                      <option key={o} value={o}>
-                        {names?.[o] ?? o}
-                      </option>
-                    ))}
-                  </select>
+                          : 'Sin confirmar'
+                    }
+                    value={values[key] ?? ''}
+                    onChange={v => update(key, v)}
+                    options={Array.from(
+                      new Set([...options, values[key]].filter(Boolean)),
+                    ).map(o => ({ key: o, name: names?.[o] ?? o }))}
+                  />
                 ) : (
                   <div className={s.combo}>
                     <input
@@ -159,22 +166,23 @@ export function Technical({
                     />
                     {unit &&
                       (options ? (
-                        <select
-                          aria-label={'Unidad de ' + label}
+                        <FilterPicker
+                          className={s.fieldPicker + ' ' + s.unitPicker}
+                          label={'Unidad de ' + label}
+                          noun="unidad"
                           required={needsUnit}
+                          searchable={false}
                           value={values[unit] ?? ''}
-                          onChange={e => update(unit, e.target.value)}>
-                          <option value="">
-                            {mixed?.has(unit)
+                          onChange={v => update(unit, v)}
+                          allLabel={
+                            mixed?.has(unit)
                               ? 'Varias'
                               : needsUnit
                                 ? 'Unidad *'
-                                : 'Unidad'}
-                          </option>
-                          {options.map(o => (
-                            <option key={o}>{o}</option>
-                          ))}
-                        </select>
+                                : 'Unidad'
+                          }
+                          options={options.map(o => ({ key: o, name: o }))}
+                        />
                       ) : (
                         <span>{unit}</span>
                       ))}
@@ -260,13 +268,7 @@ export function EditAssetFields({
             {w.message}
           </p>
         ))}
-      <Technical
-        type={type}
-        values={values}
-        initial={initial}
-        set={set}
-        brands={[]}
-      />
+      <Technical type={type} values={values} initial={initial} set={set} />
       <Parts
         type={type}
         data={parts}

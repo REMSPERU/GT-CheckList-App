@@ -303,7 +303,13 @@ export function fromAsset(
     });
   for (const field of fields(type, values)) {
     const { key, label, unit, options } = field;
-    const text = String(raw[key] ?? '').trim();
+    let text = String(raw[key] ?? '').trim();
+    // Legacy VRF plates often include the unit and a thousands separator.
+    if (type === 'VRF' && key === 'cool') {
+      text = text
+        .replace(/^(\d{1,3})[.,](\d{3})(?=\s*BTU(?:\s*\/\s*HR?)?$)/i, '$1$2')
+        .replace(/\s*BTU(?:\s*\/\s*HR?)?$/i, ' BTU/h');
+    }
     if (
       !text ||
       (!edit &&
@@ -314,6 +320,18 @@ export function fromAsset(
     )
       continue;
     if (field.numeric) {
+      if (
+        type === 'VRF' &&
+        key === 'cool' &&
+        /^\d{1,3}[.,]\d{3}$/.test(text) &&
+        !raw.coldUnit
+      ) {
+        warnings.push({
+          key,
+          message: 'Confirma la capacidad y la unidad en la placa.',
+        });
+        continue;
+      }
       const match = text.match(/^(\d+(?:[.,]\d+)?)\s*(.*)$/);
       if (!match) {
         warnings.push({
@@ -337,7 +355,14 @@ export function fromAsset(
         const normalized = /^btu\s*\/\s*hr?$/i.test(suffix) ? 'BTU/h' : suffix;
         const choice = options.find(o => fold(o) === fold(normalized));
         if (choice) values[unit] = choice;
-        else
+        else if (type === 'VRF' && match[2]) {
+          warnings.push({
+            key,
+            message:
+              'Revisa la capacidad original en la placa: ' + text.slice(0, 60),
+          });
+          continue;
+        } else
           warnings.push({
             key: unit,
             message: 'Confirma la unidad de ' + label.toLowerCase() + '.',

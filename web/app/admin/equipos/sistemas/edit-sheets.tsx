@@ -51,6 +51,11 @@ export function EditSheets({
   const id = useId();
   const [changes, stage] = useState<Values>({});
   const records = targets.map(read);
+  const warnings =
+    targets.length === 1
+      ? fromAsset({ equipment_detail: targets[0].technical ?? {} }, 'VRF', true)
+          .warnings
+      : [];
   const shared = { ...records[0] };
   const mixed = new Set<string>();
   for (const key of new Set(records.flatMap(r => Object.keys(r)))) {
@@ -143,14 +148,18 @@ export function EditSheets({
           </div>
         )}
         <div className={form.root + ' ' + e.technical}>
+          {warnings
+            .filter(w => !values[w.key] && !(w.key in changes))
+            .map(w => (
+              <p key={w.key} className={form.warning}>
+                {w.message}
+              </p>
+            ))}
           <Technical
             type="VRF"
             values={values}
             mixed={mixed}
             changed={changes}
-            brands={Array.from(
-              new Set(data.units.map(a => a.brand).filter(Boolean)),
-            ).sort()}
             set={next => {
               const patch = { ...changes };
               for (const [key, value] of Object.entries(next))

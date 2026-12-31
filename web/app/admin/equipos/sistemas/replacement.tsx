@@ -1,3 +1,4 @@
+import { HvacBrand } from '../nuevo/_form/hvac-brand';
 import { useState } from 'react';
 import { ArrowRight, Plus } from 'lucide-react';
 import type { Asset, Data } from './studio';
@@ -88,14 +89,10 @@ export function Replacement({
                     ))}
                   </select>
                 </label>
-                <label>
+                <div>
                   Marca
-                  <input
-                    value={brand}
-                    maxLength={90}
-                    onChange={e => make(e.target.value)}
-                  />
-                </label>
+                  <HvacBrand value={brand} onChange={make} limit={90} />
+                </div>
                 <label>
                   Modelo
                   <input
