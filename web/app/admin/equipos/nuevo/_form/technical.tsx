@@ -1,7 +1,8 @@
 'use client';
 import { Parts, groups } from './parts';
 import { yearField } from './catalog';
-import { useId, useState } from 'react';
+import { useState } from 'react';
+import { FilterPicker } from '@/components/admin/operation-subcategory-picker';
 import {
   identifier,
   fields,
@@ -16,14 +17,28 @@ export function Technical({
   set,
   brands,
   initial,
+  changed,
+  mixed,
+  children,
 }: {
   type: string;
   values: Values;
   set: (v: Values) => void;
   brands: string[];
   initial?: Values;
+  changed?: Values;
+  mixed?: Set<string>;
+  children?: React.ReactNode;
 }) {
-  const brandList = useId();
+  const currentYear = Number(
+    new Intl.DateTimeFormat('es-PE', {
+      year: 'numeric',
+      timeZone: 'America/Lima',
+    }).format(new Date()),
+  );
+  const years = Array.from({ length: currentYear - 1899 }, (_, i) =>
+    String(currentYear - i),
+  );
   const update = (key: string, value: string) =>
     set({
       ...values,
@@ -55,20 +70,62 @@ export function Technical({
               key.startsWith('marca_') ||
               key.endsWith('_marca');
             const year = yearField(key);
+            const needsUnit =
+              !!unit &&
+              !!options &&
+              (!mixed?.has(unit) || !!(changed && key in changed)) &&
+              !!values[key] &&
+              (!initial || initial[key] !== values[key] || !!initial[unit]);
             return (
-              <div key={key} className={s.control}>
+              <div
+                key={key}
+                className={s.control}
+                data-changed={
+                  !!changed && (key in changed || (!!unit && unit in changed))
+                }>
                 <span>
                   {label}
-                  {required ? ' *' : ''}
+                  {(required ||
+                    needsUnit ||
+                    (type === 'VRF' && key === 'tipo')) && (
+                    <b className={s.required}> *</b>
+                  )}
                 </span>
-                {options && !unit ? (
+                {name || year ? (
+                  <FilterPicker
+                    className={s.fieldPicker}
+                    label={label}
+                    noun={year ? 'año' : 'marca'}
+                    allowCustom={name}
+                    allLabel={
+                      mixed?.has(key)
+                        ? 'Varios valores'
+                        : year
+                          ? 'Elegir año'
+                          : 'Elegir o escribir'
+                    }
+                    value={values[key] ?? ''}
+                    onChange={v => update(key, v)}
+                    options={Array.from(
+                      new Set(
+                        [...(year ? years : brands), values[key]].filter(
+                          Boolean,
+                        ),
+                      ),
+                    ).map(v => ({ key: v, name: v }))}
+                  />
+                ) : options && !unit ? (
                   <select
                     required={required}
                     aria-label={label}
                     value={values[key] ?? ''}
                     onChange={e => update(key, e.target.value)}>
                     <option value="">
-                      {required ? 'Seleccionar' : 'Sin confirmar'}
+                      {mixed?.has(key)
+                        ? 'Varios valores'
+                        : required
+                          ? 'Seleccionar'
+                          : 'Sin confirmar'}
                     </option>
                     {values[key] && !options.includes(values[key]) && (
                       <option value={values[key]}>{values[key]}</option>
@@ -83,39 +140,37 @@ export function Technical({
                   <div className={s.combo}>
                     <input
                       aria-label={label}
-                      list={name ? brandList : undefined}
                       placeholder={
-                        example ??
-                        (name
-                          ? 'Elegir o escribir'
-                          : year
-                            ? 'AAAA'
-                            : numeric
+                        mixed?.has(key)
+                          ? 'Varios valores'
+                          : (example ??
+                            (numeric
                               ? '—'
                               : label.includes('Modelo')
                                 ? 'Según placa'
-                                : '')
+                                : ''))
                       }
                       value={values[key] ?? ''}
+                      maxLength={type === 'VRF' && !numeric ? 200 : undefined}
                       type={numeric ? 'number' : 'text'}
-                      min={year ? 1900 : key === 'cantidad_compresor' ? 1 : 0}
-                      max={year ? new Date().getFullYear() : undefined}
-                      step={year || key === 'cantidad_compresor' ? 1 : 'any'}
+                      min={key === 'cantidad_compresor' ? 1 : 0}
+                      step={key === 'cantidad_compresor' ? 1 : 'any'}
                       onChange={e => update(key, e.target.value)}
                     />
                     {unit &&
                       (options ? (
                         <select
                           aria-label={'Unidad de ' + label}
-                          required={
-                            !!values[key] &&
-                            (!initial ||
-                              initial[key] !== values[key] ||
-                              !!initial[unit])
-                          }
+                          required={needsUnit}
                           value={values[unit] ?? ''}
                           onChange={e => update(unit, e.target.value)}>
-                          <option value="">Unidad</option>
+                          <option value="">
+                            {mixed?.has(unit)
+                              ? 'Varias'
+                              : needsUnit
+                                ? 'Unidad *'
+                                : 'Unidad'}
+                          </option>
                           {options.map(o => (
                             <option key={o}>{o}</option>
                           ))}
@@ -129,11 +184,7 @@ export function Technical({
             );
           },
         )}
-      <datalist id={brandList}>
-        {brands.map(b => (
-          <option value={b} key={b} />
-        ))}
-      </datalist>
+      {children}
     </div>
   );
 }

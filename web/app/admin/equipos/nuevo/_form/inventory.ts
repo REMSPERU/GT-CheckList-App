@@ -205,8 +205,33 @@ export function fields(type: string, values: Values): Field[] {
       volt,
       ['FACO', 'UMA'].includes(type) ? f('gas', 'Fluido o refrigerante') : gas,
     ];
-  if (type === 'VRF')
-    extra.push(f('tipo', 'Tipo de unidad', undefined, Object.keys(vrfKinds)));
+  if (type === 'VRF') {
+    extra = [f('tipo', 'Tipo de unidad', undefined, Object.keys(vrfKinds))];
+    if (values.tipo === 'Condensador') {
+      extra.push(
+        cold,
+        volt,
+        gas,
+        f('cantidad_compresor', 'N.º de compresores'),
+      );
+    } else if (values.tipo === 'Evaporador interior') {
+      extra.push(
+        cold,
+        volt,
+        f('caudal_aire', 'Caudal de aire', 'CFM'),
+        f('formato_interior', 'Formato', undefined, [
+          'Cassette',
+          'Ducto',
+          'Pared',
+          'Piso techo',
+          'Otro',
+        ]),
+        gas,
+      );
+    } else if (values.tipo === 'Torre VRF') {
+      extra.push(cold, volt, drive);
+    } else if (!values.tipo) extra.push(cold, volt, gas);
+  }
   if (type === 'SP')
     extra.push(
       f('tipo', 'Unidad de la placa', undefined, ['Condensador', 'Evaporador']),
@@ -265,7 +290,10 @@ export function fromAsset(
     driveVoltage: v.voltaje,
     driveYear: v.anio_operacion,
   };
-  const values: Values = { drive: String(raw.drive) };
+  const values: Values = {
+    drive: String(raw.drive),
+    ...(type === 'VRF' && raw.tipo ? { tipo: String(raw.tipo) } : {}),
+  };
   const warnings: { key: string; message: string }[] = [];
   if (conflict)
     warnings.push({

@@ -47,6 +47,7 @@ export function FilterPicker({
   grouped = false,
   required = false,
   searchable = true,
+  allowCustom = false,
   disabled = false,
 }: PickerProps & {
   label: string;
@@ -56,6 +57,7 @@ export function FilterPicker({
   grouped?: boolean;
   required?: boolean;
   searchable?: boolean;
+  allowCustom?: boolean;
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -71,13 +73,15 @@ export function FilterPicker({
       (!grouped || (o.count ?? 0) > 0 || o.key === value) &&
       normalize((o.category ?? '') + ' ' + o.name).includes(term),
   );
+  if (allowCustom && term && !filtered.some(o => normalize(o.name) === term))
+    filtered.push({ key: query.trim(), name: 'Usar «' + query.trim() + '»' });
   if (grouped)
     filtered.sort(
       (a, b) =>
         (a.category ?? '').localeCompare(b.category ?? '', 'es') ||
         a.name.localeCompare(b.name, 'es'),
     );
-  if (!term && !required)
+  if (!term && !required && !allowCustom)
     filtered.unshift({
       name: allLabel,
       category: '',
@@ -170,7 +174,14 @@ export function FilterPicker({
       data-selected={!!value}
       data-open={open}
       onBlur={event => {
-        if (!event.currentTarget.contains(event.relatedTarget)) close();
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          if (allowCustom && term)
+            onChange(
+              filtered.find(o => normalize(o.name) === term)?.key ??
+                query.trim(),
+            );
+          close();
+        }
       }}>
       <input
         ref={input}
@@ -189,7 +200,13 @@ export function FilterPicker({
         aria-activedescendant={
           open && active >= 0 ? listId + '-' + active : undefined
         }
-        placeholder={open ? 'Buscar ' + noun + '…' : allLabel}
+        placeholder={
+          open
+            ? allowCustom
+              ? 'Buscar o escribir…'
+              : 'Buscar ' + noun + '…'
+            : allLabel
+        }
         value={
           open && searchable
             ? query
