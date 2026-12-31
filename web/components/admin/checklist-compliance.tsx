@@ -1,5 +1,6 @@
 'use client';
 
+import { RequestStatus } from '@/components/ui/request-status';
 import {
   useId,
   useState,
@@ -9,6 +10,11 @@ import {
   useCallback,
 } from 'react';
 import { PortfolioChecklistTypes } from './portfolio-checklist-types';
+import {
+  SearchableMultiSelectField,
+  type MultiSelectOption,
+} from '@/components/ui/searchable-multi-select-field';
+import { useAdminSession } from '@/hooks/auth/use-admin-session';
 import { PortfolioHistory } from './portfolio-history';
 import styles from './checklist-portfolio.module.css';
 import Link from 'next/link';
@@ -92,6 +98,83 @@ function startOfFortnight(date: string) {
 
 type Change = (updates: Record<string, string>) => void;
 
+function StaffPicker({
+  technician = false,
+  values,
+  change,
+}: {
+  technician?: boolean;
+  values: string[];
+  change: (ids: string[]) => void;
+}) {
+  const role = technician ? 'técnicos' : 'auditores';
+  const [options, setOptions] = useState<MultiSelectOption[] | null>();
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    async function load() {
+      const { data, error } = await getSupabaseClient()
+        .rpc(
+          technician
+            ? 'checklist_portfolio_technicians'
+            : 'checklist_portfolio_auditors',
+        )
+        .abortSignal(
+          AbortSignal.any([ctrl.signal, AbortSignal.timeout(20000)]),
+        );
+      if (!ctrl.signal.aborted)
+        setOptions(
+          error
+            ? null
+            : (data ?? []).map((a: { id: string; name: string }) => ({
+                value: a.id,
+                label: a.name,
+              })),
+        );
+    }
+    void load().catch(() => {
+      if (!ctrl.signal.aborted) setOptions(null);
+    });
+    return () => ctrl.abort();
+  }, [attempt, technician]);
+  if (options === undefined)
+    return <RequestStatus>Cargando {role}…</RequestStatus>;
+  if (!options)
+    return (
+      <button
+        type="button"
+        className="text-sm text-slate-600"
+        onClick={() => {
+          setOptions(undefined);
+          retry(v => v + 1);
+        }}>
+        Reintentar carga de {role}
+      </button>
+    );
+  return (
+    <div className="min-w-0">
+      <SearchableMultiSelectField
+        groupSelection
+        selectionNoun={role}
+        placeholder={'Todos los ' + role}
+        ariaLabel={technician ? 'Técnicos' : 'Auditores'}
+        values={values}
+        options={options.concat(
+          values
+            .filter(id => !options.some(o => o.value === id))
+            .map(value => ({
+              value,
+              label: technician
+                ? 'Técnico sin asignación'
+                : 'Auditor sin asignación',
+            })),
+        )}
+        onChange={change}
+      />
+    </div>
+  );
+}
+
 export default function ChecklistCompliance({
   propertyId,
 }: {
@@ -100,6 +183,33 @@ export default function ChecklistCompliance({
   const params = useSearchParams();
   const router = useRouter(),
     path = usePathname();
+  const admin = useAdminSession().user?.role === 'SUPERADMIN';
+  const raw = admin && !propertyId ? params.get('auditores') : null;
+  const auditors = useMemo(
+    () => [
+      ...new Set(
+        raw
+          ?.split(',')
+          .filter(value =>
+            /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value),
+          ),
+      ),
+    ],
+    [raw],
+  );
+  const techRaw = admin && !propertyId ? params.get('tecnicos') : null;
+  const technicians = useMemo(
+    () => [
+      ...new Set(
+        techRaw
+          ?.split(',')
+          .filter(value =>
+            /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value),
+          ),
+      ),
+    ],
+    [techRaw],
+  );
   if (propertyId) return <Report propertyId={propertyId} />;
   const history = params.get('historial') === '1';
   function change(updates: Record<string, string>) {
@@ -110,6 +220,32 @@ export default function ChecklistCompliance({
     next.delete('resultsPage');
     router.push(path + '?' + next.toString(), { scroll: false });
   }
+  function staffChange(key: string, ids: string[]) {
+    change({
+      [key]: ids.join(','),
+      site: '',
+      system: '',
+      day: '',
+      result: '',
+      code: '',
+      fila: '',
+      pagina: '',
+      regreso: '',
+    });
+  }
+  const staff = admin && (
+    <>
+      <StaffPicker
+        values={auditors}
+        change={ids => staffChange('auditores', ids)}
+      />
+      <StaffPicker
+        technician
+        values={technicians}
+        change={ids => staffChange('tecnicos', ids)}
+      />
+    </>
+  );
   return (
     <section className={review.view}>
       <header className={styles.bar}>
@@ -126,13 +262,18 @@ export default function ChecklistCompliance({
           </button>
         </div>
       </header>
+      {history && staff && (
+        <div className="grid gap-3 sm:grid-cols-2">{staff}</div>
+      )}
       {history ? (
         <PortfolioHistory
+          technicians={technicians}
+          auditors={auditors}
           params={new URLSearchParams(params.toString())}
           change={change}
         />
       ) : (
-        <Report />
+        <Report staff={staff} auditors={auditors} technicians={technicians} />
       )}
     </section>
   );
@@ -144,7 +285,17 @@ function reportScope(query: string): string {
   return criteria.toString();
 }
 
-function Report({ propertyId }: { propertyId?: string }) {
+function Report({
+  staff,
+  technicians,
+  propertyId,
+  auditors,
+}: {
+  propertyId?: string;
+  auditors?: string[];
+  technicians?: string[];
+  staff?: React.ReactNode;
+}) {
   const params = useSearchParams();
   const pathname = usePathname();
   const router = useRouter();
@@ -188,6 +339,8 @@ function Report({ propertyId }: { propertyId?: string }) {
     return {
       from,
       to,
+      auditors,
+      technicians,
       property: propertyId || id(param('site')),
       system: id(param('system')),
       status,
@@ -198,7 +351,7 @@ function Report({ propertyId }: { propertyId?: string }) {
       code: param('code').trim().slice(0, 80),
       page: batch,
     };
-  }, [scope, propertyId, today, period, batch]);
+  }, [scope, propertyId, today, period, batch, auditors, technicians]);
   const [updating, setUpdating] = useState(false);
   const request = useCallback(
     async (signal: AbortSignal) => {
@@ -206,7 +359,7 @@ function Report({ propertyId }: { propertyId?: string }) {
         return await getChecklistCompliance(
           getSupabaseClient(),
           filters,
-          signal,
+          AbortSignal.any([signal, AbortSignal.timeout(30000)]),
           !!propertyId,
         );
       } finally {
@@ -271,7 +424,7 @@ function Report({ propertyId }: { propertyId?: string }) {
   return (
     <div
       className={review.view + (propertyId ? '' : ' ' + styles.report)}
-      aria-busy={waiting}>
+      aria-busy={!state || updating}>
       {!propertyId && (
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -305,6 +458,12 @@ function Report({ propertyId }: { propertyId?: string }) {
           />
         </>
       )}
+      {staff && <div className="grid gap-3 sm:grid-cols-2">{staff}</div>}
+      {(waiting || (updating && state)) && (
+        <RequestStatus className="text-slate-600">
+          Actualizando cumplimiento…
+        </RequestStatus>
+      )}
       {state?.error ? (
         <div
           role="alert"
@@ -319,7 +478,7 @@ function Report({ propertyId }: { propertyId?: string }) {
         </div>
       ) : !report || !totals ? (
         <p role="status" className={card + ' p-6 text-sm'}>
-          Cargando cumplimiento…
+          <RequestStatus>Cargando cumplimiento…</RequestStatus>
         </p>
       ) : (
         <>
@@ -337,7 +496,15 @@ function Report({ propertyId }: { propertyId?: string }) {
                 label="Inmueble"
                 noun="inmueble"
                 value={filters.property}
-                allLabel="Todos los inmuebles"
+                allLabel={
+                  !auditors?.length && !technicians?.length
+                    ? 'Todos los inmuebles'
+                    : report.properties.length === 1
+                      ? report.properties[0].label
+                      : report.properties.length
+                        ? report.properties.length + ' inmuebles asignados'
+                        : 'Sin inmuebles asignados'
+                }
                 options={report.properties.map(item => ({
                   key: item.value,
                   name: item.label,
@@ -370,6 +537,21 @@ function Report({ propertyId }: { propertyId?: string }) {
               onChange={frequency => change({ ...reset, frequency })}
             />
           </div>
+          {!!report.contributions?.length && (
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+              <span className="text-slate-600">
+                Checklists realizados por técnico
+              </span>
+              {report.contributions.map(person => (
+                <span key={person.id}>
+                  {person.name}{' '}
+                  <strong className="ml-1 text-emerald-800">
+                    {person.completed}
+                  </strong>
+                </span>
+              ))}
+            </div>
+          )}
           {!count(totals) ? (
             <div className={card + ' p-6 text-sm text-slate-600'}>
               No hay checklists programados para esta selección.{' '}

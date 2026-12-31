@@ -65,6 +65,7 @@ interface Option {
   label: string;
 }
 export interface ComplianceReport {
+  contributions?: { id: string; name: string; completed: number }[];
   groups: Group[];
   types: PortfolioType[];
   days: DailyProgress[];
@@ -75,6 +76,8 @@ export interface ComplianceReport {
 }
 
 export interface ComplianceFilters {
+  auditors?: string[];
+  technicians?: string[];
   from: string;
   to: string;
   property: string;
@@ -99,6 +102,12 @@ export async function getChecklistCompliance(
       {
         p_from: filters.from,
         p_to: filters.to,
+        ...(!scoped &&
+          filters.auditors?.length && { p_auditors: filters.auditors }),
+        ...(!scoped &&
+          filters.technicians?.length && {
+            p_technicians: filters.technicians,
+          }),
         p_property: (detail ? detail.property_id : filters.property) || null,
         p_system: (detail ? detail.system_id : filters.system) || null,
         p_frequency: (detail ? detail.frequency : filters.frequency) || null,
@@ -118,6 +127,7 @@ export async function getChecklistCompliance(
     .abortSignal(signal);
   if (error || !data) throw error ?? new Error('Consulta sin resultado');
   return {
+    contributions: data.contributions ?? [],
     groups: data.groups ?? [],
     types: data.types ?? [],
     days: data.days ?? [],
