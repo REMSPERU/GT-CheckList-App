@@ -891,3 +891,58 @@
     display: none;
   }
 }
+
+.inlineDay {
+  container-type: inline-size;
+  min-width: 0;
+  padding-bottom: 20px;
+  overflow-wrap: anywhere;
+}
+.inlineDay .columns > * {
+  min-width: 0;
+}
+.inlineDay .personal {
+  padding: 0 0 12px;
+  margin-bottom: 12px;
+}
+.inlineDay .team > div {
+  flex-wrap: wrap;
+  gap: 5px 12px;
+}
+.inlineDay .team > div > span:last-child {
+  margin-left: auto;
+}
+.inlineDay .team > div:last-child {
+  border: 0;
+  padding-bottom: 0;
+}
+.inlineDay .summary {
+  gap: 12px;
+  padding: 14px;
+}
+.inlineDay .summary > div:not(.ring) {
+  min-width: 0;
+}
+.inlineDay .detail > .line {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.inlineDay .breakdown > div > * {
+  min-width: 0;
+}
+@container (max-width:430px) {
+  .inlineDay .summary {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .inlineDay .summary > div:not(.ring) {
+    flex-basis: 140px;
+  }
+  .inlineDay .breakdown[data-mixed='true'] > div {
+    grid-template-columns: 1.25fr repeat(3, minmax(0, 1fr));
+    font-size: 11px;
+  }
+  .inlineDay .breakdown > div {
+    gap: 5px;
+  }
+}

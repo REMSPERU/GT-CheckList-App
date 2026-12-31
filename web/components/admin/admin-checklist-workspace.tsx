@@ -67,7 +67,7 @@ const REVIEW_STATUS_OPTIONS = [
   { value: 'photos', label: 'Con fotos' },
 ];
 
-const ChecklistTracking = dynamic(() => import('./checklist-tracking'));
+const ChecklistTracking = dynamic(() => import('./tracking-monthly'));
 const labels: Record<AdminChecklistTab, string> = {
   compliance: 'Cumplimiento',
   responses: 'Respuestas',
@@ -335,7 +335,7 @@ function AdminChecklistContent({
         daily ? (
           <section className={review.view}>
             <ChecklistTracking
-              key={user?.id}
+              key={(user?.id ?? '') + ':' + (searchParams.get('caso') ?? '')}
               auditor={user?.role === 'AUDITOR'}
               initial={searchParams.get('buscar') || ''}
               cutoff={searchParams.get('cutoff') || ''}
