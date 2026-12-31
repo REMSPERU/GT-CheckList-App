@@ -1,4 +1,6 @@
 'use client';
+import { NewVrf } from './new-vrf';
+import { useAdminSession } from '@/hooks/auth/use-admin-session';
 import { Parts } from './parts';
 import { display } from './catalog';
 import { getSupabaseClient } from '@/lib/supabase-browser';
@@ -122,6 +124,7 @@ function Workspace({
   );
   const [query, setQuery] = useState('');
 
+  const [createdSystem, rememberSystem] = useState('');
   const [created, setCreated] = useState<{ id: string; codigo: string }[]>([]);
   const assets = grouped.get(kind.id) ?? EMPTY_ASSETS;
   const draftKey = (id: string) => db.property.id + ':' + id;
@@ -151,16 +154,46 @@ function Workspace({
     fold(k.nombre + ' ' + k.abreviatura).includes(fold(query)),
   );
 
+  const { user } = useAdminSession();
+  const editor = (
+    <Draft
+      key={kind.id}
+      db={db}
+      kind={kind}
+      assets={assets}
+      data={draft}
+      update={update}
+      busy={busy}
+      setBusy={setBusy}
+      done={items => {
+        setDb({
+          ...db,
+          active: [...db.active, ...items],
+          all: [...db.all, ...items],
+        });
+        setDrafts(prev => {
+          const copy = { ...prev };
+          delete copy[key];
+          return copy;
+        });
+        setCreated(items);
+      }}
+    />
+  );
   if (created.length)
     return (
       <section className={s.panel}>
         <div className={s.title}>
           <h2>
-            {created.length === 1
-              ? 'Activo creado'
-              : created.length + ' activos creados'}
+            {createdSystem
+              ? createdSystem + ' creado'
+              : created.length === 1
+                ? 'Activo creado'
+                : created.length + ' activos creados'}
           </h2>
-          <strong>{kind.nombre}</strong>
+          <strong>
+            {createdSystem ? created.length + ' activos' : kind.nombre}
+          </strong>
         </div>
         <div className={s.block}>
           {created.map(r => (
@@ -182,13 +215,18 @@ function Workspace({
                 '&unidad=' +
                 created[0].id
               }>
-              Asignar a sistema VRV/VRF <ArrowRight size={15} />
+              {createdSystem ? 'Ver sistema' : 'Asignar a sistema VRV/VRF'}{' '}
+              <ArrowRight size={15} />
             </Link>
           )}
           <Link className={s.back} href="/admin/equipos">
             Volver a Activos
           </Link>
-          <button onClick={() => setCreated([])}>
+          <button
+            onClick={() => {
+              rememberSystem('');
+              setCreated([]);
+            }}>
             <Plus size={15} />
             Nuevo activo
           </button>
@@ -235,29 +273,35 @@ function Workspace({
             ))}
         </div>
       </aside>
-      <Draft
-        key={kind.id}
-        db={db}
-        kind={kind}
-        assets={assets}
-        data={draft}
-        update={update}
-        busy={busy}
-        setBusy={setBusy}
-        done={items => {
-          setDb({
-            ...db,
-            active: [...db.active, ...items],
-            all: [...db.all, ...items],
-          });
-          setDrafts(prev => {
-            const copy = { ...prev };
-            delete copy[key];
-            return copy;
-          });
-          setCreated(items);
-        }}
-      />
+      {kind.abreviatura === 'VRF' &&
+      (user?.role === 'SUPERADMIN' || user?.role === 'SUPERVISOR') ? (
+        <NewVrf
+          site={db.property.id}
+          busy={busy}
+          setBusy={setBusy}
+          done={(items, code) => {
+            rememberSystem(code);
+            const createdUnits = items.map(a => ({
+              id: a.id,
+              codigo: a.code,
+              ubicacion: a.place,
+              detalle_ubicacion: a.zone || null,
+              id_equipamento: kind.id,
+              estatus: 'ACTIVO',
+              equipment_detail: a.technical ?? null,
+            }));
+            setDb({
+              ...db,
+              active: [...db.active, ...createdUnits],
+              all: [...db.all, ...createdUnits],
+            });
+            setCreated(createdUnits);
+          }}>
+          {editor}
+        </NewVrf>
+      ) : (
+        editor
+      )}
     </div>
   );
 }
@@ -539,7 +583,7 @@ function Draft({
     <div className={s.block}>
       <div className={s.heading}>
         <h3>{multi ? 'Activos del grupo' : 'Identificación'}</h3>
-        {multi ? (
+        {multi && (
           <button
             type="button"
             className={s.link}
@@ -549,14 +593,14 @@ function Draft({
             disabled={!rows[0].level}>
             Usar el nivel de la primera fila
           </button>
-        ) : (
-          <small>* Obligatorio</small>
         )}
       </div>
       {vrv && (
         <div className={s.grid}>
           <label>
-            Tipo de unidad *
+            <span>
+              Tipo de unidad <b className={s.required}>*</b>
+            </span>
             <select
               required
               value={values.tipo || ''}
@@ -572,7 +616,9 @@ function Draft({
       {rows.map((r, i) => (
         <div key={r.id} className={multi ? s.row : s.single}>
           <label>
-            Código *
+            <span>
+              Código <b className={s.required}>*</b>
+            </span>
             <input
               aria-label={'Código ' + (i + 1)}
               required
@@ -598,7 +644,9 @@ function Draft({
             {hasDuplicate(r.code) && <em>Código en uso</em>}
           </label>
           <label>
-            Nivel *
+            <span>
+              Nivel <b className={s.required}>*</b>
+            </span>
             <select
               aria-label={'Nivel ' + (i + 1)}
               required
@@ -829,7 +877,7 @@ function Draft({
                 ? 'Tipo de bomba obligatorio'
                 : multi
                   ? 'La ficha se aplica a los ' + title
-                  : 'Los datos técnicos son opcionales'}
+                  : null}
             </small>
             <button type="submit" disabled={invalid}>
               Revisar <ArrowRight size={16} />

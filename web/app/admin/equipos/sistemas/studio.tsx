@@ -29,7 +29,8 @@ import { systemReference, unitLabel } from './identity';
 import { Replacement, type Successor } from './replacement';
 import { Unit } from './units';
 import { NewSystemUnits } from './new-system-units';
-import { levelsFor } from '../nuevo/_form/inventory';
+import { request, parseState, type State, type Row } from './system-data';
+import type { levelsFor } from '../nuevo/_form/inventory';
 import s from './studio.module.css';
 import e from './system-editor.module.css';
 
@@ -139,43 +140,6 @@ function Pop({
   );
 }
 type Site = { id: string; name: string; code: string };
-type Row = Asset & { kind: string; detail: string | null };
-type State = Omit<Data, 'units' | 'levels'> & {
-  units: Row[];
-  floor: number | null;
-  basement: number | null;
-};
-async function request(p: string, cmd?: unknown) {
-  const { data, error } = await getSupabaseClient().rpc('gema_vrf', {
-    p,
-    cmd: cmd ?? null,
-  });
-  if (error) throw Error(error.message);
-  return parseState(p, data as State);
-}
-function parseState(p: string, state: State) {
-  const units = state.units.map(a => ({
-    ...a,
-    code: a.code || '',
-    brand: a.brand || '',
-    model: a.model === 'Modelo' ? '' : a.model || '',
-    voltage: a.voltage ? a.voltage + ' V' : '',
-    out: a.kind === 'condensador',
-    place: [formatUbicacion(a.place), a.detail].filter(Boolean).join(' · '),
-  }));
-  const supported = (a: Row) =>
-    ['condensador', 'evaporador_interior'].includes(a.kind);
-  return {
-    ...state,
-    site: p,
-    levels: levelsFor(
-      state,
-      state.units.map(a => ({ ubicacion: a.place })),
-    ),
-    units: units.filter(supported),
-    others: units.filter(a => !supported(a)),
-  };
-}
 function difference(before: Data, after: Data) {
   const prior = new Map(before.units.map(a => [a.id, a.sys]));
   return {
