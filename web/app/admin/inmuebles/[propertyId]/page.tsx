@@ -27,7 +27,7 @@ import {
   Building2,
 } from 'lucide-react';
 
-import { fetchAllPropertyEquipos, type DBEquipo } from '@/services/admin/property-assets';
+import { usePropertyAssets } from '@/hooks/admin/use-property-assets';
 import { getSupabaseClient } from '@/lib/supabase-browser';
 import {
   listAdminEquipmentTypes,
@@ -215,7 +215,9 @@ function PropertyDetailContent() {
   const [equipmentTypes, setEquipmentTypes] = useState<AdminEquipmentTypeRow[]>(
     [],
   );
-  const [equipos, setEquipos] = useState<DBEquipo[]>([]);
+  const { equipos, loadingAssets, assetError } = usePropertyAssets(
+    params.propertyId,
+  );
   const [typeSearch, setTypeSearch] = useState('');
 
   const [isLoading, setIsLoading] = useState(true);
@@ -259,15 +261,13 @@ function PropertyDetailContent() {
         setErrorMessage(null);
         const supabase = getSupabaseClient();
 
-        // Query property, systems catalog, equipment types catalog and direct equipments list
-        const [propRes, sysRes, typesRes, equiposData] = await Promise.all([
+        const [propRes, sysRes, typesRes] = await Promise.all([
           getAdminProperty(supabase, params.propertyId),
           supabase
             .from('sistemas')
             .select('id, nombre')
             .order('nombre', { ascending: true }),
           listAdminEquipmentTypes(supabase),
-          fetchAllPropertyEquipos(supabase, params.propertyId),
         ]);
 
         if (!isMounted) return;
@@ -276,10 +276,10 @@ function PropertyDetailContent() {
           throw new Error('No se encontró el inmueble solicitado');
         }
 
+        if (sysRes.error) throw sysRes.error;
         setProperty(propRes);
         setSystems((sysRes.data ?? []) as DBSystem[]);
         setEquipmentTypes(typesRes);
-        setEquipos(equiposData);
 
         // Populate edit form
         setEditName(propRes.name || '');
@@ -328,7 +328,7 @@ function PropertyDetailContent() {
 
   // Compute active systems and equipment types counts in this building
   const systemsWithCounts = useMemo(() => {
-    if (!property || systems.length === 0 || equipmentTypes.length === 0)
+    if (!property || equipmentTypes.length === 0)
       return [];
 
     // Map to count how many equipos of each equipment type exist in this property
@@ -342,11 +342,15 @@ function PropertyDetailContent() {
       }
     });
 
-    return systems
+    const ids = new Set(systems.map(system => system.id));
+    return [...systems, { id: 'uncategorized', nombre: 'Sin especialidad' }]
       .map(system => {
         // Find equipment types under this system
         const typesUnderSystem = equipmentTypes.filter(
-          t => t.systemId === system.id,
+          t => {
+            const id = t.systemId && ids.has(t.systemId) ? t.systemId : 'uncategorized';
+            return id === system.id;
+          },
         );
 
         // Filter types that have at least 1 equipo in this property
@@ -605,14 +609,7 @@ function PropertyDetailContent() {
     }
   };
 
-  const triggerEqImageUpload = (type: AdminEquipmentTypeRow) => {
-    setSelectedEqType(type);
-    setTimeout(() => {
-      eqFileInputRef.current?.click();
-    }, 0);
-  };
-
-  if (isLoading) {
+  if (isLoading || loadingAssets) {
     return (
       <main className="grid min-w-0 gap-4 px-8 pb-8 pt-4 max-[640px]:px-[14px]">
         <div className="flex h-12 items-center">
@@ -631,7 +628,7 @@ function PropertyDetailContent() {
     );
   }
 
-  if (errorMessage || !property) {
+  if (assetError || errorMessage || !property) {
     return (
       <main className="grid gap-4 px-8 pb-8 pt-4 max-[640px]:px-[14px]">
         <header className="flex h-12 items-center">
@@ -645,7 +642,7 @@ function PropertyDetailContent() {
         <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-center text-red-800 flex flex-col items-center gap-2">
           <AlertCircle className="h-8 w-8 text-red-600" />
           <strong>⚠️ Error:</strong>{' '}
-          {errorMessage || 'No se pudo cargar el inmueble'}
+          {assetError || errorMessage || 'No se pudo cargar el inmueble'}
         </div>
       </main>
     );
@@ -657,8 +654,8 @@ function PropertyDetailContent() {
         key={'header:' + property.id}
         property={property}
         tab={activeTab}
-        total={roots.length}
-        systems={systemsWithCounts.length}
+        total={equipos.length}
+        systems={systemsWithCounts.filter(s => s.id !== 'uncategorized').length}
         host={setMetricHost}
         saving={isSaving}
         onPhoto={() => bannerFileInputRef.current?.click()}
@@ -675,11 +672,10 @@ function PropertyDetailContent() {
             <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/50 p-12 text-center shadow-inner">
               <span className="text-4xl block mb-2">⚙️</span>
               <strong className="text-lg text-slate-900 block font-black">
-                Sin activos registrados
+                Sin activos vigentes
               </strong>
               <p className="text-sm text-slate-500 mt-2 mb-4 font-medium max-w-sm mx-auto">
-                Este inmueble no posee activos cargados en su inventario en este
-                momento.
+                Puedes consultar las bajas y el historial en Activos.
               </p>
               <Link
                 href="/admin/equipos"
@@ -697,6 +693,11 @@ function PropertyDetailContent() {
                   onChange={setTypeSearch}
                 />
                 </div>
+                {equipos.length > roots.length && (
+                  <span className="text-xs text-slate-600">
+                    {roots.length.toLocaleString('es-PE')} principales · {equipos.length - roots.length} componentes
+                  </span>
+                )}
                 {canManage && (
                   <Link
                     href={'/admin/equipos?inmueble=' + encodeURIComponent(property.name)}
@@ -739,7 +740,8 @@ function PropertyDetailContent() {
                               onClick={e => {
                                 e.preventDefault();
                                 e.stopPropagation();
-                                triggerEqImageUpload(type);
+                                setSelectedEqType(type);
+                                eqFileInputRef.current?.click();
                               }}
                               disabled={uploadingTypeId !== null}
                               className="absolute top-3 right-3 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-md border border-white/20 transition-all hover:bg-black/85 hover:scale-105 shadow-sm"
@@ -776,7 +778,7 @@ function PropertyDetailContent() {
                                 </h4>
                                 <span className="text-[11px] font-bold text-slate-400 flex items-center justify-between">
                                   <span>
-                                    {type.count.toLocaleString('en-US')} dispositivo
+                                    {type.count.toLocaleString('en-US')} activo
                                     {type.count === 1 ? '' : 's'}
                                   </span>
                                   <span className="transition-transform group-hover:translate-x-1 text-slate-300">

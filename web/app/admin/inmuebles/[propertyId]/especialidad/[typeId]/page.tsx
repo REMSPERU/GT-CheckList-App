@@ -9,6 +9,8 @@ import {
   useState,
 } from 'react';
 import Link from 'next/link';
+import { usePropertyAssets } from '@/hooks/admin/use-property-assets';
+import type { DBEquipo } from '@/services/admin/property-assets';
 import Image from 'next/image';
 import { categoryName } from '@/lib/checklist-components';
 import { useParams, useSearchParams } from 'next/navigation';
@@ -161,16 +163,6 @@ function SystemIcon({
   return <Building2 className={className} />;
 }
 
-interface DBEquipo {
-  id: string;
-  id_equipamento: string | null;
-  codigo: string | null;
-  ubicacion: string | null;
-  detalle_ubicacion: string | null;
-  estatus: string | null;
-  equipment_detail?: Record<string, unknown> | null;
-}
-
 interface DynamicColumn {
   key: string;
   label: string;
@@ -289,7 +281,10 @@ function SpecialtyList() {
   const [property, setProperty] = useState<AdminPropertyRow | null>(null);
   const [equipmentType, setEquipmentType] =
     useState<AdminEquipmentTypeRow | null>(null);
-  const [equipos, setEquipos] = useState<DBEquipo[]>([]);
+  const { equipos, loadingAssets, assetError } = usePropertyAssets(
+    params.propertyId,
+    params.typeId,
+  );
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -421,26 +416,11 @@ function SpecialtyList() {
           throw new Error('No se encontró la especialidad solicitada');
         }
 
-        // 2. Fetch equipments of this property and equipment type
-        const { data: equiposData, error: equiposError } = await supabase
-          .from('equipos')
-          .select(
-            'id, id_equipamento, codigo, ubicacion, detalle_ubicacion, estatus, equipment_detail',
-          )
-          .eq('id_property', params.propertyId)
-          .eq('id_equipamento', params.typeId)
-          .is('checklist_parent_id', null);
-
-        if (equiposError) throw equiposError;
-
-        if (!isMounted) return;
-
         setProperty(propRes);
         setEquipmentType({
           ...currentType,
           nombre: categoryName(currentType.nombre),
         });
-        setEquipos((equiposData ?? []) as DBEquipo[]);
       } catch (error) {
         if (isMounted) {
           setErrorMessage(
@@ -509,7 +489,7 @@ function SpecialtyList() {
     }
   };
 
-  if (isLoading) {
+  if (isLoading || loadingAssets) {
     return (
       <main className="grid gap-6 px-8 pb-8 pt-4 max-[640px]:px-[14px]">
         <div className="flex h-12 items-center">
@@ -528,7 +508,7 @@ function SpecialtyList() {
     );
   }
 
-  if (errorMessage || !property || !equipmentType) {
+  if (assetError || errorMessage || !property || !equipmentType) {
     return (
       <main className="grid gap-4 px-8 pb-8 pt-4 max-[640px]:px-[14px]">
         <header className="flex h-12 items-center">
@@ -544,7 +524,7 @@ function SpecialtyList() {
         <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-center text-red-800 flex flex-col items-center gap-2">
           <Info className="h-8 w-8 text-red-600" />
           <strong>⚠️ Error:</strong>{' '}
-          {errorMessage || 'No se pudo cargar la especialidad'}
+          {assetError || errorMessage || 'No se pudo cargar la especialidad'}
         </div>
       </main>
     );
@@ -663,10 +643,10 @@ function SpecialtyList() {
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
               <div>
                 <h3 className="m-0 text-base font-black text-slate-950">
-                  Equipos registrados
+                  Activos vigentes
                 </h3>
                 <p className="m-0 mt-0.5 text-xs font-semibold text-slate-500">
-                  Lista filtrada por inmueble y tipo de equipo.
+                  Lista filtrada por inmueble y tipo de activo.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-3">
@@ -701,7 +681,7 @@ function SpecialtyList() {
 
             {equipos.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/50 p-8 text-center text-slate-500 font-semibold shadow-inner">
-                No se encontraron equipos registrados para esta especialidad.
+                No hay activos vigentes en esta especialidad.
               </div>
             ) : (
               <>
