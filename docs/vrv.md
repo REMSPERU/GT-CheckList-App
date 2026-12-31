@@ -1,4 +1,4 @@
-# Sistemas VRV en la web local
+# Sistemas VRV/VRF en la web
 
 ## Identidad e inventario
 
@@ -11,8 +11,15 @@
 ## Creación en la web
 
 - El código del sistema se genera al crear y se guarda también como nombre para el historial y los checklists. Los nombres anteriores se mantienen.
-- Al crear unidades desde el sistema, cada fila tiene código automático, nivel obligatorio, zona y número de serie. Copiar la ubicación replica solo nivel y zona. La ficha técnica se comparte dentro del lote. Si cambian los datos técnicos, se añade otro lote.
+- Al crear unidades desde el sistema, cada fila tiene código automático, nivel obligatorio, zona y número de serie. Copiar la ubicación replica solo nivel y zona. Los evaporadores comparten una ficha inicial. Se pueden ajustar campos de una unidad o de varias a la vez y volver a la ficha común. El condensador usa su propia ficha.
 - Añadir al sistema mantiene las unidades en el borrador. Crear sistema guarda en una sola transacción las fichas y los vínculos.
+- Desde Nuevo activo se puede crear el sistema completo o registrar una unidad independiente.
+
+## Edición de fichas
+
+- El lápiz edita una unidad. Para editar en grupo, selecciona los evaporadores y pulsa Editar fichas. Solo se aplican los campos modificados. Si hay diferentes unidades de capacidad, elige una al cambiar la capacidad. El número de serie se edita individualmente.
+- Aplica los cambios al borrador, revisa cada ficha y guarda el conjunto. Deshacer recupera el estado previo. Si se retira una unidad se descartan sus cambios de ficha pendientes. Para editar una unidad trasladada, guarda primero su asignación.
+- La operación comprueba la versión del inventario y registra los cambios por activo. Si falla una validación, se revierte el conjunto.
 
 ## Operatividad por sistema
 

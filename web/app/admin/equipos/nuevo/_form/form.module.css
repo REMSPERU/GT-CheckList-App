@@ -859,3 +859,90 @@
   padding-right: 20px;
   background-position: right 4px center;
 }
+
+.required {
+  color: #b83b32;
+  font-weight: 650;
+}
+.root .fieldPicker {
+  --leaf: #00654e;
+  margin: 0;
+  height: 39px;
+  background: white;
+  border-color: #cddde1;
+
+  width: 100%;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 400;
+}
+.root .fieldPicker > input[role='combobox'] {
+  padding: 0 0 0 11px;
+  border: 0;
+  height: 36px;
+  box-shadow: none;
+  width: 100%;
+}
+.root .fieldPicker > button {
+  padding: 0;
+  justify-content: center;
+  background: transparent;
+  color: #44665f;
+  border: 0;
+}
+
+.root .combo select:required:invalid {
+  color: #a93026;
+  background-color: #fff7f5;
+}
+
+.vrf {
+  min-width: 0;
+}
+.vrfTitle,
+.vrfTitle h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.vrfTitle {
+  justify-content: space-between;
+  margin: 6px 0 15px;
+}
+.vrfTitle small {
+  font-size: 13px;
+  color: #516779;
+  font-weight: 500;
+}
+.reviewUnit {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.5fr;
+  gap: 12px;
+  font-size: 13px;
+  padding: 13px 0;
+  overflow-wrap: anywhere;
+}
+.reviewUnit + .reviewUnit {
+  border-top: 1px solid var(--line);
+}
+.control[data-changed='true'] > span {
+  color: var(--green);
+  font-weight: 650;
+}
+.control[data-changed='true'] > span:after {
+  content: '';
+  display: inline-block;
+  margin-left: 6px;
+  width: 6px;
+  height: 6px;
+  background: #00836b;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+@media (max-width: 680px) {
+  .reviewUnit {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}
