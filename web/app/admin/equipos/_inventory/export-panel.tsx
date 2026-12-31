@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from 'react';
+import { RequestStatus } from '@/components/ui/request-status';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import {
   X,
   Download,
@@ -8,9 +9,8 @@ import {
   Columns3,
   ChevronDown,
   Check,
-  LoaderCircle,
 } from 'lucide-react';
-import { collect, total, type Scope } from './catalog';
+import { collect, total, type Scope, type overview } from './catalog';
 import { headers } from './catalog';
 import { useAdminSession } from '@/hooks/auth/use-admin-session';
 import {
@@ -31,7 +31,7 @@ export interface ExportSource {
   pageCount?: number;
   columns: string[];
   defaults: string[];
-  current: () => Promise<string[][]>;
+  current: (onProgress?: (count: number) => void) => Promise<string[][]>;
   all?: () => Promise<string[][]>;
   assets?: Asset[];
   scope?: Scope;
@@ -53,17 +53,22 @@ export function inventory(
     defaults: columns.slice(0, title === 'Bajas' ? 7 : 5),
     assets: rows,
     selected,
-    current: async () =>
-      (scope ? await collect(scope) : rows).map(a => assetRow(a, title)),
+    current: async onProgress =>
+      (scope ? await collect(scope, undefined, onProgress) : rows).map(a =>
+        assetRow(a, title),
+      ),
   };
 }
 export function ExportPanel({
   source,
+  catalog,
   close,
 }: {
   source: ExportSource;
+  catalog?: Awaited<ReturnType<typeof overview>>;
   close: () => void;
 }) {
+  const [progress, setProgress] = useState('');
   const [editing, setEditing] = useState(false);
 
   const auditor = useAdminSession().user?.role === 'AUDITOR';
@@ -72,13 +77,23 @@ export function ExportPanel({
   const customTitle = source.selected ? 'Selección actual' : 'Lista actual';
   const modal = useRef<HTMLDialogElement>(null);
   const [format, choose] = useState('Excel'),
-    [mode, change] = useState(source.all ? 'page' : 'all'),
+    [mode, change] = useState(
+      source.assets && !source.count ? 'custom' : source.all ? 'page' : 'all',
+    ),
     [columns, include] = useState(defaults),
     [busy, wait] = useState(false),
     [error, warn] = useState('');
+  // Only the current list inherits the search, filters or marked rows.
+  const catalogScope = useMemo<Scope | undefined>(
+    () =>
+      catalog && source.title === 'Vigentes'
+        ? { groups: catalog.groups, q: '', missing: [], auditor }
+        : undefined,
+    [catalog, source.title, auditor],
+  );
   const selection = useExportSelection(
-    source.assets,
-    mode === 'custom' ? source.scope : undefined,
+    source.title === 'Bajas' ? (catalog?.records ?? source.assets) : undefined,
+    mode === 'custom' ? catalogScope : undefined,
   );
   useEffect(() => {
     const d = modal.current!;
@@ -91,8 +106,14 @@ export function ExportPanel({
       : mode === 'page'
         ? source.pageCount || source.count
         : source.count;
+  const disabled =
+    busy ||
+    !count ||
+    !columns.length ||
+    (mode === 'custom' && (selection.loading || selection.failed));
   async function save() {
-    if (busy || !count || !columns.length) return;
+    if (disabled) return;
+    setProgress('Reuniendo activos…');
     wait(true);
     warn('');
     try {
@@ -116,11 +137,19 @@ export function ExportPanel({
         const base =
           mode === 'custom'
             ? selection.chosen.map(a => assetRow(a, source.title))
-            : await (
-                mode === 'all' && source.all ? source.all : source.current
-              )();
+            : mode === 'all' && source.all
+              ? await source.all()
+              : await source.current(n =>
+                  setProgress(
+                    n.toLocaleString('es-PE') +
+                      ' de ' +
+                      count.toLocaleString('es-PE') +
+                      ' activos…',
+                  ),
+                );
         rows = base.map(r => indices.map(i => r[i]));
       }
+      setProgress('Generando ' + format + '…');
       let blob: Blob;
       if (format === 'CSV' && rows) blob = csv([names, ...rows]);
       else {
@@ -140,6 +169,7 @@ export function ExportPanel({
           : json;
         const res = await fetch('/api/admin/activos/report', {
           method: 'POST',
+          signal: AbortSignal.timeout(120000),
           headers: {
             ...(await headers()),
             'Content-Type': compress ? 'application/gzip' : 'application/json',
@@ -235,6 +265,7 @@ export function ExportPanel({
               )}
               <button
                 aria-pressed={mode === 'all'}
+                disabled={!!source.assets && !source.count}
                 onClick={() => change('all')}>
                 {source.all ? 'Todos los resultados' : customTitle} ·{' '}
                 {source.count.toLocaleString('es-PE')}
@@ -242,7 +273,10 @@ export function ExportPanel({
               {source.assets && (
                 <button
                   aria-pressed={mode === 'custom'}
-                  onClick={() => change('custom')}>
+                  onClick={() => {
+                    if (mode !== 'custom') selection.reset();
+                    change('custom');
+                  }}>
                   Elegir activos
                 </button>
               )}
@@ -307,13 +341,13 @@ export function ExportPanel({
             </small>
           )}
         </span>
-        <button onClick={save} disabled={!count || !columns.length || busy}>
+        <button onClick={save} disabled={disabled}>
           {busy ? (
-            <LoaderCircle className="animate-spin" size={16} />
+            <RequestStatus>{progress}</RequestStatus>
           ) : (
             <Download size={16} />
           )}
-          {busy ? 'Preparando…' : 'Descargar ' + format}
+          {!busy && 'Descargar ' + format}
         </button>
       </footer>
     </dialog>

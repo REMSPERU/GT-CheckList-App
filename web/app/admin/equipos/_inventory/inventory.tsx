@@ -1,4 +1,5 @@
 'use client';
+import { RequestStatus } from '@/components/ui/request-status';
 import {
   useState,
   useMemo,
@@ -668,8 +669,11 @@ function Workspace({
     return (
       <div className={s.loading} role="status">
         <b>
-          {error ||
-            (revision ? 'Actualizando inventario…' : 'Cargando inventario…')}
+          {error || (
+            <RequestStatus>
+              {revision ? 'Actualizando inventario…' : 'Cargando inventario…'}
+            </RequestStatus>
+          )}
         </b>
         {error ? (
           <button onClick={() => window.location.reload()}>
@@ -690,7 +694,10 @@ function Workspace({
         <div>
           <h1>Activos</h1>
           {!journal && (
-            <span className={s.context}>{fmt(sites.length)} inmuebles</span>
+            <span className={s.context}>
+              {fmt(sites.length)}{' '}
+              {sites.length === 1 ? 'inmueble' : 'inmuebles'}
+            </span>
           )}
         </div>
         <div className={s.actions}>
@@ -703,7 +710,10 @@ function Workspace({
                     : inventory([], 'Vigentes', false, scope),
                 )
               }
-              disabled={history ? !rows.length : !current.length}>
+              disabled={
+                !result ||
+                (history ? !data?.records.length : !data?.groups.length)
+              }>
               <Download size={16} />
               Exportar
             </button>
@@ -1061,7 +1071,7 @@ function Workspace({
             </>
           ) : !result ? (
             <p role="status" className={s.empty}>
-              Buscando activos…
+              <RequestStatus>Buscando activos…</RequestStatus>
             </p>
           ) : !current.length ? (
             <div className={s.box}>
@@ -1100,7 +1110,11 @@ function Workspace({
       )}
 
       {source && (
-        <ExportPanel source={source} close={() => exportRows(undefined)} />
+        <ExportPanel
+          source={source}
+          catalog={data}
+          close={() => exportRows(undefined)}
+        />
       )}
       {batch.length > 0 && !prepared && (
         <dialog
