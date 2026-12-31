@@ -1,6 +1,9 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { parseOrder } from '@/lib/response-order';
+import { ResponseOrder } from './response-order';
+import { RepeatReview } from './repeat-review';
 import { Camera, X } from 'lucide-react';
 import { useChecklistReport, useLimaDay } from '@/hooks/use-checklist-report';
 import { useAdminSession } from '@/hooks/auth/use-admin-session';
@@ -68,6 +71,8 @@ export function PropertyChecklists({
 
   const from = validRange ? start : '';
   const to = validRange ? end : '';
+  const order = parseOrder(params.get('orden'));
+  const equipmentType = uuid(params.get('tipo'));
   const category = uuid(params.get('categoria'));
   const anchor =
     responseDate(params.get('fechaVista'), today) ||
@@ -96,6 +101,8 @@ export function PropertyChecklists({
           search,
           technician,
           category,
+          order,
+          equipmentType,
           day,
           hour,
           from,
@@ -113,6 +120,8 @@ export function PropertyChecklists({
       search,
       technician,
       category,
+      order,
+      equipmentType,
       day,
       hour,
       from,
@@ -154,11 +163,14 @@ export function PropertyChecklists({
     from ||
     day ||
     category ||
+    equipmentType ||
     photos ||
     status !== 'all'
   );
 
   const applied = {
+    ...(order ? { orden: order } : {}),
+    ...(equipmentType ? { tipo: equipmentType } : {}),
     ...(category ? { categoria: category } : {}),
     ...(day ? { dia: day } : {}),
     ...(hour !== null ? { horaRegistro: String(hour) } : {}),
@@ -238,7 +250,7 @@ export function PropertyChecklists({
             key: id,
             name,
           }))}
-          onChange={categoria => update({ categoria })}
+          onChange={categoria => update({ categoria, tipo: '' })}
         />
         <FilterPicker
           label="Técnico"
@@ -274,6 +286,14 @@ export function PropertyChecklists({
       ) : (
         !state && <div className={r.loading} aria-hidden />
       )}
+      {state?.report && (
+        <RepeatReview
+          key={returnTo}
+          rows={state.report.repeats ?? []}
+          property={property.id}
+          back={returnTo}
+        />
+      )}
       {state?.error && (
         <p role="alert" className={r.failure}>
           No se pudieron {data ? 'actualizar' : 'cargar'} las respuestas.
@@ -299,6 +319,18 @@ export function PropertyChecklists({
             </div>
             <div className={r.controls}>
               <FilterPicker
+                label="Tipo de activo"
+                noun="tipo de activo"
+                allLabel="Todos los tipos"
+                value={equipmentType}
+                className={r.picker}
+                options={(data?.equipmentTypes ?? []).map(({ id, name }) => ({
+                  key: id,
+                  name,
+                }))}
+                onChange={tipo => update({ tipo })}
+              />
+              <FilterPicker
                 className={r.picker}
                 label="Estado de la respuesta"
                 noun="estado"
@@ -320,6 +352,10 @@ export function PropertyChecklists({
                   {photos && <X size={14} aria-hidden />}
                 </button>
               )}
+              <ResponseOrder
+                value={order}
+                onChange={orden => update({ orden })}
+              />
             </div>
           </div>
           <div className={r.results} inert={waiting}>
@@ -349,6 +385,7 @@ export function PropertyChecklists({
               <>
                 <ResponseEvidencePreview
                   sameDay={!!data.selection.day}
+                  byScore={!!order && order !== 'oldest'}
                   items={data.items}
                   propertyId={property.id}
                   location={location}

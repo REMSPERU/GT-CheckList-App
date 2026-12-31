@@ -1,3 +1,4 @@
+import { parseOrder } from '@/lib/response-order';
 import { validDay } from '@/lib/checklist-period';
 import {
   useCallback,
@@ -101,7 +102,11 @@ export function useAdminChecklist(
   const updateUrlParams = useCallback(
     (updates: Record<string, string | number | null>) => {
       const params = new URLSearchParams(searchParams.toString());
-      if (activeTab === 'responses') params.delete('respuesta');
+      if (activeTab === 'responses') {
+        params.delete('respuesta');
+        params.delete('incidencia');
+        params.delete('senal');
+      }
       Object.entries(updates).forEach(([key, value]) => {
         if (value === null || value === '' || value === undefined) {
           params.delete(key);
@@ -192,6 +197,7 @@ export function useAdminChecklist(
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const deferredResponseSearch = useDeferredValue(responseSearch);
+  const responseOrder = parseOrder(searchParams.get('orden'));
   const responseSystemId = searchParams.get('specialty') || '';
   const split = splitParent(equipmentTypes);
   const responseEquipmentTypeIds = useMemo(() => {
@@ -381,6 +387,7 @@ export function useAdminChecklist(
           supabase,
           {
             page: responsePage,
+            order: responseOrder,
             pageSize: RESPONSE_PAGE_SIZE,
             submittedDay,
             submittedHour,
@@ -434,6 +441,7 @@ export function useAdminChecklist(
     selectedQuestionEquipmentType,
     responsePage,
     responseReviewStatus,
+    responseOrder,
     selectedBuildingName,
     selectedEquipmentType,
   ]);
@@ -873,6 +881,8 @@ export function useAdminChecklist(
     responseSystemId,
     responseEquipmentTypeIds,
     handleResponseSystemChange,
+    responseOrder,
+    changeOrder: (orden: string) => updateUrlParams({ orden, page: 1 }),
     selectedQuestionEquipmentType,
     handleQuestionEquipmentTypeChange,
     responses,

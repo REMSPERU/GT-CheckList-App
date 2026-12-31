@@ -349,6 +349,7 @@ export interface AdminMaintenanceRow {
 }
 
 export interface AdminChecklistResponseFilters {
+  order?: 'asc' | 'desc' | 'az' | 'za' | 'oldest' | '';
   assetId?: string;
   equipmentTypeIds?: string[];
   page: number;

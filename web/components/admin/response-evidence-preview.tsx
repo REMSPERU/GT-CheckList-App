@@ -21,6 +21,7 @@ import s from './response-evidence-preview.module.css';
 type Row = AdminChecklistResponseRow;
 interface PreviewProps {
   sameDay: boolean;
+  byScore?: boolean;
   items: Row[];
   propertyId?: string;
   location: boolean;
@@ -29,6 +30,12 @@ interface PreviewProps {
   onSelect: (id: string) => void;
 }
 
+const shortDate = new Intl.DateTimeFormat('es-PE', {
+  day: '2-digit',
+  month: '2-digit',
+  year: '2-digit',
+  timeZone: 'America/Lima',
+});
 const clock = new Intl.DateTimeFormat('es-PE', {
   timeZone: 'America/Lima',
   hour: '2-digit',
@@ -157,6 +164,7 @@ function authorName(row: Row) {
 
 export function ResponseEvidencePreview({
   sameDay,
+  byScore,
   items,
   propertyId,
   location,
@@ -210,7 +218,9 @@ export function ResponseEvidencePreview({
             !previous || day !== calendar.format(new Date(previous));
           return (
             <Fragment key={item.id}>
-              {!sameDay && first && <div className={s.day}>{day}</div>}
+              {!sameDay && !byScore && first && (
+                <div className={s.day}>{day}</div>
+              )}
               <button
                 ref={i === current ? active : undefined}
                 type="button"
@@ -219,6 +229,10 @@ export function ResponseEvidencePreview({
                 onClick={() => onSelect(item.id)}>
                 <strong>{item.equipo_codigo || 'Sin código'}</strong>
                 <time dateTime={item.submitted_at ?? undefined}>
+                  {date &&
+                    byScore &&
+                    !sameDay &&
+                    shortDate.format(date) + ' · '}
                   {date ? clock.format(date) : '—'}
                 </time>
                 <span

@@ -3,13 +3,19 @@ import { useCallback } from 'react';
 import { useChecklistReport } from '@/hooks/use-checklist-report';
 import type { useAdminChecklist } from '@/hooks/admin/use-admin-checklist';
 import { getSupabaseClient } from '@/lib/supabase-browser';
-import { responseSearchTerm } from '@/services/admin/checklist.service';
+import { RepeatReview } from './repeat-review';
+import {
+  type RepeatSignal,
+  responseSearchTerm,
+} from '@/services/admin/checklist.service';
 import { ResponseTimeline, type TimelineData } from './response-timeline';
 import r from './property-responses.module.css';
 
 export function PortfolioActivity({
   checklist,
+  back,
 }: {
+  back: string;
   checklist: ReturnType<typeof useAdminChecklist>;
 }) {
   const {
@@ -29,6 +35,8 @@ export function PortfolioActivity({
         .rpc('checklist_response_activity', {
           p_from: fromDay || null,
           p_to: toDay || null,
+          p_repeats: true,
+          p_hour: submittedHour,
           p_day: submittedDay || null,
           p_building: selectedBuildingName || null,
           p_types: responseScope.equipamentoId
@@ -40,12 +48,13 @@ export function PortfolioActivity({
         })
         .abortSignal(signal);
       if (error || !data) throw error ?? new Error('Sin datos');
-      return data as TimelineData;
+      return data as TimelineData & { repeats: RepeatSignal[] };
     },
     [
       fromDay,
       toDay,
       submittedDay,
+      submittedHour,
       responseScope,
       selectedBuildingName,
       responseReviewStatus,
@@ -66,13 +75,21 @@ export function PortfolioActivity({
     );
   if (!state?.report) return <div className={r.loading} aria-hidden />;
   return (
-    <ResponseTimeline
-      data={state.report}
-      day={submittedDay}
-      hour={submittedHour}
-      anchor={toDay}
-      selectDay={day => selectActivity(day, null)}
-      selectHour={hour => selectActivity(submittedDay, hour)}
-    />
+    <>
+      <ResponseTimeline
+        data={state.report}
+        day={submittedDay}
+        hour={submittedHour}
+        anchor={toDay}
+        selectDay={day => selectActivity(day, null)}
+        selectHour={hour => selectActivity(submittedDay, hour)}
+      />
+      <RepeatReview
+        key={back}
+        property=""
+        rows={state.report.repeats ?? []}
+        back={back}
+      />
+    </>
   );
 }
