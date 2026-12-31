@@ -9,12 +9,14 @@ function Summary({
   property,
   tab,
   total,
+  components,
   systems,
   host,
 }: {
   property: AdminPropertyRow;
   tab: string;
   total: number;
+  components: number;
   systems: number;
   host: (node: HTMLDivElement | null) => void;
 }) {
@@ -26,7 +28,8 @@ function Summary({
           [property.basement, 'Sótanos'],
         ]
       : [
-          [total, 'Activos'],
+          [total, components ? 'Activos principales' : 'Activos vigentes'],
+          ...(components ? [[components, 'Componentes']] : []),
           [systems, 'Especialidades'],
         ];
   return (
@@ -47,6 +50,7 @@ export function PropertyHeader({
   saving,
   tab,
   total,
+  components,
   systems,
   host,
   changeTab,
@@ -56,6 +60,7 @@ export function PropertyHeader({
   saving: boolean;
   tab: string;
   total: number;
+  components: number;
   systems: number;
   host: (node: HTMLDivElement | null) => void;
   changeTab: (tab: string) => void;
@@ -103,6 +108,7 @@ export function PropertyHeader({
                 property={property}
                 tab={tab}
                 total={total}
+                components={components}
                 systems={systems}
                 host={host}
               />

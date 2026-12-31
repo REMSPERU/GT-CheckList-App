@@ -290,7 +290,8 @@
   }
   .figures {
     display: flex;
-    gap: 26px;
+    flex-wrap: wrap;
+    gap: 12px 20px;
   }
   .figures > div {
     text-align: left;

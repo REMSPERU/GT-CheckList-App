@@ -654,7 +654,8 @@ function PropertyDetailContent() {
         key={'header:' + property.id}
         property={property}
         tab={activeTab}
-        total={equipos.length}
+        total={roots.length}
+        components={equipos.length - roots.length}
         systems={systemsWithCounts.filter(s => s.id !== 'uncategorized').length}
         host={setMetricHost}
         saving={isSaving}
@@ -693,11 +694,6 @@ function PropertyDetailContent() {
                   onChange={setTypeSearch}
                 />
                 </div>
-                {equipos.length > roots.length && (
-                  <span className="text-xs text-slate-600">
-                    {roots.length.toLocaleString('es-PE')} principales · {equipos.length - roots.length} componentes
-                  </span>
-                )}
                 {canManage && (
                   <Link
                     href={'/admin/equipos?inmueble=' + encodeURIComponent(property.name)}
