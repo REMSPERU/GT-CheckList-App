@@ -655,7 +655,6 @@ function PropertyDetailContent() {
         property={property}
         tab={activeTab}
         total={roots.length}
-        components={equipos.length - roots.length}
         systems={systemsWithCounts.filter(s => s.id !== 'uncategorized').length}
         host={setMetricHost}
         saving={isSaving}
