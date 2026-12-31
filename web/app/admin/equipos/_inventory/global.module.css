@@ -456,15 +456,42 @@
   }
 }
 
+.openSite {
+  margin-block: 9px;
+  background: #fff;
+  border-radius: 9px;
+  box-shadow: 0 0 0 1px #b2d2ca;
+  padding-bottom: 14px;
+}
+.openSite:first-child {
+  margin-top: 0;
+}
+.workspace .openSite .siteLine {
+  border: 0;
+  border-radius: 9px 9px 0 0;
+  background: #edf6f3;
+}
+.workspace .openSite .siteLine button {
+  color: #005b49;
+  font-weight: 700;
+  font-size: 14px;
+}
+.openSite .siteLine button span {
+  background: #d7e8e3;
+}
+.openSite > :is(.vrf, .assets) {
+  margin: 12px 16px 0 46px;
+}
 .vrf {
-  border: 1px solid #dce7e9;
-  border-radius: 10px;
+  border: 1px solid #d9e5e7;
+  border-radius: 8px;
   background: white;
   overflow: hidden;
 }
 .vrfTop,
 .vrfRow,
-.vrf a,
+.vrfRow a,
+.vrfTop a,
 .workspace .vrfRow button {
   display: flex;
   align-items: center;
@@ -472,67 +499,95 @@
 }
 .vrfTop,
 .vrfRow {
-  padding: 8px 15px;
-  min-height: 46px;
+  padding: 0 15px;
   justify-content: space-between;
 }
 .vrfTop {
-  background: #f1f6f6;
-  color: #405d6c;
-  font-size: 13px;
+  padding-block: 8px;
+  background: #f4f7f8;
+  color: #486171;
+  font-size: 12px;
   font-weight: 600;
 }
-.vrf a {
+.vrfRow a,
+.vrfTop a {
   gap: 5px;
   color: #00654e;
   font-weight: 600;
   font-size: 12px;
   border-radius: 7px;
-  padding: 6px 9px;
+  padding: 5px 9px;
   border: 1px solid #d2e4df;
   background: white;
 }
-.vrf a:hover {
+.vrfRow a:hover,
+.vrfTop a:hover {
   background: #e6f5ef;
 }
-.vrfRow {
+.vrf > * + * {
   border-top: 1px solid #e1ebed;
+}
+.vrfRow {
+  min-height: 46px;
+  transition: background-color 0.16s;
 }
 .workspace .vrfRow button {
   flex: 1;
   min-width: 0;
   text-align: left;
   justify-content: flex-start;
-  padding: 6px 0;
+  padding: 12px 0;
+  color: var(--ink);
   font-size: 13px;
   flex-wrap: wrap;
+}
+.vrfRow[data-system='false'] strong {
+  color: #395467;
+  font-weight: 500;
 }
 .vrfRow button span {
   margin-left: auto;
   color: #546f80;
   font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
-.vrfRow svg {
+.vrfRow button > svg {
   color: #507870;
   transition: transform 0.18s;
 }
+.vrfRow:hover {
+  background: #f7faf9;
+}
 .vrfRow:has([aria-expanded='true']) {
-  background: #f4faf8;
+  background: #f0f7f5;
 }
-.vrf .assets {
-  margin: 0 12px 12px;
+.unitList {
+  padding: 10px 14px 12px 40px;
 }
-@media (max-width: 600px) {
+.unitList .assets {
+  border: 1px solid #dfe9eb;
+}
+.unitList .assetHeading {
+  background: #f3f6f8;
+}
+@container (max-width: 690px) {
+  .openSite > :is(.vrf, .assets) {
+    margin: 8px 6px 0 12px;
+  }
   .vrfRow,
   .vrfTop {
-    padding: 8px;
+    padding: 6px 8px;
     gap: 6px;
+  }
+  .workspace .vrfRow button {
+    gap: 5px;
+    padding: 4px 0;
   }
   .vrfRow button span {
     width: 100%;
-    padding-left: 24px;
+    padding-left: 20px;
   }
-  .vrf .assets {
-    margin: 0;
+  .unitList {
+    padding: 0;
   }
 }

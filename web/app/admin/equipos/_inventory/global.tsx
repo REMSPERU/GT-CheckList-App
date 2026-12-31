@@ -241,7 +241,6 @@ export function Global({
           key={target[0].siteId}
           groups={target}
           scope={scope}
-          manage={sites.length === 1}
           check={check}
           render={(batch, index, changePage) =>
             assetTable(
@@ -457,7 +456,7 @@ export function Global({
                       )}
                       <button
                         aria-expanded={expanded}
-                        onClick={() => drill(name)}>
+                        onClick={() => drill(expanded ? '' : name)}>
                         <ChevronRight size={16} />
                         <span>
                           {name}
@@ -524,7 +523,9 @@ export function Global({
                           {Array.from(parts)
                             .slice(start, start + 6)
                             .map(([site, arr]) => (
-                              <div key={site}>
+                              <div
+                                key={site}
+                                className={sub === site ? s.openSite : undefined}>
                                 <div className={s.siteLine}>
                                   {check(arr, site)}
                                   <button
