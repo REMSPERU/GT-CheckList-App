@@ -32,7 +32,7 @@ type Item = {
   last_time: string | null;
   deadline: string | null;
 };
-type Data = {
+export type Data = {
   auditors: { id: string; name: string; sites: string[] }[];
   days: string[];
   items: Item[];
@@ -49,7 +49,7 @@ type Data = {
   }[];
 };
 type Reason = { message: string; sent: string };
-const sentDate = new Intl.DateTimeFormat('es-PE', {
+export const sentDate = new Intl.DateTimeFormat('es-PE', {
   day: 'numeric',
   month: 'short',
   year: 'numeric',
@@ -57,12 +57,12 @@ const sentDate = new Intl.DateTimeFormat('es-PE', {
   minute: '2-digit',
   timeZone: 'America/Lima',
 });
-function options(rows: [string, string][]) {
+export function options(rows: [string, string][]) {
   return Array.from(new Map(rows), ([value, label]) => ({ value, label })).sort(
     (a, b) => a.label.localeCompare(b.label, 'es'),
   );
 }
-const states = [
+export const states = [
   'Todos',
   'Por justificar',
   'En curso',
@@ -78,7 +78,7 @@ const date = (d: string) =>
   });
 const percent = (done: number, total: number) =>
   Number(((100 * done) / total).toFixed(2)) + ' %';
-function group(items: Item[], team: Data['team']) {
+export function group(items: Item[], team: Data['team']) {
   const peopleBySite = new Map<string, Data['team']>();
   for (const person of team) {
     const key = person.id + person.d;
@@ -175,7 +175,7 @@ function Detail({ r }: { r: Site }) {
   );
 }
 
-function byTechnician(sites: Site[], today: string) {
+export function byTechnician(sites: Site[], today: string) {
   return sites
     .flatMap(site =>
       site.team.map(person => ({
@@ -187,8 +187,8 @@ function byTechnician(sites: Site[], today: string) {
     )
     .sort((a, b) => a.state - b.state || a.person.localeCompare(b.person));
 }
-type PersonDay = ReturnType<typeof byTechnician>[number];
-function DayDetail({ entry, today }: { entry: PersonDay; today: string }) {
+export type PersonDay = ReturnType<typeof byTechnician>[number];
+export function DayDetail({ entry, today }: { entry: PersonDay; today: string }) {
   const r = entry.site;
   return (
     <div className={s.expanded}>
@@ -711,7 +711,7 @@ function Tracker({
     </>
   );
 }
-function monday(d: string) {
+export function monday(d: string) {
   return shiftDay(d, -((new Date(d).getUTCDay() + 6) % 7));
 }
 export default function ChecklistTracking({
