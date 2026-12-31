@@ -8,12 +8,18 @@ export type State = Omit<Data, 'units' | 'levels'> & {
   floor: number | null;
   basement: number | null;
 };
-export async function request(p: string, cmd?: unknown) {
-  const { data, error } = await getSupabaseClient().rpc('gema_vrf', {
+export async function request(p: string, cmd?: unknown, signal?: AbortSignal) {
+  const query = getSupabaseClient().rpc('gema_vrf', {
     p,
     cmd: cmd ?? null,
   });
-  if (error) throw Error(error.message);
+  if (!cmd) {
+    const timeout = AbortSignal.timeout(30000);
+    query.abortSignal(signal ? AbortSignal.any([signal, timeout]) : timeout);
+  }
+  const { data, error } = await query;
+  if (error)
+    throw Error(cmd ? error.message : 'No se pudieron cargar los sistemas.');
   return parseState(p, data as State);
 }
 export function parseState(p: string, state: State) {

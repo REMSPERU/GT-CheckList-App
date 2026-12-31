@@ -777,17 +777,6 @@ function Workspace({
             {counts[i] > 0 && <small>{fmt(counts[i])}</small>}
           </button>
         ))}
-        <button
-          onClick={() =>
-            window.location.assign(
-              '/admin/equipos/sistemas' +
-                (many.length === 1 && scoped[0]?.siteId
-                  ? '?propertyId=' + scoped[0].siteId
-                  : ''),
-            )
-          }>
-          Sistemas VRV/VRF
-        </button>
       </nav>
       {journal && msg && (
         <div className={s.note} role="alert">

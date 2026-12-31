@@ -1,4 +1,5 @@
 'use client';
+import { RequestStatus } from '@/components/ui/request-status';
 import { useState, useEffect, useRef, type ReactNode } from 'react';
 import {
   ArrowDown,
@@ -176,6 +177,7 @@ function siteTitle(name: string) {
 
 export default function Studio() {
   const { user } = useAdminSession();
+  const [fromSite, setFromSite] = useState(false);
   const [sites, setSites] = useState<Site[]>([]),
     [site, select] = useState(''),
     [data, set] = useState<Data>(),
@@ -186,15 +188,21 @@ export default function Studio() {
     let live = true;
     getSupabaseClient()
       .rpc('gema_vrf')
+      .abortSignal(AbortSignal.timeout(30000))
       .then(({ data: rows, error: failure }) => {
         if (!live) return;
         if (failure || !rows?.length) {
-          error(failure?.message || 'Sin inmuebles disponibles');
+          error(
+            failure
+              ? 'No se pudieron cargar los inmuebles.'
+              : 'Sin inmuebles disponibles',
+          );
           return;
         }
         const sites = rows as Site[];
         setSites(sites);
         const q = new URLSearchParams(window.location.search);
+        setFromSite(q.get('origen') === 'inmueble');
         const preferred = q.get('propertyId') || '';
         if (sites.some(x => x.id === preferred)) select(preferred);
         else if (sites.length === 1) select(sites[0].id);
@@ -220,8 +228,18 @@ export default function Studio() {
   return (
     <>
       <nav className={s.selector} aria-label="Inventario">
-        <a href={path}>
-          <ArrowLeft size={15} aria-hidden /> Activos
+        <a
+          href={
+            fromSite && site
+              ? '/admin/inmuebles/' + site
+              : site
+                ? path +
+                  '?inmueble=' +
+                  encodeURIComponent(sites.find(x => x.id === site)?.name ?? '')
+                : path
+          }>
+          <ArrowLeft size={15} aria-hidden />{' '}
+          {fromSite ? 'Activos del inmueble' : 'Activos'}
         </a>
         <span aria-hidden>/</span>
         <FilterPicker
@@ -247,7 +265,10 @@ export default function Studio() {
             window.history.replaceState(
               null,
               '',
-              path + '/sistemas?propertyId=' + id,
+              path +
+                '/sistemas?propertyId=' +
+                id +
+                (fromSite ? '&origen=inmueble' : ''),
             );
           }}
         />
@@ -269,13 +290,15 @@ export default function Studio() {
         <div className={s.root}>
           <h1>Sistemas VRV/VRF</h1>
           <p className={s.empty}>
-            {sites.length
-              ? 'Selecciona un inmueble para gestionar sus sistemas.'
-              : 'Cargando inmuebles…'}
+            {sites.length ? (
+              'Selecciona un inmueble para gestionar sus sistemas.'
+            ) : (
+              <RequestStatus>Cargando inmuebles…</RequestStatus>
+            )}
           </p>
         </div>
       ) : !data ? (
-        <p className={s.empty}>Cargando sistemas…</p>
+        <RequestStatus className={s.empty}>Cargando sistemas…</RequestStatus>
       ) : (
         <Board
           key={site}
@@ -343,6 +366,11 @@ function Board({
   const title = (id: string) => sysCode(id) || 'Sin asignar';
   const all = (id: string) => units.filter(a => a.sys === id);
   const free = all('');
+  const sheet =
+    args.get('ficha') === '1'
+      ? systems.find(x => x.id === args.get('sistema'))
+      : undefined;
+  const shownUnits = sheet ? all(sheet.id) : units;
   const replacing = units.find(a => a.sys && panel === 'replace' + a.id);
   const detached = units.find(a => panel === 'detach' + a.id);
   const checking = systems.find(x => panel === 'check' + x.id);
@@ -757,7 +785,7 @@ function Board({
   return (
     <main className={s.root}>
       <div role="status" className={s.saving} hidden={!busy}>
-        Guardando…
+        {busy && <RequestStatus>Guardando cambios…</RequestStatus>}
       </div>
       {failure && (
         <div role="alert" className={s.notice}>
@@ -783,28 +811,52 @@ function Board({
       )}
       <header className={s.head}>
         <h1>
-          Sistemas VRV/VRF{' '}
-          <span className={s.totalSystems}>({systems.length})</span>
+          {sheet ? (
+            'Ficha del sistema'
+          ) : (
+            <>
+              Sistemas VRV/VRF{' '}
+              <span className={s.totalSystems}>({systems.length})</span>
+            </>
+          )}
         </h1>
         <div className={s.actions}>
-          <button
-            onClick={() => {
-              show(undefined);
-              report('');
-              open('excel');
-            }}>
-            <FileSpreadsheet size={16} />
-            Excel
-          </button>
-          <button onClick={() => open('log')}>
-            <History size={16} />
-            Historial
-          </button>
-          {edit && (
-            <button className={s.primary} onClick={() => open('new')}>
-              <Plus size={17} />
-              Nuevo sistema
+          {sheet ? (
+            <button
+              type="button"
+              onClick={() =>
+                window.location.assign(
+                  path +
+                    '/sistemas?propertyId=' +
+                    data.site +
+                    '&sistema=' +
+                    sheet.id,
+                )
+              }>
+              Ver todos los sistemas <ChevronRight size={15} />
             </button>
+          ) : (
+            <>
+              <button
+                onClick={() => {
+                  show(undefined);
+                  report('');
+                  open('excel');
+                }}>
+                <FileSpreadsheet size={16} />
+                Excel
+              </button>
+              <button onClick={() => open('log')}>
+                <History size={16} />
+                Historial
+              </button>
+              {edit && (
+                <button className={s.primary} onClick={() => open('new')}>
+                  <Plus size={17} />
+                  Nuevo sistema
+                </button>
+              )}
+            </>
           )}
         </div>
       </header>
@@ -831,7 +883,7 @@ function Board({
         ) : (
           <div className={s.stats}>
             {[true, false].map(outside => {
-              const n = count(units, outside);
+              const n = count(shownUnits, outside);
               return (
                 <span key={String(outside)}>
                   <Unit outside={outside} />
@@ -842,25 +894,27 @@ function Board({
             })}
           </div>
         )}
-        {!selected.length && free.length > 0 && (
+        {!sheet && !selected.length && free.length > 0 && (
           <button className={s.unassignedLink} onClick={showUnassigned}>
             Sin asignar <b>{free.length}</b>
             <ArrowDown size={14} aria-hidden />
           </button>
         )}
-        <label className={s.search}>
-          <Search size={16} />
-          <input
-            type="search"
-            aria-label="Buscar sistema, código o modelo"
-            placeholder="Sistema, código o modelo"
-            value={q}
-            onChange={e => {
-              search(e.target.value);
-              fold([]);
-            }}
-          />
-        </label>
+        {!sheet && (
+          <label className={s.search}>
+            <Search size={16} />
+            <input
+              type="search"
+              aria-label="Buscar sistema, código o modelo"
+              placeholder="Sistema, código o modelo"
+              value={q}
+              onChange={e => {
+                search(e.target.value);
+                fold([]);
+              }}
+            />
+          </label>
+        )}
       </div>
       {notice && (
         <div className={s.notice} role="status">
@@ -877,23 +931,28 @@ function Board({
           sistema.
         </p>
       )}
-      {units
-        .filter(a => a.suggestion && !a.sys)
-        .map(a => (
-          <div className={s.notice} key={a.id}>
-            {a.code} · Reemplazo sin asignar{' '}
-            {edit && (
-              <button onClick={() => move(a.suggestion!, [a.id])}>
-                Incorporar a {title(a.suggestion!)}
-              </button>
-            )}
-          </div>
-        ))}
-      {[...systems]
-        .sort((a, b) => Number(b.id === priority) - Number(a.id === priority))
-        .map(diagram)}
-      {!!free.length && diagram({ id: '', name: UNASSIGNED })}
-      {!!data.others.length && (
+      {!sheet &&
+        units
+          .filter(a => a.suggestion && !a.sys)
+          .map(a => (
+            <div className={s.notice} key={a.id}>
+              {a.code} · Reemplazo sin asignar{' '}
+              {edit && (
+                <button onClick={() => move(a.suggestion!, [a.id])}>
+                  Incorporar a {title(a.suggestion!)}
+                </button>
+              )}
+            </div>
+          ))}
+      {sheet
+        ? diagram(sheet)
+        : [...systems]
+            .sort(
+              (a, b) => Number(b.id === priority) - Number(a.id === priority),
+            )
+            .map(diagram)}
+      {!sheet && !!free.length && diagram({ id: '', name: UNASSIGNED })}
+      {!sheet && !!data.others.length && (
         <details className={s.details}>
           <summary>
             <ChevronRight size={15} aria-hidden />

@@ -455,3 +455,84 @@
     padding-left: 25px;
   }
 }
+
+.vrf {
+  border: 1px solid #dce7e9;
+  border-radius: 10px;
+  background: white;
+  overflow: hidden;
+}
+.vrfTop,
+.vrfRow,
+.vrf a,
+.workspace .vrfRow button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.vrfTop,
+.vrfRow {
+  padding: 8px 15px;
+  min-height: 46px;
+  justify-content: space-between;
+}
+.vrfTop {
+  background: #f1f6f6;
+  color: #405d6c;
+  font-size: 13px;
+  font-weight: 600;
+}
+.vrf a {
+  gap: 5px;
+  color: #00654e;
+  font-weight: 600;
+  font-size: 12px;
+  border-radius: 7px;
+  padding: 6px 9px;
+  border: 1px solid #d2e4df;
+  background: white;
+}
+.vrf a:hover {
+  background: #e6f5ef;
+}
+.vrfRow {
+  border-top: 1px solid #e1ebed;
+}
+.workspace .vrfRow button {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  justify-content: flex-start;
+  padding: 6px 0;
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+.vrfRow button span {
+  margin-left: auto;
+  color: #546f80;
+  font-weight: 400;
+}
+.vrfRow svg {
+  color: #507870;
+  transition: transform 0.18s;
+}
+.vrfRow:has([aria-expanded='true']) {
+  background: #f4faf8;
+}
+.vrf .assets {
+  margin: 0 12px 12px;
+}
+@media (max-width: 600px) {
+  .vrfRow,
+  .vrfTop {
+    padding: 8px;
+    gap: 6px;
+  }
+  .vrfRow button span {
+    width: 100%;
+    padding-left: 24px;
+  }
+  .vrf .assets {
+    margin: 0;
+  }
+}
