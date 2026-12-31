@@ -229,3 +229,69 @@ p.failure {
     min-width: 100%;
   }
 }
+
+.order {
+  position: relative;
+  flex: none;
+}
+.order > svg {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #006953;
+  pointer-events: none;
+  z-index: 1;
+}
+.order > div {
+  --ink: #244353;
+  --quiet: #526e7a;
+  --leaf: #006953;
+  width: 184px;
+  min-width: 0;
+  height: 35px;
+  margin: 0;
+  padding-left: 0;
+  color: #244353;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  font-size: 12px;
+  transition:
+    background 0.16s,
+    border-color 0.16s;
+}
+.order > div:hover,
+.order > div:focus-within {
+  background: #eff7f5;
+  border-color: #d6e9e3;
+}
+.order > div input[readonly] {
+  padding-left: 34px;
+  cursor: pointer;
+  color: #244353;
+  caret-color: transparent;
+  min-width: 0;
+  width: 0;
+  font-weight: 550;
+}
+.order input[readonly]:focus-visible {
+  outline: none;
+}
+.order > div:focus-within {
+  box-shadow: 0 0 0 2px #09755e22;
+}
+.order [role='listbox'] {
+  line-height: 1.4;
+  font-size: 13px;
+}
+.order [role='presentation']:nth-child(odd):not(:first-child) {
+  border-top: 1px solid #e2ebed;
+  margin-top: 3px;
+  padding-top: 3px;
+}
+@container (max-width:610px) {
+  .order {
+    margin-left: auto;
+  }
+}

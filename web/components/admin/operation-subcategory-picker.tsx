@@ -46,6 +46,7 @@ export function FilterPicker({
   className,
   grouped = false,
   required = false,
+  searchable = true,
   disabled = false,
 }: PickerProps & {
   label: string;
@@ -54,6 +55,7 @@ export function FilterPicker({
   className?: string;
   grouped?: boolean;
   required?: boolean;
+  searchable?: boolean;
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -100,7 +102,10 @@ export function FilterPicker({
           ?.getBoundingClientRect().bottom ?? 0;
       const above = rect.top - 16 - (head && rect.top - head > 180 ? head : 0);
       const up = below < Math.min(300, menu.scrollHeight + 2) && above > below;
-      const width = Math.min(Math.max(264, rect.width), window.innerWidth - 24);
+      const width = Math.min(
+        Math.max(searchable ? 264 : 192, rect.width),
+        window.innerWidth - 24,
+      );
       Object.assign(menu.style, {
         position: 'fixed',
         margin: '0',
@@ -126,7 +131,7 @@ export function FilterPicker({
       window.removeEventListener('scroll', reposition, true);
       if (menu.isConnected) menu.hidePopover();
     };
-  }, [open]);
+  }, [open, searchable]);
   function show() {
     setOpen(true);
     highlight(
@@ -171,6 +176,7 @@ export function FilterPicker({
         ref={input}
         disabled={disabled}
         aria-required={required || undefined}
+        readOnly={!searchable}
         spellCheck={false}
         type="text"
         role="combobox"
@@ -179,16 +185,19 @@ export function FilterPicker({
         title={open ? undefined : (selected?.name ?? allLabel)}
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
-        aria-autocomplete="list"
+        aria-autocomplete={searchable ? 'list' : 'none'}
         aria-activedescendant={
           open && active >= 0 ? listId + '-' + active : undefined
         }
         placeholder={open ? 'Buscar ' + noun + '…' : allLabel}
         value={
-          open ? query : (selected?.name ?? (value ? 'Sin identificar' : ''))
+          open && searchable
+            ? query
+            : (selected?.name ?? (value ? 'Sin identificar' : ''))
         }
         onClick={() => {
           if (!open) show();
+          else if (!searchable) close();
         }}
         onChange={e => {
           if (!open) show();
@@ -197,6 +206,7 @@ export function FilterPicker({
         }}
         onKeyDown={e => {
           if (
+            searchable &&
             !open &&
             value &&
             e.key.length === 1 &&
@@ -218,6 +228,7 @@ export function FilterPicker({
             return;
           }
           if (
+            (!searchable && e.key === ' ') ||
             e.key === 'Enter' ||
             e.key === 'ArrowDown' ||
             e.key === 'ArrowUp'
@@ -228,7 +239,8 @@ export function FilterPicker({
               return;
             }
             if (!filtered.length) return;
-            if (e.key === 'Enter') select(filtered[active].key);
+            if (e.key === 'Enter' || e.key === ' ')
+              select(filtered[active].key);
             else
               highlight(
                 (active + (e.key === 'ArrowDown' ? 1 : -1) + filtered.length) %

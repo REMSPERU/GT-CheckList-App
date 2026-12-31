@@ -240,8 +240,22 @@ function checklistResponseQuery<Columns extends string>(
 ) {
   let query = supabase
     .from('checklist_response')
-    .select(columns, { count: 'exact' })
-    .order('submitted_at', { ascending: false })
+    .select(columns, { count: 'exact' });
+  if (filters.order === 'az' || filters.order === 'za')
+    query = query.order('equipo_codigo', {
+      ascending: filters.order === 'az',
+      nullsFirst: false,
+    });
+  if (filters.order === 'asc' || filters.order === 'desc')
+    query = query.order('response_percentage', {
+      ascending: filters.order === 'asc',
+      nullsFirst: false,
+    });
+  query = query
+    .order('submitted_at', {
+      ascending: filters.order === 'oldest',
+      nullsFirst: false,
+    })
     .order('id', { ascending: false });
 
   if (filters.assetId) {
@@ -296,6 +310,8 @@ export interface PropertyResponseFilters {
   search: string;
   technician: string;
   category?: string;
+  order?: string;
+  equipmentType?: string;
   day?: string;
   hour?: number | null;
   from: string;
@@ -304,7 +320,21 @@ export interface PropertyResponseFilters {
   photos: boolean;
 }
 
+export interface RepeatSignal {
+  building: string;
+  site: string;
+  equipo_id: string;
+  code: string;
+  topic: string;
+  n: number;
+  kind: string;
+  episode: number;
+  previous_recovery: string | null;
+  events: { at: string; id: string; note: string | null; recovered: boolean }[];
+}
 interface PropertyResponsePage {
+  repeats?: RepeatSignal[];
+  equipmentTypes?: { id: string; name: string }[];
   total: number;
   photoCount: number;
   firstAt: string | null;
@@ -368,6 +398,9 @@ export function listPropertyResponses(
       p_search: filters.search.trim() || null,
       p_technician: filters.technician || null,
       p_category: filters.category || null,
+      p_order: filters.order || 'recent',
+      p_type: filters.equipmentType || null,
+      p_repeats: true,
       p_day: filters.day || null,
       p_hour: filters.hour ?? null,
       p_from: filters.from || null,
