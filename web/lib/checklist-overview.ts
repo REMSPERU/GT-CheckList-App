@@ -75,6 +75,7 @@ export type SystemSlot = VrfObligation & {
   period_start: string;
 };
 interface Breakdown {
+  windows?: ChecklistWindow[];
   systems?: SystemSlot[];
   name: string;
   counts: Counts;
@@ -115,6 +116,7 @@ export function summarizeChecklists(rows: ChecklistWindow[]) {
       sub = { name: row.category, counts: empty() };
       parent.children.set(row.category, sub);
     }
+    (sub.windows ??= []).push(row);
     if (row.vrf_systems?.length) {
       const list = (sub.systems ??= []);
       for (const system of row.vrf_systems) {
