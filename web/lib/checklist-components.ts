@@ -1,3 +1,4 @@
+import { isRetiredAsset } from './asset-status';
 import type {
   AdminEquipmentTypeRow,
   AdminChecklistAnswerItem,
@@ -45,7 +46,7 @@ export function propertyChecklistGroups(
   types: AdminEquipmentTypeRow[],
 ) {
   const names = new Map(types.map(type => [type.id, type]));
-  const active = assets.filter(a => a.estatus?.toUpperCase() !== 'INACTIVO');
+  const active = assets.filter(a => !isRetiredAsset(a.estatus));
   const byId = new Map(active.map(asset => [asset.id, asset]));
   const parents = new Set(
     active

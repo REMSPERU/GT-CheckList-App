@@ -1,3 +1,4 @@
+import { isRetiredAsset } from '@/lib/asset-status';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export interface DBEquipo {
@@ -7,6 +8,7 @@ export interface DBEquipo {
   codigo: string | null;
   ubicacion: string | null;
   detalle_ubicacion: string | null;
+  equipment_detail?: Record<string, unknown> | null;
   estatus: string | null;
 }
 
@@ -14,24 +16,29 @@ export async function fetchAllPropertyEquipos(
   supabase: SupabaseClient,
   propertyId: string,
   signal?: AbortSignal,
+  typeId?: string,
 ): Promise<DBEquipo[]> {
-  let allEquipos: DBEquipo[] = [];
-  let page = 0;
+  const allEquipos: DBEquipo[] = [];
+  let cursor: string | undefined;
   const pageSize = 1000;
 
   while (true) {
-    const from = page * pageSize;
-    const to = from + pageSize - 1;
-
-    const query = supabase
-      .from('equipos')
-      .select(
-        'id, id_equipamento, codigo, ubicacion, detalle_ubicacion, estatus, checklist_parent_id',
-      )
-      .order('id')
+    const table = supabase.from('equipos');
+    const selection = typeId
+      ? table.select(
+          'id, id_equipamento, codigo, ubicacion, detalle_ubicacion, estatus, checklist_parent_id, equipment_detail',
+        )
+      : table.select(
+          'id, id_equipamento, codigo, ubicacion, detalle_ubicacion, estatus, checklist_parent_id',
+        );
+    const query = selection
       .eq('id_property', propertyId)
-      .range(from, to);
+      .order('id')
+      .limit(pageSize);
 
+    if (typeId)
+      query.eq('id_equipamento', typeId).is('checklist_parent_id', null);
+    if (cursor) query.gt('id', cursor);
     if (signal) query.abortSignal(signal);
     const { data, error } = await query;
     if (error) throw error;
@@ -40,13 +47,11 @@ export async function fetchAllPropertyEquipos(
       break;
     }
 
-    allEquipos = allEquipos.concat(data as DBEquipo[]);
-
-    if (data.length < pageSize) {
-      break;
-    }
-
-    page++;
+    const rows: DBEquipo[] = data;
+    allEquipos.push(...rows.filter(row => !isRetiredAsset(row.estatus)));
+    // Advance by the raw page even when it contains only retired assets.
+    if (rows.length < pageSize) break;
+    cursor = rows[rows.length - 1].id;
   }
 
   return allEquipos;
