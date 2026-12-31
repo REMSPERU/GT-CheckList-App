@@ -526,11 +526,7 @@ export function Global({
                             .map(([site, arr]) => (
                               <div
                                 key={site}
-                                className={
-                                  isVrf(name) && sub === site
-                                    ? s.openSite
-                                    : undefined
-                                }>
+                                className={sub === site ? s.openSite : undefined}>
                                 <div className={s.siteLine}>
                                   {check(arr, site)}
                                   <button

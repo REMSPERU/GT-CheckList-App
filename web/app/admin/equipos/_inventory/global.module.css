@@ -479,7 +479,7 @@
 .openSite .siteLine button span {
   background: #d7e8e3;
 }
-.openSite .vrf {
+.openSite > :is(.vrf, .assets) {
   margin: 12px 16px 0 46px;
 }
 .vrf {
@@ -571,7 +571,7 @@
   background: #f3f6f8;
 }
 @container (max-width: 690px) {
-  .openSite .vrf {
+  .openSite > :is(.vrf, .assets) {
     margin: 8px 6px 0 12px;
   }
   .vrfRow,
