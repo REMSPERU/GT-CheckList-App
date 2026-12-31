@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { ChevronRight, ArrowUpRight } from 'lucide-react';
 import { RequestStatus } from '@/components/ui/request-status';
 import { systemReference } from '../sistemas/identity';
@@ -43,7 +43,7 @@ async function readGroups(scope: Scope, groups: Group[], signal: AbortSignal) {
         (!scope.q && !scope.missing.length && !scope.lookup),
     );
   if (unassigned.length)
-    rows.push({ id: '', label: 'Sin asignar', items: unassigned });
+    rows.push({ id: '', label: 'Unidades sin asignar', items: unassigned });
   if (assets.size)
     rows.push({
       id: '',
@@ -109,19 +109,30 @@ export function VrfGroups({
   const count = rows.filter(r => r.id).length;
   return (
     <div className={s.vrf}>
-      <div className={s.vrfTop}>
-        <span>{count === 1 ? '1 sistema' : count + ' sistemas'}</span>
-        {manage && (
-          <Link href={href}>
-            Gestionar sistemas <ArrowUpRight size={14} />
-          </Link>
-        )}
-      </div>
-      {rows.map(({ id, label, items }) => {
+      {(count > 0 || manage) && (
+        <div className={s.vrfTop}>
+          <span>
+            {count
+              ? count === 1
+                ? '1 sistema'
+                : count + ' sistemas'
+              : 'Sin sistemas registrados'}
+          </span>
+          {manage && (
+            <Link href={href}>
+              Gestionar sistemas <ArrowUpRight size={14} />
+            </Link>
+          )}
+        </div>
+      )}
+      {rows.map(({ id, label, items }, index) => {
         const open = active === label;
         return (
-          <div key={label}>
-            <div className={s.vrfRow}>
+          <Fragment key={label}>
+            {index === count && count > 0 && (
+              <div className={s.vrfTop}>Fuera de los sistemas</div>
+            )}
+            <div className={s.vrfRow} data-system={!!id}>
               {check(items, label)}
               <button
                 type="button"
@@ -147,8 +158,10 @@ export function VrfGroups({
                 </Link>
               )}
             </div>
-            {open && render(items, page, go)}
-          </div>
+            {open && (
+              <div className={s.unitList}>{render(items, page, go)}</div>
+            )}
+          </Fragment>
         );
       })}
     </div>

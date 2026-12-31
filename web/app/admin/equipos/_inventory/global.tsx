@@ -524,7 +524,13 @@ export function Global({
                           {Array.from(parts)
                             .slice(start, start + 6)
                             .map(([site, arr]) => (
-                              <div key={site}>
+                              <div
+                                key={site}
+                                className={
+                                  isVrf(name) && sub === site
+                                    ? s.openSite
+                                    : undefined
+                                }>
                                 <div className={s.siteLine}>
                                   {check(arr, site)}
                                   <button
