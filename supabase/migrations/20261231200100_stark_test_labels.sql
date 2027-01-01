@@ -1,3 +1,4 @@
+begin;
 -- The copied assets keep their IDs, technical data, links and audit history.
 -- Only the original property can claim a label copied into the Stark test set.
 set local lock_timeout = '4s';
@@ -46,3 +47,4 @@ where l.ambiguous and l.equipment_id is not null
 delete from public.equipment_qr_labels l
 where l.equipment_id is null and l.ambiguous and l.code in (select copied from stark_test_labels)
   and exists (select from public.equipment_qr_labels x where x.code=l.code and not x.ambiguous);
+commit;

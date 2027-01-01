@@ -1,3 +1,4 @@
+begin;
 -- A label outlives edits and retirement. Keep tombstones on hard delete.
 lock table public.equipos in share row exclusive mode;
 create table public.equipment_qr_labels (
@@ -81,3 +82,4 @@ begin
    ) e),$new$);
 end $$;
 notify pgrst,'reload schema';
+commit;
