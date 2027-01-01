@@ -270,7 +270,7 @@ function RecordDetails({
       <dt>QR verificado</dt>
       <dd>
         {limaTimestamp(verification.qrScannedAt)}
-        {verification.qrCode && ' · ' + verification.qrCode}
+        {verification.qrCode && !/^GEMA-[A-F0-9]{32}$/i.test(verification.qrCode) && ' · ' + verification.qrCode}
       </dd>
     </div>
   ) : null;

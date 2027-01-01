@@ -1,4 +1,5 @@
 'use client';
+import { equipmentQr } from '@/lib/equipment-qr';
 import { useState, useEffect, useRef, useMemo, useId } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
@@ -777,13 +778,13 @@ function Qr({ asset: e }: { asset: Asset }) {
         title="Ampliar QR"
         onClick={() => toggle(true)}
         aria-haspopup="dialog">
-        <QRCode value={e.codigo} size={84} level="M" />
+        <QRCode value={equipmentQr(e.id, e.codigo)} size={84} level="M" />
       </button>
-      {large && <Zoom code={e.codigo} close={() => toggle(false)} />}
+      {large && <Zoom id={e.id} code={e.codigo} close={() => toggle(false)} />}
     </>
   );
 }
-function Zoom({ code, close }: { code: string; close: () => void }) {
+function Zoom({ id, code, close }: { id: string; code: string; close: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -802,7 +803,7 @@ function Zoom({ code, close }: { code: string; close: () => void }) {
           <X size={18} />
         </button>
       </div>
-      <QRCode value={code} size={228} level="M" />
+      <QRCode value={equipmentQr(id, code)} size={228} level="M" />
       <button
         className={s.primary}
         onClick={() => {
