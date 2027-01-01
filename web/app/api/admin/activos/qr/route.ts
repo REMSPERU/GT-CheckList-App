@@ -1,3 +1,4 @@
+import { equipmentQr, permanentQrEnabled } from '@/lib/equipment-qr';
 import { PDFDocument, loadImage, type SKRSContext2D } from '@napi-rs/canvas';
 import { preparePdfFonts, checkPdfText } from '@/lib/pdf-fonts';
 import type { NextRequest } from 'next/server';
@@ -14,7 +15,7 @@ const schema = z.object({
   labels: z
     .array(
       z.object({
-        id: z.guid().optional(),
+        id: z.guid(),
         value: z.string().min(1).max(150),
         code: z.array(line).max(16),
         lines: z.array(line).max(60),
@@ -91,7 +92,10 @@ async function render({
         ctx.restore();
       }
       const symbol = qrcode(0, logo === 'none' ? 'M' : 'H');
-      symbol.addData(entry.value);
+      symbol.addData(
+        equipmentQr(entry.id, entry.value),
+        permanentQrEnabled ? 'Alphanumeric' : 'Byte',
+      );
       symbol.make();
       const count = symbol.getModuleCount(),
         step = edge / count;

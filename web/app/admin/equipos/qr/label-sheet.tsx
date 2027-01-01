@@ -1,3 +1,4 @@
+import { equipmentQr } from '@/lib/equipment-qr';
 import { memo } from 'react';
 import Image from 'next/image';
 import QRCode from 'react-qr-code';
@@ -101,7 +102,7 @@ export function planLabels(
   const minimum = Math.max(
     18.25,
     ...items.map(
-      a => Math.ceil(Math.sqrt(a.codigo.length * 8 * (logo ? 4 : 2))) * 0.55,
+      a => Math.ceil(Math.sqrt(equipmentQr(a.id, a.codigo).length * 8 * (logo ? 4 : 2))) * 0.55,
     ),
   );
   const maxRows = Math.max(
@@ -163,7 +164,7 @@ export function Sheet({
                   height: unit(edge),
                   marginBlock: unit((edge * 4) / 21),
                 }}>
-                <SymbolQr value={item.codigo} logo={config.showLogo} />
+                <SymbolQr value={equipmentQr(item.id, item.codigo)} logo={config.showLogo} />
                 {config.showLogo && (
                   <span
                     className={s.brand}

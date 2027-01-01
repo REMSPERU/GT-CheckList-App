@@ -2,6 +2,21 @@
 
 Revisión del 30/12/2026. Referencias locales del repositorio, sin verificar qué versión está instalada en cada teléfono. Actualizar esta lista al modificar inventario, checklists, permisos o cierres. Para cerrar un pendiente, anotar la versión móvil, la prueba realizada y el resultado.
 
+## QR permanente · transición
+
+- Con la emisión permanente activada, la ficha, las hojas y el PDF imprimen `GEMA-` seguido del UUID del activo sin guiones y en mayúsculas. El texto debajo sigue mostrando el código de inventario. Un cambio de código no requiere cambiar el QR permanente.
+- La migración `20261231200000_permanent_equipment_qr.sql` conserva los códigos de inventario actuales y anteriores recuperables. Impide reasignarlos a otro ID. El técnico descarga las equivalencias junto con sus equipos. La app las consulta también sin red y valida la identidad de la unidad o de su padre permitido.
+- Pruebas del 31/12/2026 con SQLite local sobre 48,091 filas. Se comprobaron 48,822 equivalencias únicas, incluidas 774 anteriores. Revisar 16 códigos ambiguos de la copia local antes de reetiquetar. No trasladar estas cifras a producción.
+- Repetir con `node scripts/qa/permanent-equipment-qr.cjs` en el proyecto móvil y `scripts/local/permanent-equipment-qr.sql` en la base local de pruebas. El SQL usa transacciones con reversión.
+- Samsung SM-A245M con GEMA Dev, 31/12/2026. Tras sincronizar Leuro se probaron con la cámara las etiquetas anterior y permanente de LEU-FACO-048, ambas con conexión y con el simulador sin conexión. Las cuatro abrieron el mismo activo. Tras reconectar, el formulario mostró QR verificado y bloqueó el segundo registro de la quincena del 16 al 31. Sin envíos nuevos. El envío sin red se probó después con el 057.
+- Samsung SM-A245M, GEMA Dev, 01/01/2027. Con la fecha del simulador en 31/12/2026 se escaneó LEU-FACO-057 con logo y se guardó sin conexión a GEMA. El teléfono impidió repetir y el servidor local seguía sin registros. Tras reconectar se validaron un solo envío, la quincena del 16 al 31, seis preguntas, una foto en Storage y la coincidencia del ID y el QR verificado. Se procesó un segundo ciclo sin duplicar.
+- Etiquetas de prueba generadas con el motor PDF. El QR del 057 sin logo (M, versión 2) y con logo (H, versión 4) se decodificaron al mismo valor. GEMA conserva equivalencias, no confirma la impresión física.
+- Split LEU-SP-001 en el mismo Samsung sin conexión a GEMA. El QR del conjunto abrió ambos formularios con QR verificado. Los QR individuales identificaron al condensador CND y al evaporador EVP. Se corrigieron la frecuencia de la ficha para respetar la programación diaria de Leuro y la consulta de preguntas y excepciones sin red. No se enviaron respuestas del split. Se restauraron hora real y conexión.
+- La migración de Torre Stark cambia únicamente el código de 13 copias de prueba a STARK-QA-001 hasta STARK-QA-013. No usar en pruebas etiquetas de otros inmuebles. Para comprobar los conflictos tras migrar, consultar equipment_qr_labels con ambiguous y equipment_id no nulo. El historial conserva los códigos copiados.
+- Antes de migrar ejecutar `scripts/local/check-equipment-qr.sql` en destino (solo lectura). Revisar códigos ambiguos, cuartos y conflictos con el prefijo reservado. No asumir que una etiqueta se imprimió solo porque existe en el catálogo.
+- Migrar la base antes de publicar clientes que consultan equivalencias. En compilaciones de producción mantener `NEXT_PUBLIC_PERMANENT_EQUIPMENT_QR` sin definir o en `false` para seguir emitiendo el código de inventario. En desarrollo se activa por defecto. Se decodificaron cinco PDF de prueba en cada modo.
+- Durante la transición mantener los códigos sin cambios. Probar actualización sobre la versión anterior con pendientes sin conexión, confirmar envío único, lectura de etiquetas físicas y sincronización del inventario en todos los dispositivos. Solo entonces recompilar la web con la variable en `true` y habilitar renombrados. Volver a `false` con otra compilación solo revierte la emisión. Conservar equivalencias y lector dual.
+
 ## Seguimiento
 
 Acuerdos de GT del 28/12 (21:12–25:59) y precisiones de Lenin del 30/12.
