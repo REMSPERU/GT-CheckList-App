@@ -16,6 +16,7 @@ export type Kind = { id: string; nombre: string; abreviatura: string };
 export type Asset = {
   id: string;
   codigo: string;
+  equipment_qr_labels?: { code: string }[];
   ubicacion: string;
   detalle_ubicacion: string | null;
   id_equipamento: string;
@@ -70,7 +71,7 @@ export async function inventory(
       const { data, error } = await db
         .from('equipos')
         .select(
-          'id,codigo,ubicacion,detalle_ubicacion,id_equipamento,estatus,marca:equipment_detail->>marca,modelo:equipment_detail->>modelo,marca_motor:equipment_detail->>marca_motor,modelo_motor:equipment_detail->>modelo_motor',
+          'id,codigo,equipment_qr_labels(code),ubicacion,detalle_ubicacion,id_equipamento,estatus,marca:equipment_detail->>marca,modelo:equipment_detail->>modelo,marca_motor:equipment_detail->>marca_motor,modelo_motor:equipment_detail->>modelo_motor',
         )
         .eq('id_property', property.id)
         .in('id_equipamento', ids)
@@ -405,7 +406,11 @@ export function nextEntry(
   const siteCode = db.property.code?.trim().toUpperCase();
   const prefix = siteCode && type ? siteCode + '-' + type + '-' : '';
   let last = 0;
-  for (const code of [...db.all.map(a => a.codigo), ...rows.map(r => r.code)]) {
+  const reserved = db.all.flatMap(asset => [
+    asset.codigo,
+    ...(asset.equipment_qr_labels ?? []).map(label => label.code),
+  ]);
+  for (const code of [...reserved, ...rows.map(r => r.code)]) {
     const c = code?.trim().toUpperCase();
     if (c?.startsWith(prefix)) {
       const n = Number(c.slice(prefix.length));
