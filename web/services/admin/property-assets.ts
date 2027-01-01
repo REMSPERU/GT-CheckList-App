@@ -16,7 +16,7 @@ export async function fetchAllPropertyEquipos(
   supabase: SupabaseClient,
   propertyId: string,
   signal?: AbortSignal,
-  typeId?: string,
+  typeId?: string | string[],
 ): Promise<DBEquipo[]> {
   const allEquipos: DBEquipo[] = [];
   let cursor: string | undefined;
@@ -36,8 +36,11 @@ export async function fetchAllPropertyEquipos(
       .order('id')
       .limit(pageSize);
 
-    if (typeId)
-      query.eq('id_equipamento', typeId).is('checklist_parent_id', null);
+    if (typeId) {
+      if (Array.isArray(typeId)) query.in('id_equipamento', typeId);
+      else query.eq('id_equipamento', typeId);
+      query.is('checklist_parent_id', null);
+    }
     if (cursor) query.gt('id', cursor);
     if (signal) query.abortSignal(signal);
     const { data, error } = await query;
