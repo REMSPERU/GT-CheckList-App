@@ -27,6 +27,7 @@ import {
   Building2,
 } from 'lucide-react';
 
+import { ventilationCatalog, matchesVentilation } from '@/lib/ventilation';
 import { usePropertyAssets } from '@/hooks/admin/use-property-assets';
 import { getSupabaseClient } from '@/lib/supabase-browser';
 import {
@@ -332,13 +333,14 @@ function PropertyDetailContent() {
       return [];
 
     // Map to count how many equipos of each equipment type exist in this property
+    const ventilation = ventilationCatalog(equipmentTypes);
     const typeCountMap = new Map<string, number>();
     roots.forEach(eq => {
       if (eq.id_equipamento) {
-        typeCountMap.set(
-          eq.id_equipamento,
-          (typeCountMap.get(eq.id_equipamento) || 0) + 1,
-        );
+        const id = ventilation.byId.has(eq.id_equipamento)
+          ? ventilation.primary.id
+          : eq.id_equipamento;
+        typeCountMap.set(id, (typeCountMap.get(id) || 0) + 1);
       }
     });
 
@@ -357,7 +359,8 @@ function PropertyDetailContent() {
         const activeTypes = typesUnderSystem
           .map(type => ({
             ...type,
-            nombre: categoryName(type.nombre),
+            ventilationFamily: type.id === ventilation.primary?.id,
+            nombre: type.id === ventilation.primary?.id ? 'Ventilación mecánica' : categoryName(type.nombre),
             count: typeCountMap.get(type.id) || 0,
           }))
           .filter(type => type.count > 0);
@@ -379,10 +382,11 @@ function PropertyDetailContent() {
 
   const filteredSystemsWithCounts = useMemo(() => {
     if (!typeSearch.trim()) return systemsWithCounts;
-    const query = typeSearch.toLowerCase();
+    const query = typeSearch.trim().toLowerCase();
     return systemsWithCounts
       .map(system => {
         const matchingTypes = system.types.filter(type =>
+          (type.ventilationFamily && matchesVentilation(query)) ||
           type.nombre.toLowerCase().includes(query) ||
           (type.abreviatura && type.abreviatura.toLowerCase().includes(query))
         );
@@ -762,7 +766,7 @@ function PropertyDetailContent() {
                                 />
                                 <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-transparent to-transparent" />
                                 <span className="absolute bottom-2.5 left-3 rounded-md bg-lime-300 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-[#061e1b] shadow-sm">
-                                  {type.abreviatura === 'VRF'
+                                  {type.ventilationFamily ? 'Por subrubro' : type.abreviatura === 'VRF'
                                     ? 'Por sistema'
                                     : type.frecuencia || 'Sin frecuencia'}
                                 </span>

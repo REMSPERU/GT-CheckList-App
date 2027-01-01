@@ -7,10 +7,13 @@ import {
   type DBEquipo,
 } from '@/services/admin/property-assets';
 
-export function usePropertyAssets(propertyId: string, typeId?: string) {
+export function usePropertyAssets(
+  propertyId: string,
+  typeId?: string | string[],
+) {
   const [inventory, setInventory] = useState<{
     propertyId: string;
-    typeId?: string;
+    typeId?: string | string[];
     equipos: DBEquipo[];
     error?: string;
   }>();

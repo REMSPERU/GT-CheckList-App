@@ -9,6 +9,9 @@ import {
   useState,
 } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
+import { isVentilation, ventilationCatalog } from '@/lib/ventilation';
+
 import { usePropertyAssets } from '@/hooks/admin/use-property-assets';
 import type { DBEquipo } from '@/services/admin/property-assets';
 import Image from 'next/image';
@@ -259,6 +262,10 @@ function getDynamicColumns(equipos: DBEquipo[]): DynamicColumn[] {
   }));
 }
 
+const VentilationInventory = dynamic(() => import('./ventilation-inventory'), {
+  loading: () => <p role="status" className="p-6 text-sm">Cargando ventilación mecánica…</p>,
+});
+
 function SpecialtyDetailContent() {
   const { propertyId, typeId } = useParams<{
     propertyId: string;
@@ -272,18 +279,19 @@ function SpecialtyDetailContent() {
       />
     );
   }
-  return <SpecialtyList />;
+  return <SpecialtyList key={propertyId + typeId} />;
 }
 
 function SpecialtyList() {
+  const [ventilation, setVentilation] = useState<ReturnType<typeof ventilationCatalog> | null>(null);
   const params = useParams<{ propertyId: string; typeId: string }>();
 
   const [property, setProperty] = useState<AdminPropertyRow | null>(null);
   const [equipmentType, setEquipmentType] =
     useState<AdminEquipmentTypeRow | null>(null);
   const { equipos, loadingAssets, assetError } = usePropertyAssets(
-    params.propertyId,
-    params.typeId,
+    equipmentType ? params.propertyId : '',
+    ventilation?.ids ?? params.typeId,
   );
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -416,6 +424,7 @@ function SpecialtyList() {
           throw new Error('No se encontró la especialidad solicitada');
         }
 
+        setVentilation(isVentilation(currentType) ? ventilationCatalog(typesRes) : null);
         setProperty(propRes);
         setEquipmentType({
           ...currentType,
@@ -489,7 +498,7 @@ function SpecialtyList() {
     }
   };
 
-  if (isLoading || loadingAssets) {
+  if (isLoading || (equipmentType && loadingAssets)) {
     return (
       <main className="grid gap-6 px-8 pb-8 pt-4 max-[640px]:px-[14px]">
         <div className="flex h-12 items-center">
@@ -527,6 +536,18 @@ function SpecialtyList() {
           {assetError || errorMessage || 'No se pudo cargar la especialidad'}
         </div>
       </main>
+    );
+  }
+
+  if (ventilation?.byId.has(params.typeId)) {
+    return (
+      <VentilationInventory
+        key={property.id}
+        kinds={ventilation.byId}
+        equipos={equipos}
+        name={property.name}
+        propertyId={property.id}
+      />
     );
   }
 
