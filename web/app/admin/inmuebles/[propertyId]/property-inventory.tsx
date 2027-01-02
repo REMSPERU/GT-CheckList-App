@@ -1,5 +1,6 @@
 'use client';
 
+import { normalizeSearchText as clean } from '@/utils/search';
 import { LoadingSpinner } from '@/components/ui/request-status';
 import { useMemo, useState } from 'react';
 import Image from 'next/image';
@@ -8,8 +9,6 @@ import { useSearchParams } from 'next/navigation';
 import { AssetLink } from './asset-link';
 
 import {
-  ArrowDownWideNarrow,
-  ArrowUpNarrowWide,
   Camera,
   ChevronRight,
   ChevronDown,
@@ -28,22 +27,17 @@ import {
 } from 'lucide-react';
 import type { AdminEquipmentTypeRow } from '@/types/admin';
 import type { DBEquipo } from '@/services/admin/property-assets';
-import { compareAssetLocation, locationText } from '@/lib/ubicacion';
+import { locationText } from '@/lib/ubicacion';
 import { ventilationCatalog, ventilationKind } from '@/lib/ventilation';
 import { SearchInput } from '@/components/ui/search-input';
-import { FilterPicker } from '@/components/admin/operation-subcategory-picker';
+import { OrderPicker } from '@/components/ui/order-picker';
+import { compareText, compareUnit } from '@/lib/ordering';
 import { familyTiles, type Group, type Kind } from './inventory-groups';
 import { names, hvacFamilies } from './inventory-labels';
 import { cover, catalogPhoto } from './equipment-cover';
 import s from './property-inventory.module.css';
 
-const clean = (v: string) =>
-  v
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
 const fmt = (n: number) => n.toLocaleString('en-US');
-const collator = new Intl.Collator('es', { numeric: true });
 function SpecialtyIcon({ group }: { group: Group }) {
   const name = clean(group.nombre);
   const Icon =
@@ -103,18 +97,6 @@ export function Picture({ kind, eager }: { kind: Kind; eager: boolean }) {
     />
   );
 }
-const typeOrder = [
-  { key: 'most', name: 'Más activos' },
-  { key: 'least', name: 'Menos activos' },
-  { key: 'az', name: 'Nombre de A a Z' },
-  { key: 'za', name: 'Nombre de Z a A' },
-];
-const assetOrder = [
-  { key: 'az', name: 'Código de A a Z' },
-  { key: 'za', name: 'Código de Z a A' },
-  { key: 'place', name: 'Ubicación ascendente' },
-  { key: 'placeDesc', name: 'Ubicación descendente' },
-];
 export function Order({
   units,
   value,
@@ -124,24 +106,14 @@ export function Order({
   value: string;
   change: (s: string) => void;
 }) {
-  const Icon =
-    value === 'az' || value === 'least' || value === 'place'
-      ? ArrowUpNarrowWide
-      : ArrowDownWideNarrow;
   return (
-    <div className={s.order} data-units={units || undefined}>
-      <Icon size={16} aria-hidden />
-      <FilterPicker
-        required
-        searchable={false}
-        options={units ? assetOrder : typeOrder}
-        value={value}
-        label={units ? 'Ordenar activos' : 'Ordenar tipos'}
-        noun="orden"
-        allLabel="Ordenar"
-        onChange={change}
-      />
-    </div>
+    <OrderPicker
+      className={s.order}
+      kind={units ? 'units' : 'types'}
+      value={value}
+      label={units ? 'Ordenar activos' : 'Ordenar tipos'}
+      onChange={change}
+    />
   );
 }
 export default function PropertyInventory({
@@ -227,19 +199,14 @@ export default function PropertyInventory({
             ].join(' '),
           ),
         };
-      })
-      .sort((a, b) => collator.compare(a.r.codigo ?? '', b.r.codigo ?? ''));
+      });
   }, [rows, types, displayCodes, ventilation]);
   const active = groups.find(g => g.id === selected) ?? groups[0];
   const tiles = useMemo(() => (active ? familyTiles(active) : []), [active]);
   const results = useMemo(() => {
     if (!needle) return [];
     const matches = index.filter(x => x.text.includes(needle));
-    if (unitSorting === 'za') matches.reverse();
-    if (unitSorting === 'place' || unitSorting === 'placeDesc')
-      matches.sort((a, b) =>
-        compareAssetLocation(a.r, b.r, unitSorting === 'placeDesc'),
-      );
+    matches.sort((a, b) => compareUnit(a.r, b.r, unitSorting));
     return matches;
   }, [index, needle, unitSorting]);
   const orderUnits = (
@@ -296,7 +263,7 @@ export default function PropertyInventory({
                 : 0;
           return (
             delta ||
-            collator.compare(a.nombre, b.nombre) * (sorting === 'za' ? -1 : 1)
+            compareText(a.nombre, b.nombre, sorting)
           );
         })
         .map((t, index) => {

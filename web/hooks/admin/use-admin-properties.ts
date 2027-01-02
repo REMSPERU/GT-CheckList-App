@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-
-import { useDebouncedValue } from './use-debounced-value';
+import { compareNumber, compareText } from '@/lib/ordering';
+import { useEffect, useMemo, useState } from 'react';
+import { useListFilters } from './use-list-filters';
 
 import { getSupabaseClient } from '@/lib/supabase-browser';
 import { listAdminEquipmentTypes } from '@/services/admin/equipment-types.service';
@@ -22,27 +21,7 @@ function readStatusParam(value: string | null): PropertyStatusFilter {
 }
 
 export function useAdminProperties() {
-  const searchParams = useSearchParams();
-  const router = useRouter();
-  const pathname = usePathname();
-  const initialSearch = searchParams.get('search') || '';
-  const lastKnownUrlSearchRef = useRef(initialSearch);
-
-  // Helper to update URL params
-  const updateUrlParams = useCallback(
-    (updates: Record<string, string | number | null>) => {
-      const params = new URLSearchParams(searchParams.toString());
-      Object.entries(updates).forEach(([key, value]) => {
-        if (value === null || value === '' || value === undefined) {
-          params.delete(key);
-        } else {
-          params.set(key, String(value));
-        }
-      });
-      router.replace(`${pathname}?${params.toString()}`, { scroll: false });
-    },
-    [pathname, router, searchParams],
-  );
+  const { searchParams, updateUrlParams, search, setSearch } = useListFilters();
 
   const [items, setItems] = useState<AdminPropertyRow[]>([]);
   const [operability, setOperability] = useState<
@@ -51,7 +30,6 @@ export function useAdminProperties() {
   const [indicatorsLoaded, setIndicatorsLoaded] = useState(false);
   const [operabilityUnavailable, setOperabilityUnavailable] = useState(false);
   const [operabilityOrder, setOperabilityOrder] = useState('desc');
-  const [search, setSearch] = useState(initialSearch);
   const status = readStatusParam(searchParams.get('status'));
   const equipmentTypeId = searchParams.get('eqType') || '';
   const [equipmentTypes, setEquipmentTypes] = useState<AdminEquipmentTypeRow[]>(
@@ -60,25 +38,6 @@ export function useAdminProperties() {
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [uploadingImageId, setUploadingImageId] = useState<string | null>(null);
-  const debouncedSearch = useDebouncedValue(search, 250);
-
-  // Only the editable search text needs a local copy while typing.
-  useEffect(() => {
-    const searchVal = searchParams.get('search') || '';
-    if (searchVal !== lastKnownUrlSearchRef.current) {
-      lastKnownUrlSearchRef.current = searchVal;
-      setSearch(searchVal);
-    }
-  }, [searchParams]);
-
-  // Synchronize debounced search text back to URL
-  useEffect(() => {
-    const urlSearch = searchParams.get('search') || '';
-    if (debouncedSearch !== urlSearch) {
-      lastKnownUrlSearchRef.current = debouncedSearch;
-      updateUrlParams({ search: debouncedSearch });
-    }
-  }, [debouncedSearch, searchParams, updateUrlParams]);
 
   // Load equipment types once on mount
   useEffect(() => {
@@ -139,14 +98,16 @@ export function useAdminProperties() {
         normalizeSearchText(value).includes(query),
       ),
     );
-    if (!operabilityOrder) return matches;
     return matches.sort((a, b) => {
-      const first = operability[a.id]?.percent;
-      const second = operability[b.id]?.percent;
-      if (first == null && second == null) return 0;
-      if (first == null) return 1;
-      if (second == null) return -1;
-      return operabilityOrder === 'asc' ? first - second : second - first;
+      const names = compareText(a.name, b.name, operabilityOrder);
+      if (operabilityOrder === 'az' || operabilityOrder === 'za') return names;
+      return (
+        compareNumber(
+          operability[a.id]?.percent,
+          operability[b.id]?.percent,
+          operabilityOrder === 'asc',
+        ) || names
+      );
     });
   }, [items, search, operability, operabilityOrder]);
 
@@ -210,7 +171,7 @@ export function useAdminProperties() {
     const newStatus = newProperty.is_active === false ? 'inactive' : 'active';
     if (status !== 'all' && newStatus !== status) return;
     setItems(prev =>
-      [newProperty, ...prev].sort((a, b) => a.name.localeCompare(b.name)),
+      [newProperty, ...prev].sort((a, b) => compareText(a.name, b.name, 'az')),
     );
   };
 
@@ -218,7 +179,7 @@ export function useAdminProperties() {
     setItems(prev =>
       prev
         .map(p => (p.id === updatedProperty.id ? updatedProperty : p))
-        .sort((a, b) => a.name.localeCompare(b.name)),
+        .sort((a, b) => compareText(a.name, b.name, 'az')),
     );
   };
 
