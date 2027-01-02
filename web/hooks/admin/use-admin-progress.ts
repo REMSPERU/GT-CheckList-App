@@ -1,42 +1,40 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
-import { fetchWithAuth } from '@/services/auth/auth.service';
+import { useEffect, useState } from 'react';
+import { request } from '@/modules/progress/repositories/request';
+
 import type { ProgressProject, ProgressViewer } from '@/types/progress';
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetchWithAuth(url, {
-    ...init,
-    headers: { 'Content-Type': 'application/json', ...init?.headers },
-  });
-  const body = await response.json();
-  if (!response.ok) throw new Error(body.error ?? 'Solicitud fallida');
-  return body as T;
-}
 export function useAdminProgress() {
   const [projects, setProjects] = useState<ProgressProject[]>([]);
   const [viewers, setViewers] = useState<ProgressViewer[]>([]);
   const [isLoading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const load = useCallback(async () => {
-    try {
-      setLoading(true);
-      const [p, v] = await Promise.all([
-        request<{ projects: ProgressProject[] }>(
-          '/api/admin/progress/projects',
-        ),
-        request<{ viewers: ProgressViewer[] }>('/api/admin/progress/viewers'),
-      ]);
-      setProjects(p.projects);
-      setViewers(v.viewers);
-      setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se pudo cargar');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
   useEffect(() => {
-    void load();
-  }, [load]);
+    const controller = new AbortController();
+    const { signal } = controller;
+    Promise.all([
+      request<{ projects: ProgressProject[] }>('/api/admin/progress/projects', {
+        signal,
+      }),
+      request<{ viewers: ProgressViewer[] }>('/api/admin/progress/viewers', {
+        signal,
+      }),
+    ])
+      .then(([p, v]) => {
+        if (signal.aborted) return;
+        setProjects(p.projects);
+        setViewers(v.viewers);
+      })
+      .catch((error: unknown) => {
+        if (!signal.aborted)
+          setError(
+            error instanceof Error ? error.message : 'No se pudo cargar',
+          );
+      })
+      .finally(() => {
+        if (!signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, []);
   const saveProject = async (input: Partial<ProgressProject>) => {
     const result = await request<{ project: ProgressProject }>(
       '/api/admin/progress/projects',

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { progressProjectSchema } from '@/schemas/progress.schema';
+import { progressProjectPatchSchema } from '@/schemas/progress.schema';
 import {
   deleteProgressProject,
   getProgressProject,
@@ -25,7 +25,7 @@ export async function GET(request: NextRequest, context: Context) {
 export async function PATCH(request: NextRequest, context: Context) {
   try {
     const { supabase, user } = await requireSuperAdminSession(request);
-    const input = progressProjectSchema.partial().parse(await request.json());
+    const input = progressProjectPatchSchema.parse(await request.json());
     return NextResponse.json({
       project: await updateProgressProject(
         supabase,
