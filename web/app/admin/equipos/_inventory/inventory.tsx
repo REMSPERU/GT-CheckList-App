@@ -1,4 +1,14 @@
 'use client';
+import { inventoryAccess } from '@/modules/inventory/domain/access';
+import { saveMovement } from '@/modules/inventory/repositories/movements';
+import { movementItems } from '@/modules/inventory/domain/movement';
+
+import {
+  status,
+  group,
+  filterHistory,
+} from '@/modules/inventory/domain/groups';
+
 import { LoadingPanel, RequestStatus } from '@/components/ui/request-status';
 import {
   useState,
@@ -12,7 +22,7 @@ import { useAdminSession } from '@/hooks/auth/use-admin-session';
 import dynamic from 'next/dynamic';
 import { EquipmentDetailLoading } from '@/components/admin/equipment-detail/loading';
 import { useSearchParams } from 'next/navigation';
-import { getSupabaseClient } from '@/lib/supabase-browser';
+
 import Link from 'next/link';
 import {
   Search,
@@ -28,7 +38,7 @@ import {
   X,
   Check,
 } from 'lucide-react';
-import { FilterPicker } from '@/components/admin/operation-subcategory-picker';
+import { FilterPicker } from '@/components/ui/filter-picker';
 import { HistoryPager } from '@/components/admin/history-controls';
 import { Journal, RecentMovements } from './journal';
 import { ExportPanel, inventory, type ExportSource } from './export-panel';
@@ -66,28 +76,11 @@ const statuses = [
   'Reactivadas',
   'Canceladas',
 ];
-function status(a: Asset) {
-  if (a.state === 'Programadas') return 'Programadas';
-  if (a.state === 'Bajas') return 'Ejecutadas';
-  return a.events?.[0]?.action === 'Reactivación'
-    ? 'Reactivadas'
-    : a.events?.length
-      ? 'Canceladas'
-      : '';
-}
 const fmt = (n: number) => n.toLocaleString('es-PE');
 const nice = (v: string) =>
   v.toLocaleLowerCase('es').replace(/\b\w/g, c => c.toUpperCase());
 const date = (v: string) =>
   v.slice(0, 10).split('-').reverse().join('/') + v.slice(10);
-const group = (rows: Group[], key: 'site' | 'cat' | 'type') => {
-  const map = new Map<string, number>();
-  for (const a of rows) map.set(a[key], (map.get(a[key]) || 0) + a.count);
-  return Array.from(map, ([name, count]) => ({ name, key: name, count })).sort(
-    (a, b) => b.count - a.count || a.name.localeCompare(b.name, 'es'),
-  );
-};
-
 export default function Page() {
   return (
     <Suspense>
@@ -188,7 +181,7 @@ function Workspace({
   const params = useSearchParams();
   const { user, initialInventory, initialJournal, clearInventory } =
     useAdminSession();
-  const auditor = user?.role === 'AUDITOR';
+  const { limited, canRetire } = inventoryAccess(user?.role);
   const [initialSites] = useState(() =>
     (params.get('properties') || params.get('property') || '')
       .split(',')
@@ -227,10 +220,10 @@ function Workspace({
     }>(),
     [error, setError] = useState(''),
     [state, setState] = useState(
-      !auditor && params.get('tab') === 'historial'
+      !limited && params.get('tab') === 'historial'
         ? 'Historial'
         : params.get('tab') === 'bajas' ||
-            (auditor &&
+            (limited &&
               (params.get('tab') === 'inactivos' ||
                 params.get('status') === 'INACTIVO'))
           ? 'Bajas'
@@ -239,13 +232,13 @@ function Workspace({
     [cat, setCat] = useState(''),
     [type, setType] = useState(''),
     [q, setQ] = useState(
-      params.get('buscar') || (auditor ? params.get('search') : '') || '',
+      params.get('buscar') || (limited ? params.get('search') : '') || '',
     ),
     [page, setPage] = useState(0),
     [batch, setBatch] = useState<Asset[]>([]),
     [actor, setActor] = useState(actorName),
     [msg, setMsg] = useState('');
-  const movement = params.get('movimiento');
+  const movement = canRetire ? params.get('movimiento') : null;
   const [prepared, setPrepared] =
     useState<Awaited<ReturnType<typeof prepareMovement>>>();
   const [failure, setFailure] = useState('');
@@ -253,7 +246,7 @@ function Workspace({
   useEffect(() => {
     if (!version) return;
     const ctrl = new AbortController();
-    overview('', [], ctrl.signal, '', auditor)
+    overview('', [], ctrl.signal, '', limited)
       .then(next => {
         if (!ctrl.signal.aborted) setData(next);
       })
@@ -262,12 +255,12 @@ function Workspace({
           setError('No se pudo actualizar el inventario.');
       });
     return () => ctrl.abort();
-  }, [auditor, version]);
+  }, [limited, version]);
   const needCatalog = state !== 'Historial' && !data;
   useEffect(() => {
     if (!batch.length) return;
     const ctrl = new AbortController();
-    prepareMovement(batch, ctrl.signal, auditor)
+    prepareMovement(batch, ctrl.signal, limited)
       .then(result => {
         if (!ctrl.signal.aborted) setPrepared(result);
       })
@@ -280,7 +273,7 @@ function Workspace({
           );
       });
     return () => ctrl.abort();
-  }, [batch, auditor]);
+  }, [batch, limited]);
   function closeMovement() {
     setPrepared(undefined);
     setFailure('');
@@ -290,9 +283,9 @@ function Workspace({
     const c = new AbortController();
     if (!needCatalog) return;
     Promise.all([
-      overview('', [], c.signal, '', auditor),
+      overview('', [], c.signal, '', limited),
       !revision && movement
-        ? preflight([movement], c.signal, auditor)
+        ? preflight([movement], c.signal, limited)
         : Promise.resolve([]),
     ])
       .then(([result, assets]) => {
@@ -306,7 +299,7 @@ function Workspace({
           setMany([...new Set(selected.map(row => row.site))]);
         }
         const asset = assets.find(a => a.id === movement);
-        if (asset && (!auditor || asset.state === 'Vigentes'))
+        if (asset && (!limited || asset.state === 'Vigentes'))
           setBatch([asset]);
         else if (movement && !revision)
           setMsg('Este activo no está disponible para dar de baja.');
@@ -320,7 +313,7 @@ function Workspace({
           );
       });
     return () => c.abort();
-  }, [revision, movement, needCatalog, auditor, actorName, initialSites]);
+  }, [revision, movement, needCatalog, limited, actorName, initialSites]);
   const searchKey = JSON.stringify([
     q.trim(),
     missing,
@@ -335,7 +328,7 @@ function Workspace({
     if (!searching || journal) return;
     const ctrl = new AbortController();
     const timer = setTimeout(() => {
-      const request = overview(q.trim(), missing, ctrl.signal, '', auditor);
+      const request = overview(q.trim(), missing, ctrl.signal, '', limited);
       request
         .then(result => {
           if (!ctrl.signal.aborted) found({ key: searchKey, result });
@@ -349,7 +342,7 @@ function Workspace({
       clearTimeout(timer);
       ctrl.abort();
     };
-  }, [q, missing, searchKey, searching, journal, auditor, state]);
+  }, [q, missing, searchKey, searching, journal, limited, state]);
   const result = searching
     ? searchResult?.key === searchKey
       ? searchResult.result
@@ -389,37 +382,17 @@ function Workspace({
     };
   }, [cat, type, many, result]);
   const scope: Scope = useMemo(
-    () => ({ groups: current, q: q.trim(), missing, auditor }),
-    [current, q, missing, auditor],
+    () => ({ groups: current, q: q.trim(), missing, limited }),
+    [current, q, missing, limited],
   );
-  const tabs = states.filter(tab => !auditor || tab !== 'Historial');
+  const tabs = states.filter(tab => !limited || tab !== 'Historial');
   const counts = [total(current), records.length];
   const options = (arr: (string | undefined)[]) =>
     Array.from(new Set(arr.filter((x): x is string => !!x)))
       .sort()
       .map(name => ({ name, key: name, count: 1 }));
   const log = useMemo(
-    () =>
-      records
-        .filter(a => {
-          const e = a.events?.[0],
-            day = e?.date.slice(0, 10);
-          return (
-            (!from || (day && day >= from)) &&
-            (!to || (day && day <= to)) &&
-            (!person || e?.actor === person) &&
-            (!reason || e?.reason === reason)
-          );
-        })
-        .sort(
-          (a, b) =>
-            (b.events?.[0]?.date || '').localeCompare(
-              a.events?.[0]?.date || '',
-            ) ||
-            (b.events?.[0]?.timestamp || '').localeCompare(
-              a.events?.[0]?.timestamp || '',
-            ),
-        ),
+    () => filterHistory(records, { from, to, person, reason }),
     [records, from, to, person, reason],
   );
   const rows = phase === 'Todas' ? log : log.filter(a => status(a) === phase);
@@ -432,7 +405,7 @@ function Workspace({
     ...(history ? [from, to, reason, person] : []),
   ].filter(Boolean).length;
   const action = 'Dar de baja',
-    canAct = !history;
+    canAct = canRetire && !history;
   function reset() {
     setPage(0);
     setMsg('');
@@ -447,11 +420,11 @@ function Workspace({
     filterPerson('');
   }
   function open(list: Asset[]) {
-    if (auditor && list.length > 5000) {
+    if (limited && list.length > 5000) {
       setMsg('Selecciona hasta 5.000 activos por baja.');
       return;
     }
-    if (auditor && list.some(a => a.state !== 'Vigentes')) {
+    if (limited && list.some(a => a.state !== 'Vigentes')) {
       setMsg('Selecciona solo activos vigentes sin baja programada.');
       return;
     }
@@ -472,43 +445,14 @@ function Workspace({
     receipt?: File,
   ) {
     if (!prepared) throw Error('Actualiza el inventario.');
-    const items = prepared.inventory
-      .filter(a => ids.has(a.id))
-      .map(a => {
-        const r = replacements[a.id];
-        return {
-          id: a.id,
-          version: a.version,
-          previous: a.events?.[0]?.group,
-          replacement: r
-            ? { id: r.id, code: r.code, floor: r.floor, detail: r.detail }
-            : null,
-        };
-      });
-    const attachment = receipt
-      ? await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result).split(',')[1]);
-          reader.onerror = () =>
-            reject(new Error('No se pudo leer el archivo.'));
-          reader.readAsDataURL(receipt);
-        })
-      : undefined;
-    // El RPC valida el rol en la misma transacción y acepta la evidencia de 5 MB.
-    const { error } = await getSupabaseClient().rpc('gema_move_assets', {
-      cmd: { ...event, items, filename: receipt?.name, file: attachment },
-    });
-    if (error)
-      throw Error(
-        error.code === '23505'
-          ? 'Código o reemplazo repetido. Verifica la selección.'
-          : ['P0001', '42501'].includes(error.code)
-            ? error.message
-            : 'No se pudo completar el movimiento. Revisa los datos.',
-      );
+    await saveMovement(
+      event,
+      movementItems(prepared.inventory, ids, replacements),
+      receipt,
+    );
     const url = new URL(window.location.href);
     url.searchParams.delete('movimiento');
-    if (auditor) {
+    if (limited) {
       for (const key of ['inmueble', 'property', 'properties', 'status'])
         url.searchParams.delete(key);
     }
@@ -564,7 +508,7 @@ function Workspace({
     const href =
       '/admin/equipos/' + a.id + (history ? '?back=tab%3Dbajas' : '');
     return (
-      <div className={s.detail} data-assigned={auditor}>
+      <div className={s.detail} data-assigned={limited}>
         <div className={s.identity}>
           <span>{a.cat}</span>
           <h2>{a.code}</h2>
@@ -630,7 +574,7 @@ function Workspace({
             </>
           )}
         </dl>
-        {!auditor && (
+        {!limited && (
           <div className={s.events}>
             <RecentMovements
               key={a.id + version}
@@ -650,7 +594,7 @@ function Workspace({
             }}>
             <IdCard size={17} /> Ver ficha <ArrowRight size={14} />
           </Link>
-          {(!auditor || (a.state === 'Vigentes' && !history)) && (
+          {canRetire && (!limited || (a.state === 'Vigentes' && !history)) && (
             <button className={s.outline} onClick={() => open([a])}>
               {a.state === 'Bajas'
                 ? 'Reactivar'
@@ -669,7 +613,9 @@ function Workspace({
         {error ? (
           <div role="alert">
             <p>{error}</p>
-            <button onClick={() => window.location.reload()}>Volver a intentar</button>
+            <button onClick={() => window.location.reload()}>
+              Volver a intentar
+            </button>
           </div>
         ) : (
           <LoadingPanel>
@@ -749,7 +695,7 @@ function Workspace({
               setState(v);
               const url = new URL(window.location.href);
               url.searchParams.delete('movimiento');
-              if (auditor) {
+              if (limited) {
                 for (const key of [
                   'inmueble',
                   'property',
@@ -859,7 +805,7 @@ function Workspace({
                         'Todos los motivos',
                         filterReason,
                       )}
-                      {!auditor &&
+                      {!limited &&
                         pickField(
                           options(records.map(a => a.events?.[0]?.actor)),
                           person,
@@ -940,7 +886,7 @@ function Workspace({
                   {statuses
                     .filter(
                       v =>
-                        !auditor ||
+                        !limited ||
                         ['Todas', 'Ejecutadas', 'Programadas'].includes(v),
                     )
                     .map(v => (
@@ -978,7 +924,7 @@ function Workspace({
                     }>
                     <Download size={15} /> Exportar
                   </button>
-                  {!auditor && (
+                  {!limited && (
                     <button
                       onClick={() =>
                         open(rows.filter(a => marked.includes(a.id)))
@@ -1102,7 +1048,11 @@ function Workspace({
           }}
           onCancel={closeMovement}
           className="m-auto rounded-xl p-6 shadow-lg backdrop:bg-black/25">
-          {failure ? <p role="alert">{failure}</p> : <RequestStatus>Consultando activos…</RequestStatus>}
+          {failure ? (
+            <p role="alert">{failure}</p>
+          ) : (
+            <RequestStatus>Consultando activos…</RequestStatus>
+          )}
           <button className={s.outline} onClick={closeMovement}>
             {failure ? 'Cerrar' : 'Cancelar'}
           </button>
@@ -1110,7 +1060,7 @@ function Workspace({
       )}
       {prepared && (
         <Retirement
-          immediateOnly={auditor}
+          immediateOnly={limited}
           inventory={prepared.inventory}
           selected={prepared.selected}
           state={prepared.selected[0].state}

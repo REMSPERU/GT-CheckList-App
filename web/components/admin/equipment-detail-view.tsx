@@ -1,4 +1,6 @@
 'use client';
+import { assetPage } from '@/modules/inventory/repositories/queries';
+
 import { RequestStatus } from '@/components/ui/request-status';
 import { equipmentQr } from '@/lib/equipment-qr';
 import { useState, useEffect, useRef, useMemo, useId } from 'react';
@@ -93,18 +95,13 @@ function orderPeers(peers: Peer[]) {
 const PAGE_SIZE = 60;
 async function listPeers(property: string, type: string, signal: AbortSignal) {
   const load = async (start: number, size: number) => {
-    const { data, error, count } = await getSupabaseClient()
-      .from('equipos')
-      .select(
-        'id,codigo,ubicacion,detalle_ubicacion,estatus',
-        start === 0 ? { count: 'exact' } : {},
-      )
-      .eq('id_property', property)
-      .eq('id_equipamento', type)
-      .order('codigo')
-      .order('id')
-      .range(start, start + size - 1)
-      .abortSignal(signal);
+    const { data, error, count } = await assetPage(
+      property,
+      type,
+      start,
+      size,
+      signal,
+    );
     if (error) throw error;
     return { data, count };
   };
@@ -783,7 +780,15 @@ function Qr({ asset: e }: { asset: Asset }) {
     </>
   );
 }
-function Zoom({ id, code, close }: { id: string; code: string; close: () => void }) {
+function Zoom({
+  id,
+  code,
+  close,
+}: {
+  id: string;
+  code: string;
+  close: () => void;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -885,11 +890,13 @@ function ComponentResult({
         </>
       ) : (
         <span className={s.noResult}>
-          {latest === undefined
-            ? <RequestStatus>Consultando…</RequestStatus>
-            : latest === 'error'
-              ? 'No se pudo consultar el resultado'
-              : 'Sin checklist registrado'}
+          {latest === undefined ? (
+            <RequestStatus>Consultando…</RequestStatus>
+          ) : latest === 'error' ? (
+            'No se pudo consultar el resultado'
+          ) : (
+            'Sin checklist registrado'
+          )}
         </span>
       )}
     </div>
@@ -933,11 +940,13 @@ function Checks({
       </div>
       {!latest ? (
         <p className={s.empty}>
-          {checks === undefined
-            ? <RequestStatus>Consultando…</RequestStatus>
-            : checks
-              ? 'Sin checklists registrados'
-              : 'No se pudieron consultar los checklists.'}
+          {checks === undefined ? (
+            <RequestStatus>Consultando…</RequestStatus>
+          ) : checks ? (
+            'Sin checklists registrados'
+          ) : (
+            'No se pudieron consultar los checklists.'
+          )}
         </p>
       ) : (
         <>

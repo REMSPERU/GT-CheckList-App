@@ -1,3 +1,4 @@
+import { inventoryAccess } from '@/modules/inventory/domain/access';
 import { gunzipSync } from 'node:zlib';
 import { PassThrough } from 'node:stream';
 import { buffer } from 'node:stream/consumers';
@@ -441,7 +442,7 @@ const fail = (status: number) => new Response(null, { status, headers: cache });
 
 export async function POST(req: NextRequest) {
   const session = await requireWebSession(req).catch(() => null);
-  if (!session || !['SUPERADMIN', 'AUDITOR'].includes(session.user.role))
+  if (!session || !inventoryAccess(session.user.role).allowed)
     return fail(403);
   let report: Report;
   try {
@@ -458,7 +459,7 @@ export async function POST(req: NextRequest) {
     return fail(400);
   }
   let sites: Set<string> | undefined;
-  if (session.user.role === 'AUDITOR') {
+  if (inventoryAccess(session.user.role).limited) {
     if (report.title === 'Historial') return fail(403);
     const input = auditorRequest.safeParse(report);
     if (!input.success) return fail(400);

@@ -1,7 +1,7 @@
 'use client';
 
 import { SearchInput } from '@/components/ui/search-input';
-import { SearchableSelect } from '@/components/ui/searchable-select';
+import { SearchableSelect } from '@/components/ui/select-field';
 import { mapTipoLabel } from '@/lib/equipment-labels';
 import type { AdminEquipmentTypeRow, AdminPropertyRow } from '@/types/admin';
 

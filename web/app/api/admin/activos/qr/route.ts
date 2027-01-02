@@ -1,3 +1,4 @@
+import { inventoryAccess } from '@/modules/inventory/domain/access';
 import { equipmentQr, permanentQrEnabled } from '@/lib/equipment-qr';
 import { PDFDocument, loadImage, type SKRSContext2D } from '@napi-rs/canvas';
 import { preparePdfFonts, checkPdfText } from '@/lib/pdf-fonts';
@@ -156,7 +157,7 @@ async function render({
 }
 export async function POST(req: NextRequest) {
   const session = await requireWebSession(req).catch(() => null);
-  if (!session || !['SUPERADMIN', 'AUDITOR'].includes(session.user.role))
+  if (!session || !inventoryAccess(session.user.role).allowed)
     return new Response(null, { status: 403 });
   if (Number(req.headers.get('content-length')) > 1200000)
     return new Response(null, { status: 413 });
@@ -164,7 +165,7 @@ export async function POST(req: NextRequest) {
   if (!result.success) return new Response(null, { status: 400 });
   try {
     const file = await render(result.data);
-    if (session.user.role === 'AUDITOR') {
+    if (inventoryAccess(session.user.role).limited) {
       const { labels } = result.data;
       const ids = labels.map(label => label.id);
       if (ids.some(id => !id)) return new Response(null, { status: 400 });

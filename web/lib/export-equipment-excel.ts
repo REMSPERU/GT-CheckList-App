@@ -2,6 +2,29 @@ import type ExcelJS from 'exceljs';
 import type { AdminEquipmentExportRow } from '@/types/admin';
 import { mapTipoLabel } from '@/lib/equipment-labels';
 
+interface CircuitItem {
+  codigo?: string;
+  suministra?: string;
+}
+interface Breaker extends CircuitItem {
+  id?: string;
+  nombre?: string;
+  tipo?: string;
+  fases?: string;
+  amperaje?: string | number;
+  tipo_cable?: string;
+  diametro_cable?: string;
+  diferencial?: { existe?: boolean; amperaje?: string | number; fases?: string };
+}
+interface BreakerGroup extends Breaker {
+  prefijo?: string;
+  itms?: Breaker[];
+}
+interface CircuitGroup {
+  tipo?: string;
+  items?: CircuitItem[];
+}
+
 interface TechFieldConfig {
   key: string;
   label: string;
@@ -128,6 +151,7 @@ export async function exportEquipmentsToExcel(
   const ExcelJS = ExcelModule.default || ExcelModule;
 
   const workbook = new ExcelJS.Workbook();
+  if (filterSummary) workbook.subject = filterSummary;
   workbook.creator = 'GEMA App';
   workbook.created = new Date();
 
@@ -417,12 +441,12 @@ export async function exportEquipmentsToExcel(
 
       // Render ITGs & ITMs
       if (Array.isArray(detail.itgs)) {
-        detail.itgs.forEach((itg: any, itgIdx: number) => {
+        detail.itgs.forEach((itg: BreakerGroup, itgIdx: number) => {
           const itgLabel = itg.prefijo || `ITG-${itgIdx + 1}`;
           const itgFeed = itg.suministra || '-';
 
           if (Array.isArray(itg.itms) && itg.itms.length > 0) {
-            itg.itms.forEach((itm: any) => {
+            itg.itms.forEach((itm: Breaker) => {
               const row = detailSheet.getRow(compRowIndex);
               row.height = 20;
 
@@ -511,10 +535,10 @@ export async function exportEquipmentsToExcel(
 
       // Render Componentes list
       if (Array.isArray(detail.componentes)) {
-        detail.componentes.forEach((comp: any) => {
+        detail.componentes.forEach((comp: CircuitGroup) => {
           const compGroup = comp.tipo || 'Componente';
           if (Array.isArray(comp.items)) {
-            comp.items.forEach((item: any) => {
+            comp.items.forEach((item: CircuitItem) => {
               const row = detailSheet.getRow(compRowIndex);
               row.height = 20;
               const vals = [

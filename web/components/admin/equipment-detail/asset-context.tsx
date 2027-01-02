@@ -1,7 +1,12 @@
+import {
+  childAssets,
+  applicableSchedules,
+  scheduleOverrides,
+} from '@/modules/inventory/repositories/queries';
+
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ChevronDown, ArrowUpRight } from 'lucide-react';
-import { getSupabaseClient } from '@/lib/supabase-browser';
 import { questionLabel, componentLabel } from '@/lib/checklist-components';
 import { loadChecklistTemplate } from '@/services/admin/checklist-applicability.service';
 import { applicableWeightPercentages } from '@/utils/checklist-score';
@@ -49,15 +54,7 @@ function schedule(base: Timing, override?: Timing) {
     .join(' · ');
 }
 export async function checklistChildren(id: string, signal: AbortSignal) {
-  const db = getSupabaseClient();
-  const children = await db
-    .from('equipos')
-    .select(
-      'id,id_property,codigo,id_equipamento,checklist_excluded_question_ids,estatus,equipamentos(nombre)',
-    )
-    .eq('checklist_parent_id', id)
-    .order('codigo')
-    .abortSignal(signal);
+  const children = await childAssets(id, signal);
   if (children.error) throw children.error;
   return children.data;
 }
@@ -98,7 +95,6 @@ export function checklistTargets(
 }
 type Targets = ReturnType<typeof checklistTargets>;
 async function plan(asset: Asset, targets: Targets, signal: AbortSignal) {
-  const db = getSupabaseClient();
   const property = asset.id_property!;
   const date = new Intl.DateTimeFormat('sv-SE', {
     timeZone: 'America/Lima',
@@ -107,25 +103,8 @@ async function plan(asset: Asset, targets: Targets, signal: AbortSignal) {
   const ids = targets.map(t => t.id);
   const types = [...new Set(targets.map(t => t.id_equipamento))];
   const [rules, changes, templates] = await Promise.all([
-    db
-      .from('checklist_schedules')
-      .select(
-        'id,equipo_id,equipamento_id,frequency,window_start,window_end,work_days,occurrences_per_day',
-      )
-      .eq('property_id', property)
-      .in('equipamento_id', types)
-      .eq('is_active', true)
-      .or('start_date.is.null,start_date.lte.' + date)
-      .or('end_date.is.null,end_date.gte.' + date)
-      .order('start_date', { ascending: false, nullsFirst: false })
-      .abortSignal(signal),
-    db
-      .from('current_checklist_schedule_overrides')
-      .select(
-        'schedule_id,equipo_id,frequency,window_start,window_end,work_days',
-      )
-      .in('equipo_id', ids)
-      .abortSignal(signal),
+    applicableSchedules(property, types, date, signal),
+    scheduleOverrides(ids, signal),
     Promise.all(
       types.map(
         async type =>

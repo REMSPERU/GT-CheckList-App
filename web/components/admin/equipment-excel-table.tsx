@@ -17,7 +17,7 @@ export interface EquipmentTableRowData {
   ubicacion: string | null;
   detalle_ubicacion: string | null;
   estatus: string | null;
-  equipment_detail?: any;
+  equipment_detail?: Record<string, unknown> | null;
 }
 
 interface EquipmentExcelTableProps {

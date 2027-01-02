@@ -1,16 +1,11 @@
+import { normalizeSearchText as clean } from '@/utils/search';
+import { LocationSelect } from '@/components/admin/location-select';
 import { RequestStatus } from '@/components/ui/request-status';
 import { locationText, overview, collect } from './catalog';
 import { useState, useMemo, useEffect } from 'react';
 import { Search, Plus, ChevronRight, ChevronLeft } from 'lucide-react';
-import { UBICACION_OPTIONS } from '@/lib/ubicacion';
 import type { Asset } from './types';
 import s from './retirement.module.css';
-const clean = (x: string) =>
-  x
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim();
 export function Replacement({
   target,
   exclude,
@@ -123,17 +118,7 @@ export function Replacement({
           {taken && <small role="alert">Ese código ya está registrado.</small>}
           <label>
             Ubicación
-            <select value={floor} onChange={e => place(e.target.value)}>
-              <option value="">Sin ubicación</option>
-              {floor && !UBICACION_OPTIONS.some(a => a.value === floor) && (
-                <option value={floor}>{locationText(floor, null)}</option>
-              )}
-              {UBICACION_OPTIONS.map(a => (
-                <option value={a.value} key={a.value}>
-                  {a.label}
-                </option>
-              ))}
-            </select>
+            <LocationSelect value={floor} onChange={place} />
           </label>
           <label>
             Detalle de ubicación
