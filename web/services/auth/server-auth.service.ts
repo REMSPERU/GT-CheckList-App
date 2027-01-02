@@ -67,6 +67,7 @@ export function createServiceRoleSupabaseClient() {
 
 export async function requireWebSession(
   request: NextRequest,
+  choose?: 'AUDITOR' | 'SUPERADMIN' | 'SUPERVISOR',
 ): Promise<SuperAdminSession> {
   const accessToken = getBearerToken(request);
   if (!accessToken) throw new Error('UNAUTHENTICATED');
@@ -86,7 +87,8 @@ export async function requireWebSession(
   ) as {
     session_id?: string;
   };
-  const { data, error } = await supabase.rpc('gema_web_session_profile', {
+  const { data, error } = await supabase.rpc('gema_web_profile', {
+    p_choose: choose ?? null,
     p_user: user.id,
     p_session: claims.session_id ?? '',
   });
@@ -108,6 +110,8 @@ export async function requireWebSession(
       first_name: profile.first_name,
       last_name: profile.last_name,
       role,
+      primaryRole: profile.primary_role,
+      canAudit: profile.can_audit,
       is_active: profile.is_active,
     },
   };

@@ -1,4 +1,6 @@
 'use client';
+import { ProfileSwitcher } from './profile-switcher';
+import type { AdminUser } from '@/types/auth';
 import { RequestStatus } from '@/components/ui/request-status';
 
 import {
@@ -148,7 +150,9 @@ function PropertyFinder({
               No se pudo cargar. Reintentar
             </button>
           ) : !results ? (
-            <p><RequestStatus>Cargando inmuebles…</RequestStatus></p>
+            <p>
+              <RequestStatus>Cargando inmuebles…</RequestStatus>
+            </p>
           ) : !results.length ? (
             <p>Sin resultados</p>
           ) : (
@@ -198,6 +202,7 @@ function PropertyFinder({
 }
 
 export function AdminNavigation({
+  profile,
   groups,
   name,
   role,
@@ -206,6 +211,7 @@ export function AdminNavigation({
   busy,
   onLogout,
 }: {
+  profile?: AdminUser;
   groups: Group[];
   name: string;
   role: string;
@@ -530,16 +536,22 @@ export function AdminNavigation({
           ) : (
             <span className="gn-avatar">{initials.toUpperCase()}</span>
           )}
-          <div title={name}>
-            {name}
-            <small>{role}</small>
-          </div>
+          {profile ? (
+            <ProfileSwitcher user={profile} name={name} label={role} />
+          ) : (
+            <div title={name}>
+              {name}
+              <small>{role}</small>
+            </div>
+          )}
           <button title="Cerrar sesión" onClick={() => setConfirm(true)}>
             <LogOut size={17} />
           </button>
         </footer>
       </aside>
-      <main data-gema-workspace inert={mobile}>{children}</main>
+      <main data-gema-workspace inert={mobile}>
+        {children}
+      </main>
       {finder && (
         <PropertyFinder
           onClose={() => setFinder(false)}

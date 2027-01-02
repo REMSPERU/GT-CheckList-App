@@ -12,6 +12,8 @@ export interface AdminUser {
   first_name: string | null;
   last_name: string | null;
   role: AdminRole;
+  primaryRole?: AdminRole;
+  canAudit?: boolean;
   is_active: boolean;
 }
 

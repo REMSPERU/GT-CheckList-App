@@ -442,8 +442,7 @@ const fail = (status: number) => new Response(null, { status, headers: cache });
 
 export async function POST(req: NextRequest) {
   const session = await requireWebSession(req).catch(() => null);
-  if (!session || !inventoryAccess(session.user.role).allowed)
-    return fail(403);
+  if (!session || !inventoryAccess(session.user.role).allowed) return fail(403);
   let report: Report;
   try {
     report =
@@ -472,8 +471,8 @@ export async function POST(req: NextRequest) {
     )
       return fail(400);
 
-    const { data, error } = await session.supabase
-      .rpc('gema_auditor_inventory_export', {
+    const { data, error } = await session.userSupabase
+      .rpc('gema_profile_export', {
         p_actor: session.user.id,
         p_title: title,
         selection,

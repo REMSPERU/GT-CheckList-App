@@ -21,9 +21,9 @@ export function useLogin() {
 
     async function redirectActiveSession() {
       try {
-        const user = await getCurrentAdminUser();
+        const user = await getCurrentAdminUser(undefined, undefined, 'login');
         if (isMounted && user) {
-          router.replace(getAdminStartPath(user.role));
+          router.replace(getAdminStartPath(user));
         }
       } catch {
         if (isMounted) {
@@ -41,6 +41,8 @@ export function useLogin() {
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isSubmitting) return;
+    let navigating = false;
     setErrorMessage(null);
     setMessage(null);
     setIsSubmitting(true);
@@ -52,13 +54,18 @@ export function useLogin() {
         return;
       }
 
-      const user = await getCurrentAdminUser();
-      setMessage('Sesion iniciada correctamente. Redirigiendo...');
-      router.push(getAdminStartPath(user?.role));
+      const user = await getCurrentAdminUser(undefined, undefined, 'login');
+      if (!user) {
+        setErrorMessage('Tu cuenta no tiene acceso al panel.');
+        return;
+      }
+      setMessage('Abriendo GEMA…');
+      navigating = true;
+      router.replace(getAdminStartPath(user));
     } catch {
       setErrorMessage('No se pudo conectar con GEMA. Intenta nuevamente.');
     } finally {
-      setIsSubmitting(false);
+      if (!navigating) setIsSubmitting(false);
     }
   }
 

@@ -169,8 +169,8 @@ export async function POST(req: NextRequest) {
       const { labels } = result.data;
       const ids = labels.map(label => label.id);
       if (ids.some(id => !id)) return new Response(null, { status: 400 });
-      const { data, error } = await session.supabase
-        .rpc('gema_auditor_inventory_export', {
+      const { data, error } = await session.userSupabase
+        .rpc('gema_profile_export', {
           p_actor: session.user.id,
           p_title: 'Vigentes',
           selection: { ids },

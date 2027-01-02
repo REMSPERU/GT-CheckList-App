@@ -3,7 +3,9 @@ import type { InventorySummary } from '@/app/admin/equipos/_inventory/types';
 import { getSiteUrl, getSupabaseClient } from '@/lib/supabase-browser';
 import type { AdminUser, AuthResult } from '@/types/auth';
 
-export function getAdminStartPath(role?: AdminUser['role']) {
+export function getAdminStartPath(user?: AdminUser | null) {
+  if (user?.canAudit) return '/admin/inmuebles';
+  const role = user?.role;
   if (role === 'SUPERADMIN') return '/admin';
   if (role === 'PROVEEDOR') return '/admin/mantenimientos';
   return '/admin/checklist';
@@ -62,9 +64,16 @@ export async function fetchWithAuth(
   return send(true);
 }
 
+// One navigation only. Never persist a profile or infer permissions from storage.
+let handoff: { token: string; user: AdminUser; until: number } | undefined;
+export function clearSessionHandoff() {
+  handoff = undefined;
+}
+
 export async function getCurrentAdminUser(
   receive?: (inventory: InventorySummary) => void,
   receiveJournal?: (page: JournalPage) => void,
+  navigation?: 'login' | 'enter',
 ): Promise<AdminUser | null> {
   const supabase = getSupabaseClient();
   const {
@@ -72,6 +81,16 @@ export async function getCurrentAdminUser(
   } = await supabase.auth.getSession();
 
   if (!session?.user) return null;
+  const previous = handoff;
+  clearSessionHandoff();
+  if (
+    navigation === 'enter' &&
+    !receive &&
+    !receiveJournal &&
+    previous?.token === session.access_token &&
+    previous.until > performance.now()
+  )
+    return previous.user;
 
   const response = await fetch(
     receiveJournal
@@ -82,6 +101,7 @@ export async function getCurrentAdminUser(
     {
       headers: { Authorization: `Bearer ${session.access_token}` },
       cache: 'no-store',
+      signal: AbortSignal.timeout(15000),
     },
   );
   if (response.status === 401 || response.status === 403) return null;
@@ -91,6 +111,12 @@ export async function getCurrentAdminUser(
     inventory?: InventorySummary;
     journal?: JournalPage;
   };
+  if (navigation === 'login')
+    handoff = {
+      token: session.access_token,
+      user,
+      until: performance.now() + 8000,
+    };
   if (inventory && user.role === 'SUPERADMIN') receive?.(inventory);
   if (journal && user.role === 'SUPERADMIN') receiveJournal?.(journal);
   return user;
@@ -146,6 +172,7 @@ export async function updateRecoveredPassword(
 }
 
 export async function signOut() {
+  clearSessionHandoff();
   const supabase = getSupabaseClient();
   await supabase.auth.signOut({ scope: 'local' });
 }

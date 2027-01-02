@@ -283,15 +283,22 @@ export function AdminShell({ children }: AdminShellProps) {
     'Usuario';
 
   return (
-    <TrackingProvider key={user.id} enabled={user.role === 'AUDITOR'}>
+    <TrackingProvider
+      key={user.id + '-' + user.role}
+      enabled={user.role === 'AUDITOR'}>
       <AdminNavigation
-        key={user.id}
+        key={user.id + '-' + user.role}
         groups={NAV_GROUPS.map(group => ({
           ...group,
           items: visibleGroupItems(group),
         })).filter(group => group.items.length)}
         name={displayName}
         role={userRoleDisplay}
+        profile={
+          user.canAudit || (user.primaryRole && user.primaryRole !== user.role)
+            ? user
+            : undefined
+        }
         userId={user.id}
         busy={isSigningOut}
         onLogout={handleSignOutConfirmed}>
