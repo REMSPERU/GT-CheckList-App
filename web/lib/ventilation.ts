@@ -33,26 +33,3 @@ export function ventilationKind(value: string) {
   const raw = value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
   return Object.hasOwn(aliases, raw) ? aliases[raw] : raw.toUpperCase();
 }
-
-export function matchesVentilation(query: string) {
-  const q = query
-    .trim()
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
-  return (
-    [
-      'ventilacion mecanica',
-      'jet fans',
-      'jetfans',
-      'presurizadores',
-      'extractores',
-      'inyectores',
-      'presurizador de escaleras',
-      'presurizacion',
-      'extraccion de monoxido',
-      'inyeccion de aire',
-      'extraccion de aire',
-    ].some(label => label.includes(q)) || kinds.has(q.toUpperCase())
-  );
-}

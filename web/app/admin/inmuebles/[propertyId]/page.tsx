@@ -1,11 +1,11 @@
 'use client';
 
+import Image from 'next/image';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { PropertyHeader } from '@/components/admin/property-header';
-import { categoryName } from '@/lib/checklist-components';
+import { inventoryGroups } from './inventory-groups';
 import { useParams, useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { SearchInput } from '@/components/ui/search-input';
 import dynamic from 'next/dynamic';
 import { useAdminSession } from '@/hooks/auth/use-admin-session';
 import {
@@ -17,17 +17,8 @@ import {
   Loader2,
   X,
   AlertCircle,
-  Zap,
-  Droplets,
-  Flame,
-  ArrowUpDown,
-  Wind,
-  Plug,
-  Video,
-  Building2,
 } from 'lucide-react';
 
-import { ventilationCatalog, matchesVentilation } from '@/lib/ventilation';
 import { usePropertyAssets } from '@/hooks/admin/use-property-assets';
 import { getSupabaseClient } from '@/lib/supabase-browser';
 import {
@@ -48,130 +39,10 @@ import {
   uploadEquipmentTypePhoto,
 } from '@/utils/upload-image';
 
-// Curated system images mapping function
-function getSystemImage(systemName: string): string {
-  const normalized = systemName.toLowerCase();
-  if (normalized.includes('electr') || normalized.includes('tabler')) {
-    return 'https://images.unsplash.com/photo-1558346490-a72e53ae2d4f?auto=format&fit=crop&w=400&q=80';
-  }
-  if (
-    normalized.includes('agua') ||
-    normalized.includes('bomb') ||
-    normalized.includes('hidro') ||
-    normalized.includes('sanit')
-  ) {
-    return 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=400&q=80';
-  }
-  if (
-    normalized.includes('incendio') ||
-    normalized.includes('fuego') ||
-    normalized.includes('extintor') ||
-    normalized.includes('aci')
-  ) {
-    return 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=400&q=80';
-  }
-  if (
-    normalized.includes('ascensor') ||
-    normalized.includes('elevad') ||
-    normalized.includes('vertical')
-  ) {
-    return 'https://images.unsplash.com/photo-1541888946425-d81bb19240f5?auto=format&fit=crop&w=400&q=80';
-  }
-  if (
-    normalized.includes('aire') ||
-    normalized.includes('acondicion') ||
-    normalized.includes('hvac') ||
-    normalized.includes('ventilac') ||
-    normalized.includes('chiller')
-  ) {
-    return 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=400&q=80';
-  }
-  if (
-    normalized.includes('grupo') ||
-    normalized.includes('generad') ||
-    normalized.includes('electrog')
-  ) {
-    return 'https://images.unsplash.com/photo-1597848212624-a19eb35e2651?auto=format&fit=crop&w=400&q=80';
-  }
-  if (
-    normalized.includes('cctv') ||
-    normalized.includes('seguridad') ||
-    normalized.includes('camar') ||
-    normalized.includes('intrus')
-  ) {
-    return 'https://images.unsplash.com/photo-1557597774-9d273605dfa9?auto=format&fit=crop&w=400&q=80';
-  }
-  return 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=400&q=80';
-}
-
-function SystemIcon({
-  systemName,
-  className = 'h-4 w-4',
-}: {
-  systemName: string;
-  className?: string;
-}) {
-  const normalized = systemName.toLowerCase();
-  if (normalized.includes('electr') || normalized.includes('tabler')) {
-    return <Zap className={className} />;
-  }
-  if (
-    normalized.includes('agua') ||
-    normalized.includes('bomb') ||
-    normalized.includes('hidro') ||
-    normalized.includes('sanit')
-  ) {
-    return <Droplets className={className} />;
-  }
-  if (
-    normalized.includes('incendio') ||
-    normalized.includes('fuego') ||
-    normalized.includes('extintor') ||
-    normalized.includes('aci')
-  ) {
-    return <Flame className={className} />;
-  }
-  if (
-    normalized.includes('ascensor') ||
-    normalized.includes('elevad') ||
-    normalized.includes('vertical')
-  ) {
-    return <ArrowUpDown className={className} />;
-  }
-  if (
-    normalized.includes('aire') ||
-    normalized.includes('acondicion') ||
-    normalized.includes('hvac') ||
-    normalized.includes('ventilac') ||
-    normalized.includes('chiller')
-  ) {
-    return <Wind className={className} />;
-  }
-  if (
-    normalized.includes('grupo') ||
-    normalized.includes('generad') ||
-    normalized.includes('electrog')
-  ) {
-    return <Plug className={className} />;
-  }
-  if (
-    normalized.includes('cctv') ||
-    normalized.includes('seguridad') ||
-    normalized.includes('camar')
-  ) {
-    return <Video className={className} />;
-  }
-  return <Building2 className={className} />;
-}
-
-interface DBSystem {
-  id: string;
-  nombre: string;
-}
-
 const PropertyChecklistWorkspace = dynamic(() =>
   import('@/components/admin/property-checklist-workspace').then(module => module.PropertyChecklistWorkspace),
 );
+const PropertyInventory = dynamic(() => import('./property-inventory'));
 const PropertyOperation = dynamic(() => import('@/components/admin/property-operation'));
 
 function PropertyDetailContent() {
@@ -212,14 +83,13 @@ function PropertyDetailContent() {
   };
 
   const [property, setProperty] = useState<AdminPropertyRow | null>(null);
-  const [systems, setSystems] = useState<DBSystem[]>([]);
   const [equipmentTypes, setEquipmentTypes] = useState<AdminEquipmentTypeRow[]>(
     [],
   );
   const { equipos, loadingAssets, assetError } = usePropertyAssets(
     params.propertyId,
   );
-  const [typeSearch, setTypeSearch] = useState('');
+
 
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -262,12 +132,8 @@ function PropertyDetailContent() {
         setErrorMessage(null);
         const supabase = getSupabaseClient();
 
-        const [propRes, sysRes, typesRes] = await Promise.all([
+        const [propRes, typesRes] = await Promise.all([
           getAdminProperty(supabase, params.propertyId),
-          supabase
-            .from('sistemas')
-            .select('id, nombre')
-            .order('nombre', { ascending: true }),
           listAdminEquipmentTypes(supabase),
         ]);
 
@@ -277,9 +143,7 @@ function PropertyDetailContent() {
           throw new Error('No se encontró el inmueble solicitado');
         }
 
-        if (sysRes.error) throw sysRes.error;
         setProperty(propRes);
-        setSystems((sysRes.data ?? []) as DBSystem[]);
         setEquipmentTypes(typesRes);
 
         // Populate edit form
@@ -327,79 +191,10 @@ function PropertyDetailContent() {
 
   const roots = useMemo(() => equipos.filter(item => !item.checklist_parent_id), [equipos]);
 
-  // Compute active systems and equipment types counts in this building
-  const systemsWithCounts = useMemo(() => {
-    if (!property || equipmentTypes.length === 0)
-      return [];
-
-    // Map to count how many equipos of each equipment type exist in this property
-    const ventilation = ventilationCatalog(equipmentTypes);
-    const typeCountMap = new Map<string, number>();
-    roots.forEach(eq => {
-      if (eq.id_equipamento) {
-        const id = ventilation.byId.has(eq.id_equipamento)
-          ? ventilation.primary.id
-          : eq.id_equipamento;
-        typeCountMap.set(id, (typeCountMap.get(id) || 0) + 1);
-      }
-    });
-
-    const ids = new Set(systems.map(system => system.id));
-    return [...systems, { id: 'uncategorized', nombre: 'Sin especialidad' }]
-      .map(system => {
-        // Find equipment types under this system
-        const typesUnderSystem = equipmentTypes.filter(
-          t => {
-            const id = t.systemId && ids.has(t.systemId) ? t.systemId : 'uncategorized';
-            return id === system.id;
-          },
-        );
-
-        // Filter types that have at least 1 equipo in this property
-        const activeTypes = typesUnderSystem
-          .map(type => ({
-            ...type,
-            ventilationFamily: type.id === ventilation.primary?.id,
-            nombre: type.id === ventilation.primary?.id ? 'Ventilación mecánica' : categoryName(type.nombre),
-            count: typeCountMap.get(type.id) || 0,
-          }))
-          .filter(type => type.count > 0);
-
-        const totalEquipos = activeTypes.reduce(
-          (acc, curr) => acc + curr.count,
-          0,
-        );
-
-        return {
-          id: system.id,
-          nombre: system.nombre,
-          types: activeTypes,
-          totalEquipos,
-        };
-      })
-      .filter(sys => sys.types.length > 0); // Only show systems that have active equipments
-  }, [property, systems, equipmentTypes, roots]);
-
-  const filteredSystemsWithCounts = useMemo(() => {
-    if (!typeSearch.trim()) return systemsWithCounts;
-    const query = typeSearch.trim().toLowerCase();
-    return systemsWithCounts
-      .map(system => {
-        const matchingTypes = system.types.filter(type =>
-          (type.ventilationFamily && matchesVentilation(query)) ||
-          type.nombre.toLowerCase().includes(query) ||
-          (type.abreviatura && type.abreviatura.toLowerCase().includes(query))
-        );
-        return {
-          ...system,
-          types: matchingTypes,
-          totalEquipos: matchingTypes.reduce((acc, curr) => acc + curr.count, 0),
-        };
-      })
-      .filter(sys => sys.types.length > 0);
-  }, [systemsWithCounts, typeSearch]);
-
-
+  const systemsWithCounts = useMemo(
+    () => inventoryGroups(equipmentTypes, roots),
+    [equipmentTypes, roots],
+  );
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -671,133 +466,19 @@ function PropertyDetailContent() {
 
       {/* Tab Panels */}
       {activeTab === 'systems' ? (
-        <section className="grid gap-6">
-          {systemsWithCounts.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/50 p-12 text-center shadow-inner">
-              <span className="text-4xl block mb-2">⚙️</span>
-              <strong className="text-lg text-slate-900 block font-black">
-                Sin activos vigentes
-              </strong>
-              <p className="text-sm text-slate-500 mt-2 mb-4 font-medium max-w-sm mx-auto">
-                Puedes consultar las bajas y el historial en Activos.
-              </p>
-              <Link
-                href="/admin/equipos"
-                className="inline-block rounded-full bg-emerald-800 px-6 py-2.5 text-xs font-bold text-white hover:bg-emerald-950 transition shadow-sm">
-                Ir a Activos
-              </Link>
-            </div>
-          ) : (
-            <div className="grid gap-6">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="w-full max-w-md">
-                <SearchInput
-                  placeholder="Buscar tipo de activo..."
-                  value={typeSearch}
-                  onChange={setTypeSearch}
-                />
-                </div>
-                {canManage && (
-                  <Link
-                    href={'/admin/equipos?inmueble=' + encodeURIComponent(property.name)}
-                    className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50">
-                    Gestionar bajas
-                  </Link>
-                )}
-              </div>
-              {filteredSystemsWithCounts.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/50 p-8 text-center text-slate-500 font-semibold shadow-inner">
-                  No se encontraron tipos de activos que coincidan con la búsqueda.
-                </div>
-              ) : (
-                filteredSystemsWithCounts.map(system => (
-                  <div
-                    key={system.id}
-                    className="grid gap-4 bg-slate-50/40 border border-slate-200/50 rounded-2xl p-5 shadow-sm">
-                    {/* System Group Header */}
-                    <h3 className="m-0 flex items-center gap-2 border-b border-slate-200 pb-3 text-xs font-black uppercase tracking-widest text-slate-700">
-                      <SystemIcon systemName={system.nombre} className="h-4 w-4 text-emerald-800 shrink-0" />
-                      <span>{system.nombre}</span>
-                      <span className="ml-auto rounded-full bg-white border border-slate-200 px-2.5 py-0.5 text-[10px] font-bold text-slate-600 shadow-sm">
-                        {system.totalEquipos.toLocaleString('en-US')} activo
-                        {system.totalEquipos === 1 ? '' : 's'}
-                      </span>
-                    </h3>
-
-                    {/* Grid of Equipment Type Cards */}
-                    <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4 max-[480px]:grid-cols-1">
-                      {system.types.map(type => {
-                        const bgImage =
-                          type.image_url || getSystemImage(system.nombre);
-                        return (
-                          <div
-                            key={type.id}
-                            className="group relative overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md">
-                            {/* Camera upload cover photo button */}
-                            <button
-                              type="button"
-                              onClick={e => {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                setSelectedEqType(type);
-                                eqFileInputRef.current?.click();
-                              }}
-                              disabled={uploadingTypeId !== null}
-                              className="absolute top-3 right-3 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-md border border-white/20 transition-all hover:bg-black/85 hover:scale-105 shadow-sm"
-                              title="Cambiar imagen de portada">
-                              {uploadingTypeId === type.id ? (
-                                <Loader2 className="h-4 w-4 animate-spin text-white" />
-                              ) : (
-                                <Camera className="h-4.5 w-4.5 text-white" />
-                              )}
-                            </button>
-
-                            <Link
-                              href={type.abreviatura === 'VRF'
-                                ? `/admin/equipos/sistemas?propertyId=${property.id}&origen=inmueble`
-                                : `/admin/inmuebles/${property.id}/especialidad/${type.id}`}
-                              className="flex w-full flex-col text-left">
-                              {/* Card Image Area */}
-                              <div className="relative aspect-[16/9] w-full overflow-hidden bg-slate-100">
-                                <img
-                                  src={bgImage}
-                                  alt={type.nombre}
-                                  className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                                />
-                                <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-transparent to-transparent" />
-                                <span className="absolute bottom-2.5 left-3 rounded-md bg-lime-300 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-[#061e1b] shadow-sm">
-                                  {type.ventilationFamily ? 'Por subrubro' : type.abreviatura === 'VRF'
-                                    ? 'Por sistema'
-                                    : type.frecuencia || 'Sin frecuencia'}
-                                </span>
-                              </div>
-
-                              {/* Card Text Content */}
-                              <div className="p-4 flex w-full flex-col flex-1 justify-between gap-1.5">
-                                <h4 className="m-0 text-sm font-black leading-tight text-slate-950 group-hover:text-emerald-800 transition-colors">
-                                  {type.nombre}
-                                </h4>
-                                <span className="text-[11px] font-bold text-slate-400 flex items-center justify-between">
-                                  <span>
-                                    {type.count.toLocaleString('en-US')} activo
-                                    {type.count === 1 ? '' : 's'}
-                                  </span>
-                                  <span className="transition-transform group-hover:translate-x-1 text-slate-300">
-                                    Ver activos →
-                                  </span>
-                                </span>
-                              </div>
-                            </Link>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          )}
-        </section>
+        <PropertyInventory
+          key={property.id}
+          groups={systemsWithCounts}
+          types={equipmentTypes}
+          rows={roots}
+          property={property}
+          canManage={canManage}
+          uploading={uploadingTypeId}
+          changeImage={type => {
+            setSelectedEqType(type);
+            eqFileInputRef.current?.click();
+          }}
+        />
       ) : activeTab === 'operatividad' ? (
         <PropertyOperation
           key={property.id + ':' + (legacyWeights ? 'ponderaciones' : searchParams.get('section'))}
@@ -1001,7 +682,9 @@ function PropertyDetailContent() {
                     <div
                       onClick={() => fileInputRef.current?.click()}
                       className="group relative aspect-[16/6] w-full cursor-pointer overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 shadow-inner">
-                      <img
+                      <Image
+                        fill
+                        unoptimized
                         src={imagePreview}
                         alt="Portada"
                         className="h-full w-full object-cover"

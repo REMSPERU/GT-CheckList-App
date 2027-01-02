@@ -8,6 +8,7 @@ export interface DBEquipo {
   codigo: string | null;
   ubicacion: string | null;
   detalle_ubicacion: string | null;
+  inventory_kind?: string | null;
   equipment_detail?: Record<string, unknown> | null;
   estatus: string | null;
 }
@@ -29,7 +30,7 @@ export async function fetchAllPropertyEquipos(
           'id, id_equipamento, codigo, ubicacion, detalle_ubicacion, estatus, checklist_parent_id, equipment_detail',
         )
       : table.select(
-          'id, id_equipamento, codigo, ubicacion, detalle_ubicacion, estatus, checklist_parent_id',
+          'id, id_equipamento, codigo, ubicacion, detalle_ubicacion, estatus, checklist_parent_id, inventory_kind:equipment_detail->>tipo',
         );
     const query = selection
       .eq('id_property', propertyId)
