@@ -1,0 +1,71 @@
+.cover {
+  display: flex;
+  align-items: center;
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #f4f8f8;
+  min-height: 132px;
+  border: 1px solid #dbe7e9;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 12px;
+}
+.preview {
+  position: absolute;
+  inset: 0;
+}
+.preview img {
+  transform: scale(1.06);
+}
+.preview::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, rgba(12, 29, 40, 0.45), transparent 56%);
+}
+.photoActions {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cover[data-empty='true'] {
+  justify-content: center;
+  align-items: center;
+  border-style: dashed;
+  min-height: 96px;
+}
+.photoActions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 34px;
+  border-radius: 8px;
+  background: white;
+  border: 1px solid transparent;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 0 11px;
+  transition: background-color 0.16s;
+}
+.photoActions button:hover {
+  background: #edf6f4;
+}
+.photoActions .removePhoto {
+  cursor: pointer;
+  color: #b42329;
+}
+.photoActions .removePhoto:hover {
+  background: #fff1f1;
+}
+@media (max-width: 480px) {
+  .cover {
+    padding: 8px;
+  }
+  .photoActions button {
+    padding-inline: 8px;
+    gap: 5px;
+  }
+}

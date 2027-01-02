@@ -1,3 +1,4 @@
+import { EditorActions } from '@/components/ui/editor-actions';
 import { usePropertyImage } from '@/modules/properties/hooks/use-property-image';
 
 import {
@@ -6,8 +7,9 @@ import {
 } from '@/modules/properties/domain/form';
 
 import { PropertyFields } from '@/components/admin/property-fields';
-import Image from 'next/image';
-import { LoadingSpinner } from '@/components/ui/request-status';
+import { PropertyCover } from '@/components/admin/property-cover';
+import { Button } from '@/components/ui/button';
+
 import { useEffect, useRef, useState } from 'react';
 
 import { getSupabaseClient } from '@/lib/supabase-browser';
@@ -17,7 +19,7 @@ import {
 } from '@/services/admin/properties.service';
 import type { AdminPropertyRow } from '@/types/admin';
 import { uploadPropertyPhoto } from '@/utils/upload-image';
-import { X, Camera, Trash2, AlertTriangle } from 'lucide-react';
+import { X, AlertTriangle } from 'lucide-react';
 
 interface PropertyDrawerProps {
   open: boolean;
@@ -53,7 +55,6 @@ function PropertyForm({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
@@ -100,31 +101,9 @@ function PropertyForm({
     };
   }, []);
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      chooseFile(file);
-    }
-  };
-
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-  };
-
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    const file = e.dataTransfer.files?.[0];
-    if (file && file.type.startsWith('image/')) {
-      chooseFile(file);
-    }
-  };
-
   const handleRemoveImage = () => {
     resetImage(null);
     setImageUrl('');
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -161,7 +140,6 @@ function PropertyForm({
         floor,
         basement,
         imageUrl: finalImageUrl,
-        isActive,
       });
 
       let result: AdminPropertyRow;
@@ -172,7 +150,10 @@ function PropertyForm({
           propertyData,
         );
       } else {
-        result = await createAdminProperty(supabase, propertyData);
+        result = await createAdminProperty(supabase, {
+          ...propertyData,
+          is_active: isActive,
+        });
       }
 
       onSaveSuccess(result, !propertyToEdit);
@@ -195,33 +176,25 @@ function PropertyForm({
       {/* Drawer Body */}
       <section
         ref={drawerRef}
-        className="relative z-10 flex h-full w-full max-w-[500px] flex-col border-l border-slate-200 bg-[#f8faf6] shadow-2xl animate-drawer-in"
+        className="relative z-10 flex h-full w-full max-w-[500px] flex-col border-l border-slate-200 bg-white shadow-2xl animate-drawer-in"
         role="dialog"
         aria-modal="true"
         aria-labelledby="property-drawer-title">
-        {/* Header */}
-        <div className="relative shrink-0 border-b border-[#05221d] bg-[#072e27] px-6 py-5 text-white">
-          <div className="relative flex items-center justify-between">
-            <div>
-              <p className="mb-0.5 text-[0.65rem] font-bold uppercase tracking-[0.22em] text-emerald-400">
-                {propertyToEdit ? 'Administración' : 'Nuevo Registro'}
-              </p>
-              <h2
-                id="property-drawer-title"
-                className="m-0 text-xl font-bold tracking-[-0.04em]">
-                {propertyToEdit ? 'Editar Inmueble' : 'Agregar Inmueble'}
-              </h2>
-            </div>
-            <button
-              type="button"
-              onClick={() => onCloseRef.current()}
-              className="grid h-11 w-11 place-items-center rounded-lg border border-emerald-900/60 bg-[#05221d] text-slate-300 transition hover:bg-[#0a3d34] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
-              aria-label="Cerrar panel de inmueble">
-              <X size={18} />
-            </button>
-          </div>
-        </div>
-
+        <header className="flex shrink-0 items-center justify-between border-b border-[#dbe6ea] px-5 py-3 text-[#172d42]">
+          <h2
+            id="property-drawer-title"
+            className="text-lg font-bold tracking-tight">
+            {propertyToEdit ? 'Editar inmueble' : 'Nuevo inmueble'}
+          </h2>
+          <Button
+            variant="ghost"
+            className="!px-2"
+            disabled={isSubmitting}
+            onClick={() => onCloseRef.current()}
+            aria-label="Cerrar panel de inmueble">
+            <X size={17} />
+          </Button>
+        </header>
         {/* Form Content */}
         <form
           aria-busy={isSubmitting}
@@ -231,58 +204,12 @@ function PropertyForm({
             inert={isSubmitting}
             className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6">
             <div className="grid gap-5">
-              {/* Cover Image Upload Area */}
-              <div>
-                <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Foto de Portada
-                </label>
-                {imagePreview ? (
-                  <div className="relative aspect-[16/9] w-full overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
-                    <Image
-                      fill
-                      unoptimized
-                      src={imagePreview}
-                      alt={
-                        name
-                          ? `Foto de portada de ${name}`
-                          : 'Vista previa de la foto de portada del inmueble'
-                      }
-                      className="h-full w-full object-cover"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleRemoveImage}
-                      className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-lg bg-rose-600 font-bold text-white shadow hover:bg-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
-                      aria-label="Eliminar foto de portada">
-                      <Trash2 size={16} />
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onDragOver={handleDragOver}
-                    onDrop={handleDrop}
-                    onClick={() => fileInputRef.current?.click()}
-                    className="flex min-h-28 w-full cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-white/70 px-4 text-center transition hover:border-emerald-600 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                    aria-label="Seleccionar o arrastrar foto de portada del inmueble">
-                    <Camera className="h-7 w-7 text-slate-400 mb-1.5" />
-                    <strong className="text-xs text-slate-700">
-                      Arrastra una imagen o haz clic
-                    </strong>
-                    <span className="mt-1 text-[0.65rem] text-slate-400 font-medium">
-                      Recomendado formato WebP, JPG o PNG
-                    </span>
-                  </button>
-                )}
-                <input
-                  type="file"
-                  accept="image/*"
-                  ref={fileInputRef}
-                  className="hidden"
-                  onChange={handleFileChange}
-                />
-              </div>
-
+              <PropertyCover
+                src={imagePreview}
+                choose={chooseFile}
+                disabled={isSubmitting}
+                remove={handleRemoveImage}
+              />
               <PropertyFields
                 values={{ name, code, city, address, floor, basement }}
                 setters={{
@@ -296,35 +223,27 @@ function PropertyForm({
                 disabled={isSubmitting}
               />
 
-              {/* Status Toggle Switch */}
-              <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700">
-                    Estado del Inmueble
-                  </label>
-                  <p className="m-0 mt-0.5 text-[11px] text-slate-500 font-medium">
-                    {isActive
-                      ? 'El inmueble está activo y visible en la app.'
-                      : 'El inmueble está dado de baja (inactivo).'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsActive(!isActive)}
-                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
-                    isActive ? 'bg-emerald-600' : 'bg-slate-300'
-                  }`}
-                  role="switch"
-                  aria-label="Inmueble activo"
-                  aria-checked={isActive}>
-                  <span
-                    aria-hidden="true"
-                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                      isActive ? 'translate-x-5' : 'translate-x-0'
+              {!propertyToEdit && (
+                <div className="flex items-center justify-between border-t border-slate-200 pt-4 text-sm font-semibold text-slate-700">
+                  Inmueble activo
+                  <button
+                    type="button"
+                    onClick={() => setIsActive(!isActive)}
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
+                      isActive ? 'bg-emerald-600' : 'bg-slate-300'
                     }`}
-                  />
-                </button>
-              </div>
+                    role="switch"
+                    aria-label="Inmueble activo"
+                    aria-checked={isActive}>
+                    <span
+                      aria-hidden="true"
+                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+                        isActive ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 
@@ -337,28 +256,12 @@ function PropertyForm({
             </div>
           )}
 
-          {/* Footer Actions */}
-          <div className="flex shrink-0 gap-3 border-t border-slate-200 bg-white px-4 py-4 sm:px-6">
-            <button
-              type="button"
-              onClick={() => onCloseRef.current()}
-              disabled={isSubmitting}
-              className="flex-1 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400">
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="flex-1 rounded-lg bg-[#072e27] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#05221d] flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 shadow-xs">
-              {isSubmitting ? (
-                <>
-                  <LoadingSpinner />
-                  Guardando...
-                </>
-              ) : (
-                'Guardar Inmueble'
-              )}
-            </button>
+          <div className="flex shrink-0 justify-end gap-2 border-t border-[#dbe6ea] bg-[#f6f9f9] px-5 py-3">
+            <EditorActions
+              busy={isSubmitting}
+              cancel={() => onCloseRef.current()}
+              label={propertyToEdit ? 'Guardar cambios' : 'Crear inmueble'}
+            />
           </div>
         </form>
       </section>

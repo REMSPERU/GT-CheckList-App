@@ -194,3 +194,21 @@ export async function updateAdminPropertyImage(
     );
   }
 }
+
+/** Sugerencias limitadas a los inmuebles visibles para la sesión. */
+export async function listPropertyCities(
+  supabase: SupabaseClient,
+  signal: AbortSignal,
+): Promise<string[]> {
+  const { data } = await supabase
+    .from('properties')
+    .select('city')
+    .order('city')
+    .abortSignal(signal);
+  const cities = new Set<string>();
+  for (const row of data ?? []) {
+    const city = row.city?.trim();
+    if (city) cities.add(city);
+  }
+  return [...cities];
+}

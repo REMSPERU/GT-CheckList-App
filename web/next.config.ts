@@ -3,6 +3,7 @@ import path from 'node:path';
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  devIndicators: { position: 'bottom-right' },
   serverExternalPackages: ['@napi-rs/canvas'],
   outputFileTracingIncludes: {
     '/api/admin/activos/{report,qr}': [

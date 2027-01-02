@@ -1,5 +1,6 @@
 'use client';
 
+import { AuditSites } from './audit-sites';
 import {
   ACCOUNT_HISTORY_LABELS,
   getUserName,
@@ -620,6 +621,15 @@ export default function AdminUsersPage() {
                     )}
                 </section>
 
+                {['SUPERADMIN', 'SUPERVISOR'].includes(
+                  selectedAccount.role,
+                ) && (
+                  <AuditSites
+                    key={selectedAccount.id}
+                    user={selectedAccount.id}
+                    sites={users.assignableProperties}
+                  />
+                )}
                 <section className="grid gap-3 px-4 py-4 sm:px-5">
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="m-0 text-sm font-semibold text-slate-900">

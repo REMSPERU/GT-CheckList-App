@@ -52,3 +52,18 @@ export async function GET(request: NextRequest) {
     );
   }
 }
+
+export async function POST(request: NextRequest) {
+  const role = (await request.json().catch(() => null))?.role;
+  if (!['SUPERADMIN', 'SUPERVISOR', 'AUDITOR'].includes(role))
+    return NextResponse.json(null, { status: 400 });
+  try {
+    const { user } = await requireWebSession(request, role);
+    return NextResponse.json(
+      { user },
+      { headers: { 'Cache-Control': 'no-store' } },
+    );
+  } catch {
+    return NextResponse.json(null, { status: 403 });
+  }
+}

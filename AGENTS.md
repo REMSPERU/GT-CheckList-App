@@ -47,6 +47,12 @@ en la copia local, deja constancia y aplica estas reglas verificables.
 
 ### Interfaz, formularios y datos
 
+Antes de modificar la interfaz web lee `DESIGN.md` y
+`.agents/skills/frontend-design/SKILL.md`. Busca la pantalla equivalente
+en la matriz de referencias, revisa su código y comprueba los cambios en
+escritorio y móvil. Las pantallas ya aprobadas prevalecen sobre ejemplos
+genéricos de otras aplicaciones. Actualiza la matriz si se aprueba un patrón nuevo.
+
 - Busca primero en `components/ui`, `components/admin`, `hooks` y `lib`.
   Utiliza SelectField, SearchableSelect, FilterPicker, OrderPicker,
   PageSizePicker, GroupCheckbox y los controles existentes de carga y fecha.

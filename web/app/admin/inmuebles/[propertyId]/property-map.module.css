@@ -1,0 +1,98 @@
+.frame {
+  position: relative;
+  isolation: isolate;
+  background: #edf4f3;
+  height: 100%;
+  overflow: hidden;
+  min-width: 0;
+}
+.frame[data-edit='true'] {
+  height: clamp(184px, 28dvh, 285px);
+  border: 1px solid #d6e2e4;
+  border-radius: 10px;
+}
+.frame .canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+.frame[data-edit='true'] .canvas {
+  cursor: crosshair;
+}
+.frame .canvas:focus-visible {
+  outline: 2px solid #00765b;
+  outline-offset: -2px;
+}
+.pin::before {
+  content: '';
+  display: block;
+  width: 25px;
+  height: 25px;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  background: #00775c;
+  border: 2px solid white;
+  box-shadow: 0 2px 6px #16373855;
+}
+.pin::after {
+  content: '';
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  height: 9px;
+  width: 9px;
+  border-radius: 50%;
+  background: white;
+}
+.tools {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  display: grid;
+  box-shadow: 0 1px 7px #10293926;
+  background: white;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.tools button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  cursor: pointer;
+  color: #154134;
+}
+.tools button + button {
+  border-top: 1px solid #dae5e7;
+}
+.tools button:hover {
+  background: #e8f6f0;
+}
+.frame a.credit {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  background: #ffffffed;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 1px 5px;
+  color: #1f4750;
+}
+.state {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+  color: #405d6b;
+  font-weight: 500;
+  background: #eff5f4;
+}
+.state button {
+  color: #006850;
+  cursor: pointer;
+  font-weight: 600;
+}

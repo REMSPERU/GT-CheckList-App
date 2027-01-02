@@ -1,25 +1,21 @@
 'use client';
 
+import { EditorActions } from '@/components/ui/editor-actions';
 import { usePropertyDetail } from './use-property-detail';
 
+import { AdminModal } from '@/components/ui/admin-modal';
+
+import style from './property-information.module.css';
 import { PropertyFields } from '@/components/admin/property-fields';
-import { LoadingPanel, LoadingSpinner } from '@/components/ui/request-status';
-import Image from 'next/image';
+import { LoadingPanel } from '@/components/ui/request-status';
+import { PropertyCover } from '@/components/admin/property-cover';
 import { Suspense } from 'react';
-import Link from 'next/link';
+import { BackLink } from '@/components/ui/back-link';
 import { PropertyHeader } from '@/components/admin/property-header';
 import { EquipmentDetailLoading } from '@/components/admin/equipment-detail/loading';
 import { usePathname, useSearchParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
-import {
-  ArrowLeft,
-  Camera,
-  AlertTriangle,
-  CheckCircle2,
-  Edit2,
-  X,
-  AlertCircle,
-} from 'lucide-react';
+import { CheckCircle2, AlertCircle } from 'lucide-react';
 
 const PropertyChecklistWorkspace = dynamic(
   () =>
@@ -48,6 +44,10 @@ const PropertyOperation = dynamic(
   },
 );
 
+const PropertyInformation = dynamic(() => import('./property-information'), {
+  loading: () => <LoadingPanel>Cargando ficha…</LoadingPanel>,
+});
+
 function PropertyDetailContent() {
   const {
     navigation: {
@@ -56,6 +56,7 @@ function PropertyDetailContent() {
       setMetricHost,
       inventoryGroup,
       canManage,
+      canViewInformation,
       legacyWeights,
       activeTab,
       checklistPage,
@@ -74,22 +75,21 @@ function PropertyDetailContent() {
     },
     photos: {
       imagePreview,
-      fileInputRef,
-      bannerFileInputRef,
       setSelectedEqType,
       uploadingTypeId,
       eqFileInputRef,
-      handleFileChange,
+      chooseFile,
       handleRemoveImage,
-      handleBannerFileChange,
     },
     activation: {
       isStatusModalOpen,
       setIsStatusModalOpen,
       statusAction,
+      statusError,
       setStatusAction,
     },
     form: {
+      saved,
       isSaving,
       editError,
       setEditError,
@@ -107,8 +107,6 @@ function PropertyDetailContent() {
       setEditFloor,
       editBasement,
       setEditBasement,
-      editIsActive,
-      setEditIsActive,
       handleCancelEdit,
       handleEditSubmit,
       handleToggleStatus,
@@ -146,12 +144,7 @@ function PropertyDetailContent() {
     return (
       <main className="grid gap-4 px-8 pb-8 pt-4 max-[640px]:px-[14px]">
         <header className="flex h-12 items-center">
-          <Link
-            href="/admin/inmuebles"
-            className="inline-flex items-center gap-2 text-sm font-bold text-emerald-800 hover:underline">
-            <ArrowLeft className="h-4 w-4" />
-            <span>Volver a Inmuebles</span>
-          </Link>
+          <BackLink href="/admin/inmuebles" label="Inmuebles" />
         </header>
         <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-center text-red-800 flex flex-col items-center gap-2">
           <AlertCircle className="h-8 w-8 text-red-600" />
@@ -171,14 +164,20 @@ function PropertyDetailContent() {
         total={roots.length}
         systems={systemsWithCounts.filter(s => s.id !== 'uncategorized').length}
         host={setMetricHost}
-        saving={isSaving}
-        onPhoto={() => bannerFileInputRef.current?.click()}
         changeTab={tab => {
           setQueryParams({ tab });
           setIsEditing(false);
         }}
       />
 
+      {saved && (
+        <p
+          role="status"
+          className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-lg border border-emerald-200 bg-white px-4 py-3 text-sm text-emerald-900 shadow-md">
+          <CheckCircle2 size={16} />
+          Cambios guardados
+        </p>
+      )}
       {/* Tab Panels */}
       {activeTab === 'systems' ? (
         inventoryGroup ? (
@@ -229,376 +228,205 @@ function PropertyDetailContent() {
           requestedSection={searchParams.get('checklistSection')}
           page={checklistPage}
         />
+      ) : canViewInformation ? (
+        <PropertyInformation
+          manage={canManage}
+          key={property.id}
+          property={property}
+          edit={() => {
+            setEditError('');
+            setIsEditing(true);
+          }}
+          status={() => {
+            setStatusAction(
+              property.is_active === false ? 'activate' : 'deactivate',
+            );
+            setIsStatusModalOpen(true);
+          }}
+        />
       ) : (
         <section className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-          {!isEditing ? (
-            <>
-              {/* Left detail card */}
-              <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-                {/* Section Header */}
-                <div className="flex items-center justify-between border-b border-slate-100 pb-4 mb-5">
-                  <div>
-                    <h2 className="m-0 text-base font-black text-slate-950">
-                      Datos Generales
-                    </h2>
-                    <p className="m-0 mt-0.5 text-xs text-slate-500 font-semibold">
-                      Ficha técnica del inmueble
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditIsActive(property.is_active !== false);
-                      setEditError('');
-                      setIsEditing(true);
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-4 py-2 text-xs font-bold text-emerald-800 border border-emerald-200 transition hover:bg-emerald-100 shadow-sm cursor-pointer">
-                    <Edit2 className="h-3.5 w-3.5" />
-                    <span>Editar Datos</span>
-                  </button>
-                </div>
-
-                {/* Information grid list */}
-                <div className="grid grid-cols-2 gap-x-6 gap-y-5 max-[480px]:grid-cols-1">
-                  <div>
-                    <span className="block text-[10px] font-black uppercase tracking-widest text-slate-400">
-                      Nombre del Inmueble
-                    </span>
-                    <strong className="mt-1 block text-sm font-semibold text-slate-900 leading-normal">
-                      {property.name}
-                    </strong>
-                  </div>
-
-                  <div>
-                    <span className="block text-[10px] font-black uppercase tracking-widest text-slate-400">
-                      Código Interno
-                    </span>
-                    <strong className="mt-1 block text-sm font-semibold text-slate-900 leading-normal">
-                      {property.code || (
-                        <span className="text-slate-400 font-medium italic">
-                          No especificado
-                        </span>
-                      )}
-                    </strong>
-                  </div>
-
-                  <div>
-                    <span className="block text-[10px] font-black uppercase tracking-widest text-slate-400">
-                      Ciudad
-                    </span>
-                    <strong className="mt-1 block text-sm font-semibold text-slate-900 leading-normal">
-                      {property.city || (
-                        <span className="text-slate-400 font-medium italic">
-                          No especificada
-                        </span>
-                      )}
-                    </strong>
-                  </div>
-
-                  <div>
-                    <span className="block text-[10px] font-black uppercase tracking-widest text-slate-400">
-                      Dirección
-                    </span>
-                    <strong className="mt-1 block text-sm font-semibold text-slate-900 leading-normal">
-                      {property.address || (
-                        <span className="text-slate-400 font-medium italic">
-                          No especificada
-                        </span>
-                      )}
-                    </strong>
-                  </div>
-
-                  <div>
-                    <span className="block text-[10px] font-black uppercase tracking-widest text-slate-400">
-                      Número de Pisos
-                    </span>
-                    <strong className="mt-1 block text-sm font-semibold text-slate-900 leading-normal">
-                      {property.floor !== null && property.floor !== undefined
-                        ? property.floor
-                        : 0}
-                    </strong>
-                  </div>
-
-                  <div>
-                    <span className="block text-[10px] font-black uppercase tracking-widest text-slate-400">
-                      Número de Sótanos
-                    </span>
-                    <strong className="mt-1 block text-sm font-semibold text-slate-900 leading-normal">
-                      {property.basement !== null &&
-                      property.basement !== undefined
-                        ? property.basement
-                        : 0}
-                    </strong>
-                  </div>
-                </div>
-              </div>
-
-              {/* Status control administration card */}
-              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-                <h3 className="m-0 text-base font-black text-slate-950 border-b border-slate-100 pb-4 mb-4">
-                  Operación y Estado
-                </h3>
-
-                <div className="grid gap-5">
-                  <div className="flex items-center gap-3">
-                    {property.is_active !== false ? (
-                      <div className="flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200/50 px-3 py-2.5 text-emerald-900 font-bold text-xs w-full shadow-sm">
-                        <span className="relative flex h-2 w-2">
-                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                          <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-                        </span>
-                        <span>Inmueble Operativo (Activo)</span>
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-2 rounded-xl bg-slate-100 border border-slate-200 px-3 py-2.5 text-slate-600 font-bold text-xs w-full shadow-sm">
-                        <span className="relative flex h-2 w-2">
-                          <span className="relative inline-flex rounded-full h-2 w-2 bg-slate-400"></span>
-                        </span>
-                        <span>Dado de Baja (Inactivo)</span>
-                      </div>
-                    )}
-                  </div>
-
-                  <p className="m-0 text-[11px] text-slate-500 leading-relaxed font-semibold">
-                    {property.is_active !== false
-                      ? 'Desactivar un inmueble impedirá que se creen nuevos checklists de inspección asociados a él. También lo ocultará de los formularios en la app móvil.'
-                      : 'Activar el inmueble lo habilitará nuevamente para la asignación de mantenimientos y checklists, volviendo a aparecer para los auditores.'}
-                  </p>
-
-                  {property.is_active !== false ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setStatusAction('deactivate');
-                        setIsStatusModalOpen(true);
-                      }}
-                      className="w-full inline-flex justify-center items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-bold text-red-700 transition hover:bg-red-100 cursor-pointer shadow-sm">
-                      <AlertTriangle className="h-4 w-4" />
-                      <span>Dar de Baja Inmueble</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setStatusAction('activate');
-                        setIsStatusModalOpen(true);
-                      }}
-                      className="w-full inline-flex justify-center items-center gap-2 rounded-xl bg-emerald-800 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-emerald-950 cursor-pointer shadow-sm">
-                      <CheckCircle2 className="h-4 w-4" />
-                      <span>Reactivar Inmueble</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-            </>
-          ) : (
-            /* Editing form wrapper layout (takes full 3 columns) */
-            <form
-              onSubmit={handleEditSubmit}
-              className="lg:col-span-3 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm max-w-3xl">
-              <div className="border-b border-slate-100 pb-4 mb-5">
-                <h2 className="m-0 text-base font-black text-slate-950">
-                  Editar Datos del Inmueble
-                </h2>
-                <p className="m-0 mt-0.5 text-xs text-slate-500 font-semibold">
-                  Modifica los parámetros físicos y de estado del inmueble.
-                </p>
-              </div>
-
-              <div className="grid gap-5">
-                {/* Banner/Cover Image Area in Form */}
+          <>
+            {/* Left detail card */}
+            <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+              {/* Section Header */}
+              <div className="flex items-center justify-between border-b border-slate-100 pb-4 mb-5">
                 <div>
-                  <label className="mb-2 block text-xs font-black uppercase tracking-wider text-slate-500">
-                    Foto de Portada
-                  </label>
-                  {imagePreview ? (
-                    <div
-                      onClick={() => fileInputRef.current?.click()}
-                      className="group relative aspect-[16/6] w-full cursor-pointer overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 shadow-inner">
-                      <Image
-                        fill
-                        unoptimized
-                        src={imagePreview}
-                        alt="Portada"
-                        className="h-full w-full object-cover"
-                      />
-                      <div className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 group-hover:opacity-100 transition-all duration-200">
-                        <span className="text-white font-bold text-xs bg-slate-900/70 border border-white/20 px-4 py-2 rounded-full backdrop-blur-sm">
-                          📷 Seleccionar otra imagen
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={e => {
-                          e.stopPropagation();
-                          handleRemoveImage();
-                        }}
-                        className="absolute right-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-red-600 font-bold text-white shadow-md hover:bg-red-700 transition"
-                        title="Eliminar portada">
-                        <X className="h-4 w-4" />
-                      </button>
-                    </div>
-                  ) : (
-                    <div
-                      onClick={() => fileInputRef.current?.click()}
-                      className="flex aspect-[16/6] w-full cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 text-center transition hover:border-emerald-600 hover:bg-white">
-                      <Camera className="h-8 w-8 text-slate-400 mb-1" />
-                      <strong className="text-xs text-slate-700">
-                        Subir una nueva imagen
-                      </strong>
-                      <span className="text-[10px] text-slate-400 mt-0.5">
-                        Formato WebP o JPG recomendado
+                  <h2 className="m-0 text-base font-black text-slate-950">
+                    Datos Generales
+                  </h2>
+                  <p className="m-0 mt-0.5 text-xs text-slate-500 font-semibold">
+                    Ficha técnica del inmueble
+                  </p>
+                </div>
+              </div>
+
+              {/* Information grid list */}
+              <div className="grid grid-cols-2 gap-x-6 gap-y-5 max-[480px]:grid-cols-1">
+                <div>
+                  <span className="block text-[10px] font-black uppercase tracking-widest text-slate-400">
+                    Nombre del Inmueble
+                  </span>
+                  <strong className="mt-1 block text-sm font-semibold text-slate-900 leading-normal">
+                    {property.name}
+                  </strong>
+                </div>
+
+                <div>
+                  <span className="block text-[10px] font-black uppercase tracking-widest text-slate-400">
+                    Código Interno
+                  </span>
+                  <strong className="mt-1 block text-sm font-semibold text-slate-900 leading-normal">
+                    {property.code || (
+                      <span className="text-slate-400 font-medium italic">
+                        No especificado
                       </span>
-                    </div>
-                  )}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    ref={fileInputRef}
-                    className="hidden"
-                    onChange={handleFileChange}
-                  />
+                    )}
+                  </strong>
                 </div>
 
-                {/* Form fields */}
-                <div className="grid gap-4">
-                  <PropertyFields
-                    values={{
-                      name: editName,
-                      code: editCode,
-                      city: editCity,
-                      address: editAddress,
-                      floor: editFloor,
-                      basement: editBasement,
-                    }}
-                    setters={{
-                      name: setEditName,
-                      code: setEditCode,
-                      city: setEditCity,
-                      address: setEditAddress,
-                      floor: setEditFloor,
-                      basement: setEditBasement,
-                    }}
-                    disabled={isSaving}
-                  />
+                <div>
+                  <span className="block text-[10px] font-black uppercase tracking-widest text-slate-400">
+                    Ciudad
+                  </span>
+                  <strong className="mt-1 block text-sm font-semibold text-slate-900 leading-normal">
+                    {property.city || (
+                      <span className="text-slate-400 font-medium italic">
+                        No especificada
+                      </span>
+                    )}
+                  </strong>
+                </div>
 
-                  {/* Form active/inactive switch */}
-                  <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-sm mt-2">
-                    <div>
-                      <label className="block text-xs font-black uppercase tracking-wider text-slate-700">
-                        Estado del Inmueble
-                      </label>
-                      <p className="m-0 mt-0.5 text-[11px] text-slate-500 font-semibold">
-                        {editIsActive
-                          ? 'El inmueble se guardará como activo y visible en la app.'
-                          : 'El inmueble se guardará como inactivo (de baja).'}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setEditIsActive(!editIsActive)}
-                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                        editIsActive ? 'bg-emerald-600' : 'bg-slate-300'
-                      }`}
-                      role="switch"
-                      aria-checked={editIsActive}>
-                      <span
-                        aria-hidden="true"
-                        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                          editIsActive ? 'translate-x-5' : 'translate-x-0'
-                        }`}
-                      />
-                    </button>
-                  </div>
+                <div>
+                  <span className="block text-[10px] font-black uppercase tracking-widest text-slate-400">
+                    Dirección
+                  </span>
+                  <strong className="mt-1 block text-sm font-semibold text-slate-900 leading-normal">
+                    {property.address || (
+                      <span className="text-slate-400 font-medium italic">
+                        No especificada
+                      </span>
+                    )}
+                  </strong>
+                </div>
+
+                <div>
+                  <span className="block text-[10px] font-black uppercase tracking-widest text-slate-400">
+                    Número de Pisos
+                  </span>
+                  <strong className="mt-1 block text-sm font-semibold text-slate-900 leading-normal">
+                    {property.floor !== null && property.floor !== undefined
+                      ? property.floor
+                      : 0}
+                  </strong>
+                </div>
+
+                <div>
+                  <span className="block text-[10px] font-black uppercase tracking-widest text-slate-400">
+                    Número de Sótanos
+                  </span>
+                  <strong className="mt-1 block text-sm font-semibold text-slate-900 leading-normal">
+                    {property.basement !== null &&
+                    property.basement !== undefined
+                      ? property.basement
+                      : 0}
+                  </strong>
                 </div>
               </div>
-
-              {editError && (
-                <p role="alert" className="text-sm text-red-700">
-                  {editError}
-                </p>
-              )}
-              {/* Form Action Controls */}
-              <div className="flex justify-end gap-3 border-t border-slate-100 pt-5 mt-5">
-                <button
-                  type="button"
-                  onClick={handleCancelEdit}
-                  disabled={isSaving}
-                  className="rounded-full bg-slate-100 px-6 py-2.5 text-xs font-bold text-slate-800 hover:bg-slate-200 transition cursor-pointer">
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSaving}
-                  className="rounded-full bg-emerald-800 px-6 py-2.5 text-xs font-bold text-white hover:bg-emerald-950 transition flex items-center justify-center gap-2 shadow-sm cursor-pointer">
-                  {isSaving ? (
-                    <>
-                      <LoadingSpinner />
-                      <span>Guardando...</span>
-                    </>
-                  ) : (
-                    <span>Guardar Cambios</span>
-                  )}
-                </button>
-              </div>
-            </form>
-          )}
+            </div>
+          </>
         </section>
       )}
+      {canViewInformation && isEditing && (
+        <AdminModal
+          appearance="editor"
+          open
+          title="Editar inmueble"
+          onClose={() => {
+            if (!isSaving) handleCancelEdit();
+          }}
+          maxWidthClassName="max-w-[620px]"
+          footer={
+            <EditorActions
+              form="property-edit"
+              busy={isSaving}
+              cancel={handleCancelEdit}
+            />
+          }>
+          <form
+            id="property-edit"
+            onSubmit={handleEditSubmit}
+            className={style.baseForm}>
+            <PropertyCover
+              src={imagePreview}
+              choose={chooseFile}
+              disabled={isSaving}
+              remove={handleRemoveImage}
+            />
+            <PropertyFields
+              values={{
+                name: editName,
+                code: editCode,
+                city: editCity,
+                address: editAddress,
+                floor: editFloor,
+                basement: editBasement,
+              }}
+              setters={{
+                name: setEditName,
+                code: setEditCode,
+                city: setEditCity,
+                address: setEditAddress,
+                floor: setEditFloor,
+                basement: setEditBasement,
+              }}
+              disabled={isSaving}
+            />
 
-      {/* Confirmation Status Modal overlay */}
-      {isStatusModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm"
-            onClick={() => setIsStatusModalOpen(false)}
-          />
-          <div className="relative z-10 w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl animate-in fade-in zoom-in-95 duration-250">
-            <div
-              className={`flex h-11 w-11 items-center justify-center rounded-xl mb-4 ${
-                statusAction === 'deactivate'
-                  ? 'bg-red-50 text-red-600'
-                  : 'bg-emerald-50 text-emerald-800'
-              }`}>
-              <AlertTriangle className="h-5.5 w-5.5" />
-            </div>
+            {editError && (
+              <p role="alert" className="text-sm text-red-700">
+                {editError}
+              </p>
+            )}
+          </form>
+        </AdminModal>
+      )}
 
-            <h4 className="m-0 text-base font-black text-slate-950 leading-tight">
+      {canManage && isStatusModalOpen && (
+        <AdminModal
+          open
+          appearance="editor"
+          maxWidthClassName="max-w-[440px]"
+          title={
+            statusAction === 'deactivate'
+              ? 'Dar de baja el inmueble'
+              : 'Reactivar inmueble'
+          }
+          onClose={() => {
+            if (!isSaving) setIsStatusModalOpen(false);
+          }}
+          footer={
+            <EditorActions
+              busy={isSaving}
+              cancel={() => setIsStatusModalOpen(false)}
+              submit={handleToggleStatus}
+              danger={statusAction === 'deactivate'}
+              label={
+                statusAction === 'deactivate' ? 'Dar de baja' : 'Reactivar'
+              }
+            />
+          }>
+          <div className={style.statusBody}>
+            <strong>{property.name}</strong>
+            <p>
               {statusAction === 'deactivate'
-                ? '¿Confirmar dar de baja?'
-                : '¿Confirmar reactivación?'}
-            </h4>
-
-            <p className="mt-2 text-xs text-slate-500 leading-relaxed font-semibold">
-              {statusAction === 'deactivate'
-                ? 'Esta acción marcará el inmueble como inactivo. Se desactivará en las listas del auditor y nuevas planificaciones.'
-                : 'Esta acción volverá a activar el inmueble para su uso y asignaciones en el panel y app móvil.'}
+                ? 'Dejará de aparecer en las nuevas programaciones. Se conservarán sus datos y su historial.'
+                : 'Volverá a estar disponible para asignaciones y programaciones.'}
             </p>
-
-            <div className="mt-5 flex gap-3">
-              <button
-                type="button"
-                onClick={() => setIsStatusModalOpen(false)}
-                className="flex-1 rounded-xl border border-slate-200 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-50 transition cursor-pointer">
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={handleToggleStatus}
-                disabled={isSaving}
-                className={`flex-1 rounded-xl py-2.5 text-xs font-bold text-white transition flex justify-center items-center gap-1.5 shadow-sm cursor-pointer ${
-                  statusAction === 'deactivate'
-                    ? 'bg-red-600 hover:bg-red-700'
-                    : 'bg-emerald-800 hover:bg-emerald-950'
-                }`}>
-                {isSaving && <LoadingSpinner />}
-                <span>
-                  {statusAction === 'deactivate' ? 'Dar de Baja' : 'Reactivar'}
-                </span>
-              </button>
-            </div>
+            {statusError && <p role="alert">{statusError}</p>}
           </div>
-        </div>
+        </AdminModal>
       )}
 
       {/* Hidden file inputs always mounted on the DOM */}
@@ -606,13 +434,6 @@ function PropertyDetailContent() {
         type="file"
         ref={eqFileInputRef}
         onChange={handleEqFileChange}
-        accept="image/*"
-        className="hidden"
-      />
-      <input
-        type="file"
-        ref={bannerFileInputRef}
-        onChange={handleBannerFileChange}
         accept="image/*"
         className="hidden"
       />

@@ -13,11 +13,11 @@ export function useHomeRedirect() {
     let isMounted = true;
 
     async function routeBySession() {
-      const user = await getCurrentAdminUser();
+      const user = await getCurrentAdminUser(undefined, undefined, 'login');
 
       if (!isMounted) return;
 
-      router.replace(user ? getAdminStartPath(user.role) : '/login');
+      router.replace(user ? getAdminStartPath(user) : '/login');
     }
 
     void routeBySession();

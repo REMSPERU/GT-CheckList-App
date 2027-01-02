@@ -72,19 +72,28 @@ components:
 
 # Design System: GEMA Web Admin
 
-## Overview
+## Referencias del panel web
 
-**Creative North Star: "The Executive Operations Deck"**
+Las rutas son relativas a `web/`. Empieza por la pantalla que resuelve la misma tarea.
 
-GEMA Web Admin es una interfaz corporativa de supervisión operativa para administradores de edificios y gerentes de facilidades. Combina la sobriedad de un software industrial de gestión de  activos con una estructura limpia, clara y estructurada.
+| Necesidad | Referencia | Criterio |
+| --- | --- | --- |
+| Navegación global | `components/admin-navigation.tsx` | Barra vertical, grupos desplegables y estado activo. Mismo diseño por rol, con las opciones permitidas. |
+| Ficha y edición | `components/admin/equipment-detail-view.tsx`, `components/admin/equipment-detail/styles.module.css` | Agrupar por tema, mostrar los datos antes de las acciones y editar sin perder el contexto. |
+| Formularios | `components/admin/schedule-rule-editor.tsx`, `components/admin/schedule-rule-fields.tsx` | Cabecera clara, título a la izquierda, cierre discreto y pie fijo. Para diálogos compartidos usar `AdminModal` con `appearance="editor"`. |
+| Creación y campos técnicos | `app/admin/equipos/nuevo/_form/asset-form.tsx` | Reutilizar los campos en creación y edición. Asterisco para obligatorios, etiquetas cortas y controles alineados. |
+| Tablas y filtros | `components/admin/checklist-compliance.tsx`, `components/admin/checklist-compliance-results.module.css` | Resumen antes del detalle, orden reversible, filtros combinables y filas adaptadas a móvil. |
+| Históricos y fechas | `components/admin/checklist-tracking.tsx`, `components/admin/tracking-monthly.tsx` | Conservar período, selección y contexto al abrir y cerrar el desglose. |
+| Acciones en grupo | `components/admin/general-templates.module.css`, `components/admin/vrf-schedules.tsx` | Mostrar cantidad y alcance antes de guardar. Una selección parcial se limpia al pulsar el control general. |
 
-El sistema visual prioriza la densidad de información escaneable, destacando datos clave en tablas técnicas de alta legibilidad, bordes platino estructurados y tarjetas corporativas limpias.
+### Reglas de interacción
 
-**Key Characteristics:**
-- **Bosque Nocturno y Platino:** Paleta corporativa sobria inspirada en ingeniería y administración de activos edilicios.
-- **Estructura Geométricamente Pulida:** Radio de esquinas equilibrado (`rounded-xl` / 12px para contenedores, `rounded-lg` / 8px para botones/inputs), eliminando bordes excesivamente redondeados estilo neón/IA.
-- **Jerarquía Tipográfica Clara:** Uso de Segoe UI con tracking sutil en títulos y antetítulos (*eyebrows*) en mayúsculas pequeñas.
-- **Sobriedad Operativa:** Colores de acento estrictamente funcionales sin saturación neón ni verde lima chillón.
+- Usar `components/ui` para botones, estados de carga, filtros, selectores con búsqueda, fechas, casillas y confirmaciones. Compartir también búsqueda normalizada y ordenación de `lib/ordering.ts`.
+- Botones de 32 a 40 px, radio de 8 px, iconos Lucide de 14 a 18 px con nombre accesible. Una acción primaria por contexto. Reservar el rojo para eliminación, pérdida o error. Separar eliminar de guardar.
+- Alinear títulos, cifras y acciones. Separar grupos con espacio y bordes finos. Evitar tarjetas dentro de tarjetas, bandas oscuras decorativas, texto de relleno y explicaciones que repiten la etiqueta.
+- En edición, indicar los afectados y qué cambia. Distinguir un dato de referencia de una asignación con permisos. Mantener el borrador ante errores. No derivar una confirmación a partir de una diferencia aritmética.
+- Centrar el estado de carga en su región y conservar el contenido útil al actualizar. Transiciones cortas de 150 a 240 ms, respetando movimiento reducido. Sin desplazamiento horizontal de página.
+- Antes de entregar, revisar el resultado en escritorio y móvil con valores largos y vacíos. Probar clic, teclado, cierre, navegación, guardado y recarga. Si cambian roles, comprobar la interfaz y el permiso de escritura por separado.
 
 ## Colors
 
@@ -134,8 +143,8 @@ La paleta cromática transmite seriedad ejecutiva, control técnico y confiabili
 - **Secondary Button:** Fondo Platino tenue (`bg-[#f1f5f9]`), texto Charcoal (`text-slate-800`), borde `border-slate-200`, radio 8px (`rounded-lg`).
 
 ### Navigation Sidebar
-- **Background:** Bosque Nocturno (`#072e27`).
-- **Items:** Links con radio de 8px (`rounded-lg`). Estado activo en `bg-[#047857] text-white font-bold border-l-2 border-emerald-400`.
+
+Conservar el fondo azul oscuro, texto claro y selección clara con texto oscuro de la navegación vigente. Usar la implementación de referencia para tamaños, espaciado y submenús.
 
 ## Do's and Don'ts
 

@@ -2,8 +2,8 @@
 
 import { SourceImage } from '@/components/ui/source-image';
 
-import Link from 'next/link';
-import { ArrowLeft } from 'lucide-react';
+import { BackLink } from '@/components/ui/back-link';
+
 import type { AdminPropertyRow } from '@/types/admin';
 import styles from './property-header.module.css';
 
@@ -45,8 +45,6 @@ function Summary({
 
 export function PropertyHeader({
   property,
-  onPhoto,
-  saving,
   tab,
   total,
   systems,
@@ -54,8 +52,6 @@ export function PropertyHeader({
   changeTab,
 }: {
   property: AdminPropertyRow;
-  onPhoto: () => void;
-  saving: boolean;
   tab: string;
   total: number;
   systems: number;
@@ -71,18 +67,14 @@ export function PropertyHeader({
   return (
     <div className={styles.wrap}>
       <div className={styles.toolbar}>
-        <Link href="/admin/inmuebles">
-          <ArrowLeft size={15} aria-hidden />
-          Inmuebles
-        </Link>
-        <button type="button" disabled={saving} onClick={onPhoto}>
-          {saving ? 'Procesando…' : 'Cambiar foto'}
-        </button>
+        <BackLink href="/admin/inmuebles" label="Inmuebles" />
       </div>
       <div className={styles.card}>
         <header className={styles.hero} data-checklists={tab === 'checklists'}>
           <div className={styles.photo}>
-            {property.image_url && <SourceImage alt="" src={property.image_url} />}
+            {property.image_url && (
+              <SourceImage alt="" src={property.image_url} />
+            )}
           </div>
           <div className={styles.caption}>
             <div className={styles.status}>
