@@ -1,16 +1,21 @@
+'use client';
+
 import { memo } from 'react';
+import { FilterPicker } from './filter-picker';
+import styles from './select-field.module.css';
 
-interface SelectOption {
+export interface SelectFieldProps {
   value: string;
-  label: string;
-}
-
-interface SelectFieldProps {
-  value: string;
-  options: SelectOption[];
+  options: readonly { value: string; label: string }[];
   onChange: (value: string) => void;
   className?: string;
   ariaLabel?: string;
+  placeholder?: string;
+  searchable?: boolean;
+  clearable?: boolean;
+  disabled?: boolean;
+  required?: boolean;
+  compact?: boolean;
 }
 
 export const SelectField = memo(function SelectField({
@@ -18,23 +23,34 @@ export const SelectField = memo(function SelectField({
   options,
   onChange,
   className,
-  ariaLabel,
+  placeholder = 'Seleccionar',
+  ariaLabel = placeholder,
+  searchable = false,
+  clearable = false,
+  disabled,
+  required = false,
+  compact,
 }: SelectFieldProps) {
   return (
-    <select
-      className={
-        className ??
-        'min-h-11 w-full rounded-[10px] border border-slate-300 bg-white px-3.5 py-2.5 text-[0.95rem] font-medium text-slate-900 outline-none transition-colors focus:border-[#07352f] focus:ring-1 focus:ring-emerald-800/20'
-      }
+    <FilterPicker
+      className={[styles.field, compact && styles.compact, className]
+        .filter(Boolean)
+        .join(' ')}
+      label={ariaLabel}
+      noun="opción"
+      allLabel={placeholder}
+      options={options.map(({ value: key, label: name }) => ({ key, name }))}
       value={value}
-      onChange={event => onChange(event.target.value)}
-      aria-label={ariaLabel}>
-      {options.map(option => (
-        <option value={option.value} key={option.value}>
-          {option.label}
-        </option>
-      ))}
-    </select>
+      onChange={onChange}
+      required
+      mandatory={required}
+      clearable={clearable}
+      disabled={disabled}
+      searchable={searchable}
+    />
   );
 });
 
+export function SearchableSelect(props: SelectFieldProps) {
+  return <SelectField {...props} searchable />;
+}
