@@ -13,7 +13,6 @@ export function useAdminAudits() {
   const [selectedPropertyId, setSelectedPropertyId] = useState('');
   const [selectedStatus, setSelectedStatus] = useState('');
   const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -45,9 +44,23 @@ export function useAdminAudits() {
     };
   }, []);
 
-  useEffect(() => {
-    setPage(1);
-  }, [deferredSearch, selectedPropertyId, selectedStatus]);
+  const scope = JSON.stringify([
+    deferredSearch,
+    selectedPropertyId,
+    selectedStatus,
+  ]);
+  const [pagination, setPagination] = useState({ scope, page: 1 });
+  const page = scope === pagination.scope ? pagination.page : 1;
+  if (pagination.scope !== scope) setPagination({ scope, page: 1 });
+  function setPage(value: React.SetStateAction<number>) {
+    setPagination(prev => ({
+      scope,
+      page:
+        typeof value === 'function'
+          ? value(prev.scope === scope ? prev.page : 1)
+          : value,
+    }));
+  }
 
   useEffect(() => {
     let isMounted = true;

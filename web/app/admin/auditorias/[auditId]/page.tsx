@@ -1,5 +1,9 @@
 'use client';
 
+import { uploadAuditPhotos } from '@/services/admin/maintenance-photos';
+
+import { SourceImage } from '@/components/ui/source-image';
+
 import { RequestStatus } from '@/components/ui/request-status';
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import Link from 'next/link';
@@ -102,13 +106,6 @@ function IconCamera() {
 // Helpers
 // ---------------------------------------------------------------------------
 
-function generateUniquePath(prefix: string, fileName: string): string {
-  const extension = fileName.split('.').pop() || 'jpg';
-  const randomStr = Math.random().toString(36).substring(2, 8);
-  const timestamp = Date.now();
-  return `${prefix}_${timestamp}_${randomStr}.${extension}`;
-}
-
 function getPhotoUrl(photo: AdminAuditPhotoRef): string {
   return photo.publicUrl ?? photo.public_url ?? photo.url ?? '';
 }
@@ -177,7 +174,7 @@ export default function AdminAuditoriaDetailPage() {
         const gpPhotos = fb.good_practices_photos.map(p => getPhotoUrl(p)).filter(Boolean);
         const oppPhotos = fb.improvement_opportunity_photos.map(p => getPhotoUrl(p)).filter(Boolean);
         
-        const rows: any[] = [];
+        const rows: typeof items = [];
         if (gpComment || gpPhotos.length > 0) {
           rows.push({
             order: 0,
@@ -589,36 +586,9 @@ export default function AdminAuditoriaDetailPage() {
       const supabase = getSupabaseClient();
 
       if (editDraft.kind === 'answer') {
-        let uploadedPhotos: {
-          bucket: string;
-          path: string;
-          public_url: string;
-        }[] = [];
-
-        // Upload new photos if any
-        if (editDraft.new_photos.length > 0) {
-          const uploadPromises = editDraft.new_photos.map(async file => {
-            const bucket = 'maintenance';
-            const folderName = audit.property_id || 'unknown';
-            const path = `${folderName}/${generateUniquePath('admin_audit', file.name)}`;
-
-            const { error: uploadError } = await supabase.storage
-              .from(bucket)
-              .upload(path, file);
-
-            if (uploadError) throw uploadError;
-
-            const { data } = supabase.storage.from(bucket).getPublicUrl(path);
-
-            return {
-              bucket,
-              path,
-              public_url: data.publicUrl,
-            };
-          });
-
-          uploadedPhotos = await Promise.all(uploadPromises);
-        }
+        const uploadedPhotos = await uploadAuditPhotos(
+          audit.property_id, editDraft.new_photos, 'admin_audit',
+        );
 
         const keptPhotoUrls =
           editDraft.status === 'OK' && editDraft.delete_all_existing_on_ok
@@ -683,65 +653,12 @@ export default function AdminAuditoriaDetailPage() {
         });
       } else {
         const draft = editDraft as FeedbackEditDraft;
-        let uploadedGpPhotos: {
-          bucket: string;
-          path: string;
-          public_url: string;
-        }[] = [];
-
-        if (draft.good_practices_new_photos.length > 0) {
-          const uploadPromises = draft.good_practices_new_photos.map(async file => {
-            const bucket = 'maintenance';
-            const folderName = audit.property_id || 'unknown';
-            const path = `${folderName}/${generateUniquePath('admin_audit_gp', file.name)}`;
-
-            const { error: uploadError } = await supabase.storage
-              .from(bucket)
-              .upload(path, file);
-
-            if (uploadError) throw uploadError;
-
-            const { data } = supabase.storage.from(bucket).getPublicUrl(path);
-
-            return {
-              bucket,
-              path,
-              public_url: data.publicUrl,
-            };
-          });
-
-          uploadedGpPhotos = await Promise.all(uploadPromises);
-        }
-
-        let uploadedOppPhotos: {
-          bucket: string;
-          path: string;
-          public_url: string;
-        }[] = [];
-
-        if (draft.improvement_opportunity_new_photos.length > 0) {
-          const uploadPromises = draft.improvement_opportunity_new_photos.map(async file => {
-            const bucket = 'maintenance';
-            const folderName = audit.property_id || 'unknown';
-            const path = `${folderName}/${generateUniquePath('admin_audit_opp', file.name)}`;
-
-            const { error: uploadError } = await supabase.storage
-              .from(bucket)
-              .upload(path, file);
-
-            if (uploadError) throw uploadError;
-
-            const { data } = supabase.storage.from(bucket).getPublicUrl(path);
-
-            return {
-              bucket,
-              path,
-              public_url: data.publicUrl,
-            };
-          });
-
-          uploadedOppPhotos = await Promise.all(uploadPromises);
-        }
+        const uploadedGpPhotos = await uploadAuditPhotos(
+          audit.property_id, draft.good_practices_new_photos, 'admin_audit_gp',
+        );
+        const uploadedOppPhotos = await uploadAuditPhotos(
+          audit.property_id, draft.improvement_opportunity_new_photos, 'admin_audit_opp',
+        );
 
         const keptGpPhotoUrls = draft.good_practices_existing_photos
           .map(p => getPhotoUrl(p))
@@ -1176,7 +1093,7 @@ export default function AdminAuditoriaDetailPage() {
                                           </span>
                                         </div>
                                       ) : (
-                                        <img
+                                        <SourceImage
                                           src={url}
                                           alt="Foto existente"
                                           className="h-full w-full object-cover"
@@ -1203,7 +1120,7 @@ export default function AdminAuditoriaDetailPage() {
                                     key={`new-${i}`}
                                     className="relative group rounded-xl border-2 border-emerald-400 overflow-hidden h-20 w-20 bg-slate-100"
                                     title="Foto nueva (no guardada)">
-                                    <img
+                                    <SourceImage
                                       src={URL.createObjectURL(file)}
                                       alt="Nueva foto"
                                       className="h-full w-full object-cover"
@@ -1457,7 +1374,7 @@ export default function AdminAuditoriaDetailPage() {
                                           </span>
                                         </div>
                                       ) : (
-                                        <img
+                                        <SourceImage
                                           src={url}
                                           alt="Foto existente"
                                           className="h-full w-full object-cover"
@@ -1484,7 +1401,7 @@ export default function AdminAuditoriaDetailPage() {
                                     key={`gp-new-${i}`}
                                     className="relative group rounded-xl border-2 border-emerald-400 overflow-hidden h-20 w-20 bg-slate-100"
                                     title="Foto nueva (no guardada)">
-                                    <img
+                                    <SourceImage
                                       src={URL.createObjectURL(file)}
                                       alt="Nueva foto"
                                       className="h-full w-full object-cover"
@@ -1585,7 +1502,7 @@ export default function AdminAuditoriaDetailPage() {
                                           </span>
                                         </div>
                                       ) : (
-                                        <img
+                                        <SourceImage
                                           src={url}
                                           alt="Foto existente"
                                           className="h-full w-full object-cover"
@@ -1612,7 +1529,7 @@ export default function AdminAuditoriaDetailPage() {
                                     key={`opp-new-${i}`}
                                     className="relative group rounded-xl border-2 border-emerald-400 overflow-hidden h-20 w-20 bg-slate-100"
                                     title="Foto nueva (no guardada)">
-                                    <img
+                                    <SourceImage
                                       src={URL.createObjectURL(file)}
                                       alt="Nueva foto"
                                       className="h-full w-full object-cover"
@@ -1869,7 +1786,7 @@ function PhotoGrid({ photos }: { photos: AdminAuditPhotoRef[] }) {
             key={`${url}-${index}`}
             rel="noreferrer"
             target="_blank">
-            <img
+            <SourceImage
               alt={`Evidencia ${index + 1}`}
               className="h-28 w-full object-cover"
               src={url}
