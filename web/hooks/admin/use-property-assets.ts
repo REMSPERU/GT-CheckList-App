@@ -50,9 +50,11 @@ export function usePropertyAssets(
     }
     void refresh();
     document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('gema:asset-updated',onVisible);
     return () => {
       request?.abort();
       document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('gema:asset-updated',onVisible);
     };
   }, [propertyId, typeId]);
 

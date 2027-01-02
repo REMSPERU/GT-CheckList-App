@@ -82,3 +82,31 @@ export function inventoryGroups(
       a.nombre.localeCompare(b.nombre, 'es'),
   );
 }
+
+/** Resolve a catalog tile or a bookmarked individual type within this property. */
+export function inventoryTarget(
+  groups: Group[],
+  catalog: AdminEquipmentTypeRow[],
+  id: string,
+) {
+  const vent = ventilationCatalog(catalog);
+  const key = vent.byId.has(id) ? vent.primary.id : id;
+  for (const group of groups) {
+    const tiles = familyTiles(group);
+    const tile: Tile | undefined =
+      tiles.find(t => t.id === key) ?? group.types.find(t => t.id === key);
+    if (!tile) continue;
+    const ventilation = vent.byId.has(tile.id);
+    const members = ventilation
+      ? catalog.filter(t => vent.byId.has(t.id)).map(t => ({ ...t, count: 0 }))
+      : (tile.members ?? [tile]);
+    return {
+      group,
+      tile,
+      ventilation,
+      vent,
+      members,
+      ids: members.map(t => t.id),
+    };
+  }
+}

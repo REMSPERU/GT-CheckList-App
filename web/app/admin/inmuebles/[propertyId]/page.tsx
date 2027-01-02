@@ -4,6 +4,7 @@ import Image from 'next/image';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { PropertyHeader } from '@/components/admin/property-header';
+import { EquipmentDetailLoading } from '@/components/admin/equipment-detail/loading';
 import { inventoryGroups } from './inventory-groups';
 import { useParams, useRouter, usePathname, useSearchParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
@@ -42,6 +43,13 @@ import {
 const PropertyChecklistWorkspace = dynamic(() =>
   import('@/components/admin/property-checklist-workspace').then(module => module.PropertyChecklistWorkspace),
 );
+const InventoryUnits = dynamic(() => import('./inventory-units'), {
+  loading: () => <div role="status" className="min-h-64 py-10 text-center text-sm text-slate-500">Cargando activos…</div>,
+});
+const AssetDetail = dynamic(
+  () => import('@/components/admin/equipment-detail-view').then(m => m.EquipmentDetailView),
+  { loading: EquipmentDetailLoading },
+);
 const PropertyInventory = dynamic(() => import('./property-inventory'));
 const PropertyOperation = dynamic(() => import('@/components/admin/property-operation'));
 
@@ -52,6 +60,7 @@ function PropertyDetailContent() {
   const searchParams = useSearchParams();
 
   const [metricHost,setMetricHost] = useState<HTMLDivElement|null>(null);
+  const inventoryGroup = searchParams.get('tipo');
   const requestedTab = searchParams.get('tab');
   const { user } = useAdminSession();
   const canManage = !!user?.is_active && user.role === 'SUPERADMIN';
@@ -466,8 +475,17 @@ function PropertyDetailContent() {
 
       {/* Tab Panels */}
       {activeTab === 'systems' ? (
-        <PropertyInventory
+        inventoryGroup ? (
+          <InventoryUnits
+            key={property.id + inventoryGroup}
+            groups={systemsWithCounts}
+            id={property.id}
+            typeId={inventoryGroup}
+            catalog={equipmentTypes}
+          />
+        ) : <PropertyInventory
           key={property.id}
+          initialSpecialty={searchParams.get('especialidad')??undefined}
           groups={systemsWithCounts}
           types={equipmentTypes}
           rows={roots}
@@ -941,6 +959,36 @@ function PropertyDetailContent() {
 
 
 
+function PropertyWorkspace() {
+  const params = useSearchParams();
+  const path = usePathname();
+  const detail = !!params.get('ficha');
+
+  function back() {
+    if (window.history.state?.fromList) {
+      window.history.back();
+      return;
+    }
+    const next = new URLSearchParams(params.toString());
+    for (const key of ['ficha', 'editar', 'historial']) next.delete(key);
+    window.history.replaceState(null, '', path + '?' + next);
+  }
+
+  return (
+    <>
+      <div hidden={detail}>
+        <PropertyDetailContent />
+      </div>
+      {detail && (
+        <AssetDetail
+          onReturn={back}
+          onSaved={() => window.dispatchEvent(new Event('gema:asset-updated'))}
+        />
+      )}
+    </>
+  );
+}
+
 export default function AdminPropertyDetailPage() {
   return (
     <Suspense
@@ -952,7 +1000,7 @@ export default function AdminPropertyDetailPage() {
           </p>
         </div>
       }>
-      <PropertyDetailContent />
+      <PropertyWorkspace />
     </Suspense>
   );
 }

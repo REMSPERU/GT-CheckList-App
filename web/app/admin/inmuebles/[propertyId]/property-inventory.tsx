@@ -1,8 +1,10 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { AssetLink } from './asset-link';
 
 import {
   ArrowDownWideNarrow,
@@ -23,20 +25,14 @@ import {
   Droplets,
   Boxes,
   Layers,
-  ArrowLeft,
 } from 'lucide-react';
 import type { AdminEquipmentTypeRow } from '@/types/admin';
 import type { DBEquipo } from '@/services/admin/property-assets';
-import { locationText } from '@/lib/ubicacion';
+import { compareAssetLocation, locationText } from '@/lib/ubicacion';
 import { ventilationCatalog, ventilationKind } from '@/lib/ventilation';
 import { SearchInput } from '@/components/ui/search-input';
 import { FilterPicker } from '@/components/admin/operation-subcategory-picker';
-import {
-  familyTiles,
-  type Group,
-  type Kind,
-  type Tile,
-} from './inventory-groups';
+import { familyTiles, type Group, type Kind } from './inventory-groups';
 import { names, hvacFamilies } from './inventory-labels';
 import { cover, catalogPhoto } from './equipment-cover';
 import s from './property-inventory.module.css';
@@ -85,7 +81,7 @@ const scenes = new Set([
   'TRAIS',
   'TTA',
 ]);
-function Picture({ kind, eager }: { kind: Kind; eager: boolean }) {
+export function Picture({ kind, eager }: { kind: Kind; eager: boolean }) {
   const code = kind.abreviatura ?? '';
   const [broken, setBroken] = useState<string[]>([]);
   const src = [cover(kind), catalogPhoto(code)].find(
@@ -116,9 +112,10 @@ const typeOrder = [
 const assetOrder = [
   { key: 'az', name: 'Código de A a Z' },
   { key: 'za', name: 'Código de Z a A' },
-  { key: 'place', name: 'Por ubicación' },
+  { key: 'place', name: 'Ubicación ascendente' },
+  { key: 'placeDesc', name: 'Ubicación descendente' },
 ];
-function Order({
+export function Order({
   units,
   value,
   change,
@@ -128,11 +125,11 @@ function Order({
   change: (s: string) => void;
 }) {
   const Icon =
-    value === 'az' || value === 'least'
+    value === 'az' || value === 'least' || value === 'place'
       ? ArrowUpNarrowWide
       : ArrowDownWideNarrow;
   return (
-    <div className={s.order}>
+    <div className={s.order} data-units={units || undefined}>
       <Icon size={16} aria-hidden />
       <FilterPicker
         required
@@ -151,6 +148,7 @@ export default function PropertyInventory({
   changeImage,
   uploading,
   groups,
+  initialSpecialty,
   rows,
   types,
   property,
@@ -159,42 +157,22 @@ export default function PropertyInventory({
   changeImage: (type: AdminEquipmentTypeRow) => void;
   uploading: string | null;
   groups: Group[];
+  initialSpecialty?: string;
   rows: DBEquipo[];
   types: AdminEquipmentTypeRow[];
   property: { id: string; name: string };
   canManage: boolean;
 }) {
   const base = '/admin/inmuebles/' + property.id;
-  const browser = useRef<HTMLDivElement>(null);
-  function openKind(id: string, familyId = family, restore = '') {
-    setFamily(familyId);
-    setKind(id);
-    setLimit(12);
-    requestAnimationFrame(() => {
-      const box = browser.current;
-      if (restore && box) {
-        const button = box.querySelector<HTMLButtonElement>(
-          '[data-kind="' + restore + '"]',
-        );
-        button?.focus({ preventScroll: true });
-        button?.scrollIntoView({ block: 'nearest' });
-        return;
-      }
-      if (box && box.getBoundingClientRect().top < 0)
-        box.scrollIntoView({
-          behavior: matchMedia('(prefers-reduced-motion: reduce)').matches
-            ? 'instant'
-            : 'smooth',
-          block: 'start',
-        });
-    });
-  }
-  const [query, setQuery] = useState('');
-  const [selected, setSelected] = useState(groups[0]?.id);
-  const [kind, setKind] = useState('');
-  const [limit, setLimit] = useState(12);
+  const params = useSearchParams();
+  const [query, setQuery] = useState(params.get('buscar') ?? '');
+  const [selected, setSelected] = useState(initialSpecialty || groups[0]?.id);
+
+  const [limit, setLimit] = useState(() =>
+    Math.max(12, Math.min(rows.length, Number(params.get('limite')) || 12)),
+  );
   const [sorting, sort] = useState('most');
-  const [unitSorting, sortUnits] = useState('az');
+  const [unitSorting, sortUnits] = useState(params.get('orden') || 'az');
   const ventilation = useMemo(() => ventilationCatalog(types), [types]);
   const displayCodes = useMemo(() => {
     const catalog = ventilation;
@@ -208,11 +186,12 @@ export default function PropertyInventory({
       const id = row.id_equipamento ?? '';
       const original = codes.get(id) ?? '';
       return original === 'VENT'
-        ? (ventCodes.get(clean(ventilationKind(row.inventory_kind ?? ''))) ?? original)
+        ? (ventCodes.get(clean(ventilationKind(row.inventory_kind ?? ''))) ??
+            original)
         : original;
     });
   }, [types, rows, ventilation]);
-  const [family, setFamily] = useState('');
+
   const needle = clean(query.trim());
   const index = useMemo(() => {
     const catalog = ventilation;
@@ -243,10 +222,7 @@ export default function PropertyInventory({
               hvacFamilies.find(f => f.codes.includes(t?.abreviatura ?? ''))
                 ?.name,
               ventilationNames[displayCodes[i]],
-              displayCodes[i] === 'PRE' ? 'presurizador de escaleras presurizacion' : '',
-              displayCodes[i] === 'JF' ? 'jet fans jetfans' : '',
-              displayCodes[i] === 'INA' ? 'inyectores' : '',
-              ['EXA', 'EXM'].includes(displayCodes[i]) ? 'extractores' : '',
+              displayCodes[i] === 'PRE' ? 'presurizador de escaleras' : '',
               catalog.byId.has(id) ? 'ventilacion mecanica' : '',
             ].join(' '),
           ),
@@ -256,18 +232,16 @@ export default function PropertyInventory({
   }, [rows, types, displayCodes, ventilation]);
   const active = groups.find(g => g.id === selected) ?? groups[0];
   const tiles = useMemo(() => (active ? familyTiles(active) : []), [active]);
-  const parent = tiles.find(t => t.id === family && t.members);
-  const current = active?.types.find(t => t.id === kind);
   const results = useMemo(() => {
-    if (!needle && !kind) return [];
-    const matches = index.filter(x =>
-      needle ? x.text.includes(needle) : x.groupId === kind,
-    );
+    if (!needle) return [];
+    const matches = index.filter(x => x.text.includes(needle));
     if (unitSorting === 'za') matches.reverse();
-    if (unitSorting === 'place')
-      matches.sort((a, b) => collator.compare(a.place, b.place));
+    if (unitSorting === 'place' || unitSorting === 'placeDesc')
+      matches.sort((a, b) =>
+        compareAssetLocation(a.r, b.r, unitSorting === 'placeDesc'),
+      );
     return matches;
-  }, [index, needle, kind, unitSorting]);
+  }, [index, needle, unitSorting]);
   const orderUnits = (
     <Order
       units
@@ -280,29 +254,26 @@ export default function PropertyInventory({
   );
   function choose(id: string) {
     setSelected(id);
-    setFamily('');
-    setKind('');
+
     setLimit(12);
   }
-  const detail = (t: Kind) =>
-    t.abreviatura === 'VRF'
-      ? '/admin/equipos/sistemas?propertyId=' + property.id + '&origen=inmueble'
-      : base + '/especialidad/' + t.id;
   const units = (
     <div className={s.units}>
       {results.slice(0, limit).map(({ r, place, type, level, area }) => (
-        <a
+        <AssetLink
           key={r.id}
-          href={
-            base + '/especialidad/' + r.id_equipamento + '?equipmentId=' + r.id
-          }
-          target="_blank"
-          rel="noopener">
+          id={r.id}
+          context={{
+            buscar: query,
+            especialidad: selected ?? '',
+            orden: unitSorting,
+            limite: String(limit),
+          }}>
           <b>{r.codigo}</b>
           <span>{needle ? type : level}</span>
           <span>{(needle ? place : area) || '—'}</span>
           <ArrowUpRight size={15} />
-        </a>
+        </AssetLink>
       ))}
       {!results.length && <p>Sin coincidencias</p>}
       {limit < results.length && (
@@ -313,10 +284,9 @@ export default function PropertyInventory({
       )}
     </div>
   );
-  const items: Tile[] = parent?.members ?? tiles;
-  const cards = !needle && active && !current && (
+  const cards = !needle && active && (
     <div className={s.kinds}>
-      {[...items]
+      {[...tiles]
         .sort((a, b) => {
           const delta =
             sorting === 'most'
@@ -359,20 +329,13 @@ export default function PropertyInventory({
           );
           return (
             <div key={key} className={s.tile}>
-              {ventilation.byId.has(t.id) ? (
-                <Link className={s.open} data-kind={key} href={detail(t)}>
-                  {content}
-                </Link>
-              ) : (
-                <button
-                  className={s.open}
-                  data-kind={key}
-                  onClick={() =>
-                    t.members ? openKind('', key) : openKind(key)
-                  }>
-                  {content}
-                </button>
-              )}
+              <Link
+                className={s.open}
+                data-kind={key}
+                href={base + '?tipo=' + encodeURIComponent(key)}
+                scroll={false}>
+                {content}
+              </Link>
               {canManage && !t.members && source && (
                 <button
                   className={s.photo}
@@ -441,7 +404,7 @@ export default function PropertyInventory({
       ) : !groups.length ? (
         <p>Sin activos vigentes</p>
       ) : (
-        <div className={s.explorer} ref={browser}>
+        <div className={s.explorer}>
           <aside className={s.index}>
             <h2>Especialidades</h2>
             <div className={s.directory}>
@@ -459,57 +422,12 @@ export default function PropertyInventory({
             </div>
           </aside>
           {active && (
-            <div className={s.catalog} key={active.id + family + kind}>
+            <div className={s.catalog} key={active.id}>
               <div className={s.title}>
-                {current ? (
-                  <>
-                    <button
-                      className={s.back}
-                      aria-label={
-                        'Volver a ' + (parent?.nombre ?? active.nombre)
-                      }
-                      title={'Volver a ' + (parent?.nombre ?? active.nombre)}
-                      onClick={() => openKind('', family, kind)}>
-                      <ArrowLeft size={17} />
-                    </button>
-                    <h2>{current.nombre}</h2>
-                    <a href={detail(current)} target="_blank" rel="noopener">
-                      {current.abreviatura === 'VRF'
-                        ? 'Ver sistemas'
-                        : 'Ver detalle'}
-                      <ArrowUpRight size={15} />
-                    </a>
-                  </>
-                ) : (
-                  <>
-                    {parent && (
-                      <button
-                        className={s.back}
-                        aria-label={'Volver a ' + active.nombre}
-                        title={'Volver a ' + active.nombre}
-                        onClick={() => openKind('', '', family)}>
-                        <ArrowLeft size={17} />
-                      </button>
-                    )}
-                    <h2>{parent?.nombre ?? active.nombre}</h2>
-                    <Order units={false} value={sorting} change={sort} />
-                  </>
-                )}
+                <h2>{active.nombre}</h2>
+                <Order units={false} value={sorting} change={sort} />
               </div>
-              {current ? (
-                <div className={s.panel}>
-                  <div className={s.head}>
-                    <strong>
-                      {fmt(current.count)}{' '}
-                      {current.count === 1 ? 'activo' : 'activos'}
-                    </strong>
-                    {orderUnits}
-                  </div>
-                  {units}
-                </div>
-              ) : (
-                cards
-              )}
+              {cards}
             </div>
           )}
         </div>
