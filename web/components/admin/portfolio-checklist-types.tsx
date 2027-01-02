@@ -1,5 +1,6 @@
 'use client';
 
+import { RequestStatus } from '@/components/ui/request-status';
 import { useCallback, useId, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight, ChevronDown, X } from 'lucide-react';
@@ -392,7 +393,7 @@ function Entries({ row, filters, returnTo }: Scope & { row: PortfolioType }) {
             Math.min(total(row), ENTRY_SIZE) * 38 +
             (total(row) > ENTRY_SIZE ? 60 : 0),
         }}>
-        Cargando registros…
+        <RequestStatus>Cargando registros…</RequestStatus>
       </p>
     );
   return (

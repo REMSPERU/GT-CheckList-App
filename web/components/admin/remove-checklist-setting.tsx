@@ -1,3 +1,4 @@
+import { RequestStatus } from '@/components/ui/request-status';
 import { useId, useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { getSupabaseClient } from '@/lib/supabase-browser';
@@ -105,7 +106,14 @@ export function RemoveChecklistSetting({
           {kind === 'room' ? 'el cuarto' : 'la plantilla del inmueble'}?
         </h2>
         <strong>{name}</strong>
-        <p>{hint || (!error ? 'Consultando plantilla…' : '')}</p>
+        <p>
+          {hint ||
+            (!error ? (
+              <RequestStatus>Consultando plantilla…</RequestStatus>
+            ) : (
+              ''
+            ))}
+        </p>
         {error && <p role="alert">{error}</p>}
         <div>
           <button

@@ -1,3 +1,4 @@
+import { LoadingPanel } from '@/components/ui/request-status';
 import { useState, useEffect, useRef } from 'react';
 import {
   Search,
@@ -199,7 +200,7 @@ export function RecentMovements({
         </Link>
       </header>
       {data === undefined ? (
-        <span role="status">Cargando historial…</span>
+        <LoadingPanel>Cargando movimientos…</LoadingPanel>
       ) : data === null ? (
         <button
           onClick={() => {

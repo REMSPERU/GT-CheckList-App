@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import {
   ArrowUpRight,
@@ -161,7 +162,13 @@ function PropertyFinder({
                 }
                 onClick={onNavigate}>
                 {p.image_url ? (
-                  <img alt="" loading="lazy" src={p.image_url} />
+                  <Image
+                    alt=""
+                    width={46}
+                    height={40}
+                    unoptimized
+                    src={p.image_url}
+                  />
                 ) : (
                   <Building2 size={19} />
                 )}
@@ -531,7 +538,7 @@ export function AdminNavigation({
           </button>
         </footer>
       </aside>
-      <main inert={mobile}>{children}</main>
+      <main data-gema-workspace inert={mobile}>{children}</main>
       {finder && (
         <PropertyFinder
           onClose={() => setFinder(false)}

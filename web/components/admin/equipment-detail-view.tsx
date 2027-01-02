@@ -1,4 +1,5 @@
 'use client';
+import { RequestStatus } from '@/components/ui/request-status';
 import { equipmentQr } from '@/lib/equipment-qr';
 import { useState, useEffect, useRef, useMemo, useId } from 'react';
 import Link from 'next/link';
@@ -539,9 +540,7 @@ export function EquipmentDetailView({
                 </div>
                 <div ref={directory} className={s.list}>
                   {loading ? (
-                    <p className={s.empty} role="status">
-                      Cargando activos…
-                    </p>
+                    <RequestStatus>Cargando activos…</RequestStatus>
                   ) : unavailable ? (
                     <button onClick={retry}>Reintentar carga</button>
                   ) : (

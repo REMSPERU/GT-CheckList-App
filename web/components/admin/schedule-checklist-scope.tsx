@@ -1,5 +1,6 @@
 'use client';
 
+import { LoadingPanel } from '@/components/ui/request-status';
 import { useEffect, useState } from 'react';
 import { ChevronDown, ListChecks, CalendarClock } from 'lucide-react';
 
@@ -261,9 +262,7 @@ export function ScheduleChecklistScope({
   return (
     <section aria-label="Checklist y activos" className={s.scope}>
       {data === undefined ? (
-        <p role="status" className={s.notice}>
-          Cargando checklist…
-        </p>
+        <LoadingPanel>Cargando checklist…</LoadingPanel>
       ) : data === null ? (
         <>
           <p role="alert" className={s.notice}>

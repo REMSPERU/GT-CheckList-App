@@ -1,5 +1,6 @@
 'use client';
 
+import { LoadingPanel, RequestStatus } from '@/components/ui/request-status';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
@@ -346,9 +347,7 @@ function Week({
         </button>
       </p>
     ) : (
-      <p role="status" className={s.empty}>
-        Cargando semana…
-      </p>
+      <RequestStatus>Cargando semana…</RequestStatus>
     );
   const monday = shiftDay(selected, 1 - (new Date(selected).getUTCDay() || 7));
   const week = weekdays.map((title, i) => {
@@ -880,9 +879,7 @@ export default function PropertySchedules({
         !history ||
         (needSystems && scope === undefined) ? (
         !checklist.errorMessage && (
-          <p className={s.empty} role="status">
-            Cargando programaciones…
-          </p>
+          <LoadingPanel>Cargando programaciones…</LoadingPanel>
         )
       ) : !rows.length ? (
         <p className={s.empty} role="status">

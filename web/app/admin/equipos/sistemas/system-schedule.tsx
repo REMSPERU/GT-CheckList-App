@@ -1,3 +1,4 @@
+import { RequestStatus } from '@/components/ui/request-status';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Clock3, Pencil } from 'lucide-react';
@@ -83,7 +84,7 @@ export function SystemSchedule({
       </div>
     );
   if (!rule || !history)
-    return <div className={c.noticeSchedule}>Cargando horario…</div>;
+    return <RequestStatus>Cargando horario…</RequestStatus>;
   const revision = revisionAt(history, rule.id, principal, today);
   const current = effectiveRule(rule, revision);
   const custom = hasChanges(revision);

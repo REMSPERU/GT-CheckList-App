@@ -1,5 +1,6 @@
 'use client';
 
+import { RequestStatus } from '@/components/ui/request-status';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, ChevronDown, ChevronRight, X } from 'lucide-react';
@@ -252,7 +253,7 @@ export function PropertySummary({
             </p>
           ) : result === undefined ? (
             <p role="status" className="py-4">
-              Cargando…
+              <RequestStatus>Consultando operatividad…</RequestStatus>
             </p>
           ) : result?.percent == null && !down.length && !low.length ? (
             <p className="py-4">Aún no hay activos evaluados.</p>

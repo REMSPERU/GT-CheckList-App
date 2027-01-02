@@ -20,7 +20,7 @@ import {
   earliestChecklistDate,
 } from '@/lib/checklist-period';
 import { SearchableMultiSelectField } from '@/components/ui/searchable-multi-select-field';
-import { RequestStatus } from '@/components/ui/request-status';
+import { LoadingPanel } from '@/components/ui/request-status';
 import {
   options,
   states,
@@ -374,7 +374,7 @@ export default function ChecklistTracking({
         />
       )}
       {result?.rangeKey !== rangeKey ? (
-        <RequestStatus>Consultando los datos del período…</RequestStatus>
+        <LoadingPanel variant="chart">Consultando el período…</LoadingPanel>
       ) : !result.data ? (
         <div role="alert">
           No se pudo cargar el período.{' '}

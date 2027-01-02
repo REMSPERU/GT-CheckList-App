@@ -1,5 +1,6 @@
 'use client';
 
+import { LoadingPanel } from '@/components/ui/request-status';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -298,9 +299,7 @@ function HistoryResults({ propertyId, from, to, onSelect, sample }: Props) {
     );
   if (!rows)
     return (
-      <p role="status" className={styles.empty}>
-        Cargando cierres…
-      </p>
+      <LoadingPanel variant="chart">Cargando cierres…</LoadingPanel>
     );
   if (!rows.length)
     return (

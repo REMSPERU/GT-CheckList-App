@@ -1,5 +1,6 @@
 'use client';
 
+import { LoadingPanel } from '@/components/ui/request-status';
 import { useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
@@ -75,7 +76,7 @@ export default function GlobalCalendar() {
         <button onClick={refresh}>Reintentar</button>
       </p>
     );
-  if (!state?.report) return <p role="status">Cargando calendario…</p>;
+  if (!state?.report) return <LoadingPanel>Cargando calendario…</LoadingPanel>;
   return <Planner {...state.report} refresh={refresh} />;
 }
 function Planner({

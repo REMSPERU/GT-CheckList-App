@@ -1,5 +1,6 @@
 'use client';
 
+import { RequestStatus } from '@/components/ui/request-status';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Minus, Plus, X } from 'lucide-react';
 import type { useAdminChecklist } from '@/hooks/admin/use-admin-checklist';
@@ -316,7 +317,7 @@ export function ScheduleRuleEditor({
             </p>
           )}
           {scope?.rule.status === 'loading' && (
-            <p role="status">Consultando programación…</p>
+            <RequestStatus>Consultando programación…</RequestStatus>
           )}
           {(scope?.rule.status === 'error' ||
             scope?.template.status === 'error') && (

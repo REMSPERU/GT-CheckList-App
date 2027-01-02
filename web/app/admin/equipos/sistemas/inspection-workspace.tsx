@@ -1,3 +1,4 @@
+import { RequestStatus } from '@/components/ui/request-status';
 import { propertyChecklistResponseHref } from '@/lib/property-checklist-routes';
 import { ViewChecklistLink } from '@/components/admin/view-checklist-link';
 import { useState, useEffect } from 'react';
@@ -280,7 +281,7 @@ export function InspectionWorkspace({
                   <span>Sin observaciones ni unidades inoperativas.</span>
                 )}
                 {loading && issues.length > 0 && (
-                  <span role="status">Consultando observaciones…</span>
+                  <RequestStatus>Consultando observaciones…</RequestStatus>
                 )}
                 {!loading &&
                   issues.map(item => {
@@ -413,7 +414,7 @@ export function InspectionWorkspace({
           ) : (
             <span className={c.noResult}>
               {loading
-                ? 'Cargando resultado…'
+                ? <RequestStatus>Cargando resultado…</RequestStatus>
                 : evidence === null
                   ? 'No se pudo comprobar la última revisión.'
                   : latest

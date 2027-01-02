@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { LoaderCircle, WifiOff } from 'lucide-react';
+import { WifiOff } from 'lucide-react';
+import s from './request-status.module.css';
 
 export function RequestStatus({
   children,
@@ -26,20 +27,38 @@ export function RequestStatus({
   return (
     <span
       role="status"
-      className={
-        'inline-flex flex-wrap items-center gap-2 text-sm ' + className
-      }>
+      aria-atomic="true"
+      className={s.status + ' ' + className}>
       {offline ? (
-        <WifiOff size={15} aria-hidden />
+        <WifiOff size={16} aria-hidden />
       ) : (
-        <LoaderCircle
-          size={15}
-          className="motion-safe:animate-spin"
-          aria-hidden
-        />
+        <span className={s.ring} aria-hidden />
       )}
-      {offline ? 'Sin conexión. Revisa tu red.' : children}
-      {slow && !offline && <small>Está tardando más de lo habitual.</small>}
+      <span>
+        {offline ? 'Sin conexión. Revisa tu red.' : children}
+        {slow && !offline && (
+          <small className={s.slow}>Está tardando más de lo habitual.</small>
+        )}
+      </span>
     </span>
+  );
+}
+
+export function LoadingPanel({
+  children,
+  variant = 'rows',
+}: {
+  children: React.ReactNode;
+  variant?: 'rows' | 'chart' | 'cards';
+}) {
+  return (
+    <div className={s.panel} data-variant={variant}>
+      <RequestStatus>{children}</RequestStatus>
+      <div className={s.placeholder} aria-hidden="true">
+        {Array.from({ length: variant === 'chart' ? 9 : 3 }, (_, i) => (
+          <span key={i} />
+        ))}
+      </div>
+    </div>
   );
 }

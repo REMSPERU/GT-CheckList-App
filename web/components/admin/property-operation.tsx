@@ -1,5 +1,6 @@
 'use client';
 
+import { LoadingPanel } from '@/components/ui/request-status';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import type { AdminPropertyRow } from '@/types/admin';
@@ -24,7 +25,9 @@ import {
 } from '@/services/admin/properties.service';
 import { OperationOverview } from './operation-overview';
 
-const ChecklistWeights = dynamic(() => import('./checklist-weights'));
+const ChecklistWeights = dynamic(() => import('./checklist-weights'), {
+  loading: () => <LoadingPanel>Cargando ponderaciones…</LoadingPanel>,
+});
 interface Overview {
   requestedDay: string | null;
   days: string[];
@@ -224,7 +227,7 @@ export default function PropertyOperation({
       )}
       {active !== 'resumen' ? (
         !settings ? (
-          !error && <p role="status">Cargando configuración…</p>
+          !error && <LoadingPanel>Cargando configuración…</LoadingPanel>
         ) : (
           <ChecklistWeights
             key={propertyId}
@@ -233,7 +236,9 @@ export default function PropertyOperation({
           />
         )
       ) : !report ? (
-        !error && <p role="status">Cargando operatividad…</p>
+        !error && (
+          <LoadingPanel variant="chart">Cargando operatividad…</LoadingPanel>
+        )
       ) : (
         <>
           {historyOpen &&

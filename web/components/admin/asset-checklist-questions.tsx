@@ -1,5 +1,6 @@
 'use client';
 
+import { RequestStatus } from '@/components/ui/request-status';
 import { Check, CloudCheck, LoaderCircle, RotateCw } from 'lucide-react';
 import ui from './checklist-edit.module.css';
 import { useEffect, useState } from 'react';
@@ -117,7 +118,9 @@ function QuestionSettings({
           {error}
         </p>
       )}
-      {questions === null && !error && <p>Cargando preguntas…</p>}
+      {questions === null && !error && (
+        <RequestStatus>Cargando preguntas…</RequestStatus>
+      )}
       {questions?.length === 0 && (
         <p>Este activo aún no tiene preguntas asignadas.</p>
       )}

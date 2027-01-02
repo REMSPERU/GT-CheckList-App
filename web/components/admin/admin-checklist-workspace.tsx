@@ -1,5 +1,6 @@
 'use client';
 
+import { LoadingPanel } from '@/components/ui/request-status';
 import { Fragment, Suspense, useCallback, useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
@@ -44,13 +45,24 @@ import operation from './operation-history.module.css';
 import r from './property-responses.module.css';
 import review from './checklist-review.module.css';
 
-const GlobalCalendar = dynamic(() => import('./global-calendar'));
-const GlobalSchedules = dynamic(() => import('./global-schedules'));
-const PropertySchedules = dynamic(() => import('./property-schedules'));
+const GlobalCalendar = dynamic(() => import('./global-calendar'), {
+  loading: () => <LoadingPanel>Cargando calendario…</LoadingPanel>,
+});
+const GlobalSchedules = dynamic(() => import('./global-schedules'), {
+  loading: () => <LoadingPanel>Cargando configuración…</LoadingPanel>,
+});
+const PropertySchedules = dynamic(() => import('./property-schedules'), {
+  loading: () => <LoadingPanel>Cargando programaciones…</LoadingPanel>,
+});
 const ExtraordinaryChecklists = dynamic(
   () => import('./extraordinary-checklists'),
+ {loading:()=> <LoadingPanel>Cargando inspecciones…</LoadingPanel>},
 );
-const ChecklistCompliance = dynamic(() => import('./checklist-compliance'));
+const ChecklistCompliance = dynamic(() => import('./checklist-compliance'), {
+  loading: () => (
+    <LoadingPanel variant="chart">Cargando cumplimiento…</LoadingPanel>
+  ),
+});
 
 const SECTION_ROUTES: Record<AdminChecklistTab, string> = {
   compliance: '/admin/checklist/cumplimiento',
@@ -67,7 +79,11 @@ const REVIEW_STATUS_OPTIONS = [
   { value: 'photos', label: 'Con fotos' },
 ];
 
-const ChecklistTracking = dynamic(() => import('./tracking-monthly'));
+const ChecklistTracking = dynamic(() => import('./tracking-monthly'), {
+  loading: () => (
+    <LoadingPanel variant="chart">Cargando seguimiento…</LoadingPanel>
+  ),
+});
 const labels: Record<AdminChecklistTab, string> = {
   compliance: 'Cumplimiento',
   responses: 'Respuestas',
@@ -137,7 +153,7 @@ function PropertyManagement({
         <button onClick={refresh}>Reintentar</button>
       </p>
     );
-  if (!state?.report) return <p role="status">Cargando activos…</p>;
+  if (!state?.report) return <LoadingPanel>Cargando activos…</LoadingPanel>;
   return inspections ? (
     <ExtraordinaryChecklists
       global
@@ -437,9 +453,7 @@ function AdminChecklistContent({
               </div>
               <div className={r.results} aria-busy={checklist.isLoading}>
                 {checklist.isLoading ? (
-                  <p role="status" className={review.empty}>
-                    Cargando respuestas…
-                  </p>
+                  <LoadingPanel>Cargando respuestas…</LoadingPanel>
                 ) : !checklist.responses.length ? (
                   <div className={review.empty}>
                     No se encontraron respuestas.
@@ -675,7 +689,7 @@ function AdminChecklistContent({
             />
           </div>
           {checklist.loadingCatalogs ? (
-            <p role="status">Cargando inmuebles…</p>
+            <LoadingPanel variant="cards">Cargando inmuebles…</LoadingPanel>
           ) : property ? (
             <PropertyManagement
               key={property.id}
@@ -716,11 +730,8 @@ export function AdminChecklistRoutePage({
   return (
     <Suspense
       fallback={
-        <div className="grid min-h-[400px] place-items-center gap-3">
-          <div className="h-9 w-9 animate-spin rounded-full border-[3px] border-[#bdd2d0] border-t-emerald-800" />
-          <p className="text-sm text-slate-500 font-medium">
-            Cargando checklist...
-          </p>
+        <div className="p-4 sm:p-8">
+          <LoadingPanel>Cargando checklist…</LoadingPanel>
         </div>
       }>
       <AdminChecklistContent routeTab={activeTab} />

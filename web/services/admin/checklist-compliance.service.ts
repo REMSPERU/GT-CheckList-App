@@ -76,6 +76,7 @@ export interface ComplianceReport {
 }
 
 export interface ComplianceFilters {
+  assetType?: string;
   auditors?: string[];
   technicians?: string[];
   from: string;
@@ -98,9 +99,14 @@ export async function getChecklistCompliance(
 ): Promise<ComplianceReport> {
   const { data, error } = await db
     .rpc(
-      !scoped ? 'get_checklist_portfolio' : 'get_property_checklist_report',
+      !scoped
+        ? 'get_checklist_portfolio'
+        : filters.assetType
+          ? 'get_property_checklist_report_scoped'
+          : 'get_property_checklist_report',
       {
         p_from: filters.from,
+        ...(scoped && filters.assetType && { p_asset_type: filters.assetType }),
         p_to: filters.to,
         ...(!scoped &&
           filters.auditors?.length && { p_auditors: filters.auditors }),
@@ -154,13 +160,25 @@ export interface ChecklistWindow extends Counts {
   vrf_systems?: VrfObligation[][] | null;
 }
 
+export interface HistoryCatalogItem {
+  system_id: string;
+  specialty: string;
+  type_id: string;
+  name: string;
+}
+export interface HistoryReport {
+  catalog: HistoryCatalogItem[];
+  days: ChecklistDay[];
+}
 export interface PropertyChecklistOverview {
+  scope?: HistoryReport;
   revision?: number | null;
   groups: ChecklistWindow[];
   as_of: string;
 }
 
 export interface ChecklistDay extends Counts {
+  versions?: (Counts & { revision: number })[] | null;
   day: string;
   revision: number;
   recalculations: number;
@@ -211,15 +229,19 @@ export async function getPropertyChecklistHistory(
   from: string,
   to: string,
   signal: AbortSignal,
-): Promise<ChecklistDay[]> {
+  specialty: string,
+  assetType: string,
+): Promise<HistoryReport> {
   const { data, error } = await db
-    .rpc('get_property_checklist_history', {
+    .rpc('get_property_checklist_history_scoped', {
+      p_specialty: specialty || null,
+      p_asset_type: assetType || null,
       p_property: property,
       p_from: from,
       p_to: to,
     })
     .abortSignal(signal);
-  if (error || !Array.isArray(data))
+  if (error || !Array.isArray(data?.days))
     throw error ?? new Error('Consulta sin resultado');
   return data;
 }
@@ -230,14 +252,41 @@ export async function getPropertyChecklistOverview(
   from: string,
   to: string,
   signal: AbortSignal,
+  specialty: string,
+  assetType: string,
 ): Promise<PropertyChecklistOverview> {
-  const { data, error } = await db
-    .rpc('get_property_checklist_overview', {
-      p_property: property,
-      p_from: from,
-      p_to: to,
-    })
-    .abortSignal(signal);
+  const filtered = !!(specialty || assetType);
+  const [{ data, error }, scope] = await Promise.all([
+    db
+      .rpc(
+        filtered
+          ? 'get_property_checklist_overview_scoped'
+          : 'get_property_checklist_overview',
+        {
+          ...(filtered && {
+            p_specialty: specialty || null,
+            p_asset_type: assetType || null,
+          }),
+          p_property: property,
+          p_from: from,
+          p_to: to,
+        },
+      )
+      .abortSignal(signal),
+    filtered
+      ? getPropertyChecklistHistory(
+          db,
+          property,
+          from,
+          to,
+          signal,
+          specialty,
+          assetType,
+        )
+      : undefined,
+  ]);
   if (error || !data) throw error ?? new Error('Consulta sin resultado');
-  return data;
+  return scope
+    ? { ...data, scope, revision: from === to ? scope.days[0]?.revision : null }
+    : data;
 }

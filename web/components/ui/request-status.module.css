@@ -1,0 +1,128 @@
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: #36556a;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.45;
+  text-align: left;
+  vertical-align: middle;
+}
+.ring {
+  display: inline-block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid #cee9e3;
+  border-top-color: #00745e;
+  border-right-color: #149e80;
+}
+.slow {
+  display: block;
+  font-size: 12px;
+  color: #586c7a;
+  margin-top: 3px;
+  font-weight: 400;
+}
+.panel {
+  width: 100%;
+  min-width: 0;
+  padding: clamp(16px, 2vw, 24px);
+  border: 1px solid #dce6e8;
+  background: white;
+  border-radius: 12px;
+  text-align: left;
+}
+.placeholder {
+  display: grid;
+  gap: 14px;
+  margin-top: 20px;
+  overflow: hidden;
+  position: relative;
+}
+.placeholder span {
+  display: block;
+  height: 24px;
+  border-radius: 5px;
+  background: linear-gradient(
+    to right,
+    #eaf1f2 0 30%,
+    transparent 30% 47%,
+    #eef3f4 47% 69%,
+    transparent 69% 86%,
+    #e6f2ee 86%
+  );
+}
+[data-variant='cards'] .placeholder {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+[data-variant='cards'] .placeholder span {
+  height: 112px;
+  background: linear-gradient(
+    #eef3f4 65%,
+    white 65% 76%,
+    #eef3f4 76% 89%,
+    white 89%
+  );
+  border-radius: 8px;
+}
+[data-variant='chart'] .placeholder {
+  grid-template-columns: repeat(9, 1fr);
+  align-items: end;
+  gap: 3%;
+  height: 126px;
+  border-bottom: 1px solid #dae6e6;
+}
+[data-variant='chart'] .placeholder span {
+  height: 45%;
+  background: #e5f1ee;
+  border-radius: 5px 5px 0 0;
+}
+[data-variant='chart'] .placeholder span:nth-child(even) {
+  height: 68%;
+}
+[data-variant='chart'] .placeholder span:nth-child(3n) {
+  height: 87%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ring {
+    animation: spin 0.85s linear infinite;
+  }
+  .placeholder::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      105deg,
+      transparent 28%,
+      #ffffffa6 50%,
+      transparent 72%
+    );
+    animation: sweep 1.75s ease-in-out infinite;
+  }
+  .panel {
+    animation: appear 0.18s ease-out;
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0.5;
+  }
+}
+@keyframes sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

@@ -1,5 +1,6 @@
 'use client';
 
+import { LoadingPanel, RequestStatus } from '@/components/ui/request-status';
 import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import Link, { useLinkStatus } from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
@@ -174,7 +175,7 @@ function ResponseView({
         <p role="status" className={s.empty}>
           {response === null
             ? 'No se encontró el checklist.'
-            : 'Cargando checklist…'}
+            : <RequestStatus>Cargando checklist…</RequestStatus>}
         </p>
       )}
     </main>
@@ -186,9 +187,7 @@ export function AdminChecklistResponseDetailPage() {
     <Suspense
       fallback={
         <main className={s.page}>
-          <p className={s.empty} role="status">
-            Cargando checklist…
-          </p>
+          <LoadingPanel>Cargando checklist…</LoadingPanel>
         </main>
       }>
       <AdminChecklistResponseDetailContent />

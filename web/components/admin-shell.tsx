@@ -1,5 +1,6 @@
 'use client';
 
+import { RequestStatus } from '@/components/ui/request-status';
 import { type ReactNode, useState, useEffect } from 'react';
 
 import { TrackingProvider } from './admin/tracking-inbox';
@@ -229,18 +230,12 @@ export function AdminShell({ children }: AdminShellProps) {
 
   if (isCheckingSession) {
     return (
-      <div
-        className="grid min-h-screen place-items-center gap-3 bg-[#f0f4f3]"
-        role="status"
-        aria-label="Validando sesión">
-        <div className="flex flex-col items-center gap-3.5">
-          <div
-            className="h-10 w-10 animate-spin rounded-full border-[3px] border-emerald-900/20 border-t-emerald-800"
-            aria-hidden="true"
-          />
-          <p className="text-sm font-semibold tracking-wide text-emerald-950">
-            Cargando plataforma GEMA...
-          </p>
+      <div className="grid min-h-screen place-items-center gap-3 bg-[#f0f4f3]">
+        <div className="flex flex-col items-center gap-4">
+          <strong className="text-2xl tracking-tight text-[#18283a]">
+            GEMA
+          </strong>
+          <RequestStatus>Validando sesión…</RequestStatus>
         </div>
       </div>
     );

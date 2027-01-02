@@ -1,5 +1,7 @@
 'use client';
 
+import { LoadingPanel, RequestStatus } from '@/components/ui/request-status';
+import { ChecklistScope, useChecklistScope } from './checklist-scope';
 import { useCallback, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ChevronDown, ChevronRight, FileCheck2, History } from 'lucide-react';
@@ -31,10 +33,19 @@ const size = 10;
 const number = (v: number) => v.toLocaleString('es-PE');
 
 function useDays(id: string, from: string, to: string) {
+  const { specialty, assetType } = useChecklistScope();
   const request = useCallback(
     (signal: AbortSignal) =>
-      getPropertyChecklistHistory(getSupabaseClient(), id, from, to, signal),
-    [id, from, to],
+      getPropertyChecklistHistory(
+        getSupabaseClient(),
+        id,
+        from,
+        to,
+        signal,
+        specialty,
+        assetType,
+      ),
+    [id, from, to, specialty, assetType],
   );
   return useChecklistReport(request, 'global');
 }
@@ -57,8 +68,10 @@ export default function ChecklistHistory({
       : defaultStart < earliestChecklistDate
         ? earliestChecklistDate
         : defaultStart;
-  const { state, refresh } = useDays(propertyId, from, to);
-  const days = state?.report;
+  const { query } = useChecklistScope();
+  const { state, refresh, previousReport } = useDays(propertyId, from, to);
+  const report = state?.report ?? previousReport;
+  const days = report?.days;
   const selected = params.get('fila');
   const position = days?.findIndex(d => d.day === selected) ?? -1;
   const requested = Number(params.get('pagCierres'));
@@ -73,7 +86,11 @@ export default function ChecklistHistory({
   const table = useRef<HTMLDivElement>(null);
   const focus = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (position >= 0 && focus.current) {
+    if (
+      position >= 0 &&
+      focus.current &&
+      !document.activeElement?.closest('[role=combobox]')
+    ) {
       focus.current.focus({ preventScroll: true });
       focus.current.scrollIntoView({ block: 'center' });
     }
@@ -82,6 +99,7 @@ export default function ChecklistHistory({
   function go(index: number, expand?: string) {
     router.replace(
       propertyChecklistHref(propertyId, 'cierres', {
+        ...query,
         desde: from,
         hasta: to,
         pagCierres: String(index + 1),
@@ -96,6 +114,7 @@ export default function ChecklistHistory({
   }
   function open(day?: string) {
     const target = propertyChecklistHref(propertyId, 'resumen', {
+      ...query,
       desde: from,
       hasta: to,
       ...(day
@@ -111,7 +130,10 @@ export default function ChecklistHistory({
     .map(d => ({ day: d.day, percent: checklistCompletion(d) }))
     .reverse();
   return (
-    <section className={history.history} aria-label="Historial de cumplimiento">
+    <section
+      aria-busy={!state}
+      className={history.history}
+      aria-label="Historial de cumplimiento">
       <ReportPeriodControls
         from={from}
         to={to}
@@ -121,6 +143,7 @@ export default function ChecklistHistory({
         onRange={(desde, hasta) =>
           router.replace(
             propertyChecklistHref(propertyId, 'cierres', {
+              ...query,
               desde,
               hasta,
             }),
@@ -133,13 +156,26 @@ export default function ChecklistHistory({
             <button
               type="button"
               className={s.periodButton}
-              disabled={editing}
+              disabled={editing || !state}
               onClick={() => open()}>
               Resumen del período <ChevronRight size={15} aria-hidden />
             </button>
           )
         }
       />
+      {report ? (
+        <ChecklistScope catalog={report.catalog} />
+      ) : (
+        <div className={s.scope} aria-hidden="true">
+          <span className={s.pendingField} />
+          <span className={s.pendingField} />
+        </div>
+      )}
+      {!state && previousReport && (
+        <div className={s.updating}>
+          <RequestStatus>Actualizando cierres…</RequestStatus>
+        </div>
+      )}
       {state?.error ? (
         <div className={history.empty} role="alert">
           No se pudo cargar el historial.{' '}
@@ -148,15 +184,15 @@ export default function ChecklistHistory({
           </button>
         </div>
       ) : !days ? (
-        <p className={history.empty} role="status">
-          Cargando cierres…
-        </p>
+        <LoadingPanel variant="chart">Cargando cierres…</LoadingPanel>
       ) : !days.length ? (
         <p className={history.empty} role="status">
-          No hay cierres en este período.
+          {Object.keys(query).length
+            ? 'Sin cierres para estos filtros en el período seleccionado.'
+            : 'No hay cierres en este período.'}
         </p>
       ) : (
-        <>
+        <div className={s.results} inert={!state}>
           <section className={history.plot}>
             <div className={history.title}>
               <div>
@@ -273,11 +309,13 @@ export default function ChecklistHistory({
                   {expanded && (
                     <div className={history.quick + ' ' + s.audit}>
                       <ChecklistRecalculations
+                        versions={d.versions}
                         inline
                         key={d.revision}
                         propertyId={propertyId}
                         day={d.day}
                         returnTo={propertyChecklistHref(propertyId, 'cierres', {
+                          ...query,
                           desde: from,
                           hasta: to,
                           fila: d.day,
@@ -297,7 +335,7 @@ export default function ChecklistHistory({
               />
             )}
           </div>
-        </>
+        </div>
       )}
     </section>
   );

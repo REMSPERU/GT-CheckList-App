@@ -34,7 +34,8 @@ export default function NewEquipmentPage() {
   const allowed =
     !!user?.is_active &&
     (user.role === 'AUDITOR' || getGemaPermissions(user.role).canManageAssets);
-  if (isCheckingSession) return <p className="p-6">Cargando…</p>;
+  if (isCheckingSession)
+    return <RequestStatus className="p-6">Validando sesión…</RequestStatus>;
   if (!allowed)
     return <p className="p-6">Tu rol no permite registrar activos.</p>;
   return <NewAsset key={user?.id} />;

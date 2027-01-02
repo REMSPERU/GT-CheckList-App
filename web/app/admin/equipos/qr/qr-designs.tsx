@@ -1,4 +1,5 @@
 'use client';
+import { RequestStatus } from '@/components/ui/request-status';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -769,7 +770,11 @@ function Workspace({
         {header}
         {empty ? (
           <div role="status" className={s.empty}>
-            {empty}
+            {loading && !error ? (
+              <RequestStatus>Preparando etiquetas QR…</RequestStatus>
+            ) : (
+              empty
+            )}
             {!loading && finder}
           </div>
         ) : (

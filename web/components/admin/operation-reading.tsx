@@ -1,5 +1,6 @@
 'use client';
 
+import { RequestStatus } from '@/components/ui/request-status';
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { ViewChecklistLink } from './view-checklist-link';
@@ -146,7 +147,7 @@ export function OperationReading({
         />
       </div>
       {data === undefined ? (
-        <p role="status">Cargando observaciones…</p>
+        <RequestStatus>Cargando observaciones…</RequestStatus>
       ) : data === null ? (
         <p>
           No se pudo consultar la respuesta.{' '}

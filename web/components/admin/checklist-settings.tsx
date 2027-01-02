@@ -1,4 +1,5 @@
 'use client';
+import { LoadingPanel } from '@/components/ui/request-status';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { propertyChecklistHref } from '@/lib/property-checklist-routes';
 import { getSupabaseClient } from '@/lib/supabase-browser';
@@ -545,7 +546,7 @@ export default function Settings({
             </button>
           </p>
         ) : (
-          <p role="status">Cargando plantillas…</p>
+          <LoadingPanel>Cargando plantillas…</LoadingPanel>
         )
       ) : creating ? (
         <section className={s.create}>
