@@ -21,6 +21,19 @@ export function ventilationCatalog(types: AdminEquipmentTypeRow[]) {
   return { primary, byId, ids: members.map(t => t.id) };
 }
 
+const aliases: Record<string, string> = {
+  'jetfan': 'JET FAN',
+  'jet fans': 'JET FAN',
+  'extraccion de aire': 'AIRE',
+  'inyeccion de aire': 'INYECCION',
+  'extraccion de monoxido': 'MONOXIDO',
+  'presurizador de escaleras': 'PRESURIZADOR',
+};
+export function ventilationKind(value: string) {
+  const raw = value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
+  return Object.hasOwn(aliases, raw) ? aliases[raw] : raw.toUpperCase();
+}
+
 export function matchesVentilation(query: string) {
   const q = query
     .trim()

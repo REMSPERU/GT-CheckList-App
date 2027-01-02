@@ -81,10 +81,6 @@
 .tools label:focus-within {
   border-color: #00886f;
 }
-.tools > div {
-  flex: 0 1 236px;
-  min-width: 0;
-}
 .box,
 .empty {
   background: white;
@@ -222,7 +218,7 @@ div.pick {
   align-items: start;
 }
 .pick {
-  grid-template-columns: 1fr 1.2fr 16px;
+  grid-template-columns: 1.45fr 1fr 1fr 16px;
   min-height: 60px;
   font-size: 13px;
   overflow-wrap: anywhere;
@@ -269,9 +265,6 @@ div.pick {
   .reader aside {
     order: -1;
   }
-  .tools > div {
-    flex: 1 1 185px;
-  }
   .inset {
     padding: 8px;
   }
@@ -304,14 +297,8 @@ div.pick {
   .reader dl div {
     padding: 6px 0;
   }
-  .pick {
-    padding: 6px 10px;
-  }
   .tools label {
     min-width: 0;
-  }
-  .tools > div {
-    flex-basis: 100%;
   }
 }
 @media (max-width: 640px) {
@@ -324,26 +311,6 @@ div.pick {
   .reader aside {
     animation: none;
   }
-}
-
-.tools > div::after {
-  content: '';
-  position: absolute;
-  pointer-events: none;
-  top: 16px;
-  right: 16px;
-  width: 7px;
-  height: 7px;
-  border: solid var(--green);
-  border-width: 0 1.5px 1.5px 0;
-  transform: rotate(45deg);
-}
-.tools input[role='combobox'] {
-  padding-right: 32px;
-  font-size: 14px;
-  min-height: 42px;
-  height: 42px;
-  border-radius: 8px;
 }
 
 .reader {
