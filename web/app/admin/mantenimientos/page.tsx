@@ -1,5 +1,6 @@
 'use client';
 
+import { RequestStatus } from '@/components/ui/request-status';
 import { Suspense } from 'react';
 import { MaintenancesTable } from '@/components/admin/maintenances-table';
 import { Alert } from '@/components/ui/alert';
@@ -121,8 +122,7 @@ export default function AdminMaintenancesPage() {
   return (
     <Suspense fallback={
       <div className="grid min-h-[400px] place-items-center gap-3">
-        <div className="h-9 w-9 animate-spin rounded-full border-[3px] border-[#bdd2d0] border-t-emerald-800" />
-        <p className="text-sm text-slate-500 font-medium">Cargando mantenimientos...</p>
+        <RequestStatus centered>Cargando mantenimientos…</RequestStatus>
       </div>
     }>
       <AdminMaintenancesContent />

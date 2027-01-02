@@ -1,4 +1,4 @@
-import { Loader2 } from 'lucide-react';
+import { LoadingSpinner } from '@/components/ui/request-status';
 import type { ReactNode } from 'react';
 
 interface AuthSubmitButtonProps {
@@ -23,7 +23,7 @@ export function AuthSubmitButton({
       disabled={isDisabled}>
       {isSubmitting ? (
         <>
-          <Loader2 className="h-4 w-4 animate-spin text-white" />
+          <LoadingSpinner />
           <span>{submittingLabel}</span>
         </>
       ) : (

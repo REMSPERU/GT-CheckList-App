@@ -1,4 +1,5 @@
 'use client';
+import { RequestStatus } from '@/components/ui/request-status';
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
@@ -255,7 +256,7 @@ export default function ProgressAdminPage() {
               </div>
               {data.isLoading ? (
                 <p className="flex flex-1 items-center justify-center p-8 text-center text-sm text-slate-500">
-                  Cargando proyectos...
+                  <RequestStatus centered>Cargando proyectos…</RequestStatus>
                 </p>
               ) : data.error ? (
                 <p className="flex flex-1 items-center justify-center p-8 text-center text-sm text-red-700">

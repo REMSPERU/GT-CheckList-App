@@ -1,5 +1,6 @@
 'use client';
 
+import { RequestStatus } from '@/components/ui/request-status';
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -836,7 +837,7 @@ export default function AdminAuditoriaDetailPage() {
       <main className="grid gap-5 px-8 pb-11 pt-7 max-[640px]:px-[18px]">
         <DetailHeader />
         <section className="grid min-h-[320px] place-items-center rounded-[24px] border border-slate-900/10 bg-white/80 text-slate-500 shadow-[0_20px_60px_rgba(12,23,32,0.08)]">
-          Cargando detalle de auditoria...
+          <RequestStatus centered>Cargando detalle de auditoría…</RequestStatus>
         </section>
       </main>
     );

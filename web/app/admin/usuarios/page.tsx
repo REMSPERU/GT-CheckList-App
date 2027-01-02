@@ -1,5 +1,6 @@
 'use client';
 
+import { RequestStatus } from '@/components/ui/request-status';
 import { useState, type ComponentProps, type FormEvent } from 'react';
 import {
   Building2,
@@ -571,8 +572,8 @@ export default function AdminUsersPage() {
         <div className="max-h-[60vh] overflow-auto px-6 py-4">
           <Alert onRetry={users.loadHistory}>{users.historyError}</Alert>
           {users.isLoadingHistory ? (
-            <p role="status" className="text-sm text-slate-600">
-              Cargando historial…
+            <p className="text-sm text-slate-600">
+              <RequestStatus>Cargando historial…</RequestStatus>
             </p>
           ) : users.history.length === 0 ? (
             !users.historyError && (
@@ -654,7 +655,7 @@ export default function AdminUsersPage() {
           <div className="min-h-64 max-h-[calc(100dvh-15rem)] divide-y divide-slate-100 overflow-y-auto max-[1080px]:max-h-80">
             {users.isLoading && (
               <div className="grid min-h-[240px] place-items-center text-sm font-semibold text-slate-500">
-                Cargando usuarios...
+                <RequestStatus centered>Cargando usuarios…</RequestStatus>
               </div>
             )}
 
@@ -869,8 +870,8 @@ export default function AdminUsersPage() {
                     </button>
                   </div>
                   {users.isLoadingAccesses ? (
-                    <p role="status" className="m-0 text-sm text-slate-600">
-                      Cargando accesos…
+                    <p className="m-0 text-sm text-slate-600">
+                      <RequestStatus>Cargando accesos…</RequestStatus>
                     </p>
                   ) : users.accesses.length === 0 ? (
                     <p className="m-0 text-sm text-slate-600">

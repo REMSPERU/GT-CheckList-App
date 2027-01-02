@@ -1,7 +1,8 @@
 'use client';
 
+import { RequestStatus } from '@/components/ui/request-status';
 import Link from 'next/link';
-import { ShieldCheck, ArrowRight, Loader2 } from 'lucide-react';
+import { ShieldCheck, ArrowRight } from 'lucide-react';
 
 import { AuthShell } from '@/components/auth-shell';
 import { useHomeRedirect } from '@/hooks/auth/use-home-redirect';
@@ -24,8 +25,7 @@ export default function HomePage() {
           </div>
 
           <div className="mt-4 flex items-center gap-2 font-semibold text-emerald-950 text-sm sm:text-base">
-            <Loader2 className="h-4 w-4 animate-spin text-emerald-800" />
-            <span>Validando sesión activa...</span>
+            <RequestStatus>Validando sesión…</RequestStatus>
           </div>
 
           <p className="mt-1 text-xs text-slate-600">

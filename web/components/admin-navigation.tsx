@@ -1,4 +1,5 @@
 'use client';
+import { RequestStatus } from '@/components/ui/request-status';
 
 import {
   useLayoutEffect,
@@ -147,7 +148,7 @@ function PropertyFinder({
               No se pudo cargar. Reintentar
             </button>
           ) : !results ? (
-            <p>Cargando inmuebles…</p>
+            <p><RequestStatus>Cargando inmuebles…</RequestStatus></p>
           ) : !results.length ? (
             <p>Sin resultados</p>
           ) : (
