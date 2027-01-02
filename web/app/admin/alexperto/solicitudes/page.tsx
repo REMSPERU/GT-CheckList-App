@@ -1,5 +1,6 @@
 'use client';
 
+import { RequestStatus } from '@/components/ui/request-status';
 import { Suspense, useDeferredValue, useEffect, useState } from 'react';
 import {
   AlertCircle,
@@ -522,7 +523,7 @@ function SolicitudesContent() {
                   <td
                     colSpan={8}
                     className="px-4 py-8 text-center text-slate-500">
-                    Consultando Alexperto...
+                    <RequestStatus>Consultando Alexperto…</RequestStatus>
                   </td>
                 </tr>
               ) : error ? (
@@ -663,7 +664,7 @@ export default function SolicitudesPage() {
     <Suspense
       fallback={
         <div className="grid min-h-[400px] place-items-center text-sm font-medium text-slate-500">
-          Cargando solicitudes de Alexperto...
+          <RequestStatus centered>Cargando solicitudes de Alexperto…</RequestStatus>
         </div>
       }>
       <SolicitudesContent />

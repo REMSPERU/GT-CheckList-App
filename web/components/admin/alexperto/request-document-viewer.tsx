@@ -1,10 +1,10 @@
+import { RequestStatus, LoadingSpinner } from '@/components/ui/request-status';
 import {
   AlertTriangle,
   Download,
   ExternalLink,
   FileText,
   FileX2,
-  LoaderCircle,
   RefreshCw,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -206,7 +206,7 @@ export function RequestDocumentViewer({
           <div className="flex min-w-max items-center gap-1.5">
             {isLoading ? (
               <div className="flex items-center gap-2 p-1 text-xs text-slate-500">
-                <LoaderCircle size={15} className="animate-spin" /> Cargando...
+                <RequestStatus>Cargando…</RequestStatus>
               </div>
             ) : (
               Array.from(documentsByType).map(([typeName, typeDocuments]) => (
@@ -265,8 +265,7 @@ export function RequestDocumentViewer({
           {isLoadingDocument && (
             <div className="absolute inset-0 z-10 grid place-items-center bg-slate-100/80 text-xs font-medium text-slate-600">
               <span className="flex items-center gap-2">
-                <LoaderCircle size={17} className="animate-spin" /> Cargando
-                documento...
+                <RequestStatus>Cargando documento…</RequestStatus>
               </span>
             </div>
           )}
@@ -297,13 +296,12 @@ export function RequestDocumentViewer({
                   <div className="p-4">
                     {summary.isLoading ? (
                       <p className="m-0 flex items-center gap-2 text-xs text-slate-500">
-                        <LoaderCircle size={14} className="animate-spin" />{' '}
-                        Consultando resumen...
+                        <RequestStatus>Consultando resumen…</RequestStatus>
                       </p>
                     ) : summary.isGenerating ? (
                       <div className="rounded-md border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs text-emerald-950">
                         <p className="m-0 flex items-center gap-2 font-bold">
-                          <LoaderCircle size={14} className="animate-spin" />
+                          <LoadingSpinner />
                           Analizando informe…
                         </p>
                       </div>
@@ -340,12 +338,7 @@ export function RequestDocumentViewer({
                           onClick={() => void summary.generate(true)}
                           disabled={summary.isGenerating}
                           className="inline-flex items-center gap-1 rounded-md border border-slate-300 px-2 py-1.5 text-xs font-bold text-slate-700 disabled:opacity-50">
-                          <RefreshCw
-                            size={13}
-                            className={
-                              summary.isGenerating ? 'animate-spin' : ''
-                            }
-                          />{' '}
+                          {summary.isGenerating ? <LoadingSpinner /> : <RefreshCw size={13} />}{' '}
                           Regenerar resumen
                         </button>
                       </div>
@@ -357,7 +350,7 @@ export function RequestDocumentViewer({
                           disabled={summary.isGenerating}
                           className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[#072e27] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-60">
                           {summary.isGenerating ? (
-                            <LoaderCircle size={14} className="animate-spin" />
+                            <LoadingSpinner />
                           ) : (
                             <AlertTriangle size={14} />
                           )}{' '}

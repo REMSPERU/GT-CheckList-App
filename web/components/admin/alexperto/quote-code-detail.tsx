@@ -1,5 +1,6 @@
 'use client';
 
+import { RequestStatus } from '@/components/ui/request-status';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
@@ -81,7 +82,7 @@ export function QuoteCodeDetail({ code }: { code: string }) {
   if (!quote)
     return (
       <div className="grid min-h-[400px] place-items-center text-sm text-slate-500">
-        Cargando cotización...
+        <RequestStatus centered>Cargando cotización…</RequestStatus>
       </div>
     );
   return (

@@ -1,5 +1,6 @@
+import { LoadingSpinner } from '@/components/ui/request-status';
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Clock3, Loader2, X } from 'lucide-react';
+import { CheckCircle2, Clock3, X } from 'lucide-react';
 
 import { RequestDocumentViewer } from './request-document-viewer';
 import { formatExternalStatus, formatInternalStatus } from './quote-formatters';
@@ -228,7 +229,7 @@ export function RequestDetailDialog({
                     className="cursor-pointer rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900 transition hover:border-amber-400 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60">
                     {pendingStatus === 'OBSERVADO' ? (
                       <span className="inline-flex items-center gap-1">
-                        <Loader2 size={13} className="animate-spin" /> Guardando...
+                        <LoadingSpinner /> Guardando...
                       </span>
                     ) : (
                       'Observar'
@@ -241,7 +242,7 @@ export function RequestDetailDialog({
                     className="cursor-pointer rounded-md bg-[#072e27] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#0a3d34] disabled:cursor-not-allowed disabled:opacity-60">
                     {pendingStatus === 'CULMINADO' ? (
                       <span className="inline-flex items-center gap-1">
-                        <Loader2 size={13} className="animate-spin" /> Guardando...
+                        <LoadingSpinner /> Guardando...
                       </span>
                     ) : (
                       'Culminar'
@@ -257,7 +258,7 @@ export function RequestDetailDialog({
                     className="cursor-pointer rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800 transition hover:border-slate-400 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60">
                     {pendingStatus === 'PENDIENTE_REVISION' ? (
                       <span className="inline-flex items-center gap-1">
-                        <Loader2 size={13} className="animate-spin" /> Guardando...
+                        <LoadingSpinner /> Guardando...
                       </span>
                     ) : (
                       'Pendiente'
@@ -271,7 +272,7 @@ export function RequestDetailDialog({
                       className="cursor-pointer rounded-md bg-emerald-700 px-3 py-2 text-xs font-bold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60">
                       {pendingStatus === 'VALIDADO' ? (
                         <span className="inline-flex items-center gap-1">
-                          <Loader2 size={13} className="animate-spin" /> Guardando...
+                          <LoadingSpinner /> Guardando...
                         </span>
                       ) : (
                         'Validar'
