@@ -342,7 +342,10 @@ function Report({
       auditors,
       technicians,
       property: propertyId || id(param('site')),
-      system: id(param('system')),
+      system: propertyId
+        ? id(param('especialidadCierre')) || id(param('system'))
+        : id(param('system')),
+      assetType: propertyId ? id(param('tipoCierre')) : '',
       status,
       frequency: Object.hasOwn(frequencies, param('frequency'))
         ? param('frequency')
@@ -393,6 +396,9 @@ function Report({
       }
     }
   }, [state, page, propertyId]);
+  const historyScope =
+    propertyId &&
+    (params.has('especialidadCierre') || params.has('tipoCierre'));
   const single = filters.from === filters.to;
   const navigate: Change = updates => {
     const next = new URLSearchParams(query);
@@ -486,9 +492,11 @@ function Report({
             className={
               r.toolbar +
               ' ' +
-              (propertyId
-                ? '!grid-cols-1 sm:!grid-cols-2'
-                : '!grid-cols-1 md:!grid-cols-3')
+              (historyScope
+                ? '!grid-cols-1'
+                : propertyId
+                  ? '!grid-cols-1 sm:!grid-cols-2'
+                  : '!grid-cols-1 md:!grid-cols-3')
             }>
             {!propertyId && (
               <FilterPicker
@@ -512,18 +520,20 @@ function Report({
                 onChange={site => change({ ...reset, site, system: '' })}
               />
             )}
-            <FilterPicker
-              className={r.picker}
-              label="Categoría"
-              noun="categoría"
-              value={filters.system}
-              allLabel="Todas las categorías"
-              options={report.systems.map(item => ({
-                key: item.value,
-                name: item.label,
-              }))}
-              onChange={system => change({ ...reset, system })}
-            />
+            {!historyScope && (
+              <FilterPicker
+                className={r.picker}
+                label="Categoría"
+                noun="categoría"
+                value={filters.system}
+                allLabel="Todas las categorías"
+                options={report.systems.map(item => ({
+                  key: item.value,
+                  name: item.label,
+                }))}
+                onChange={system => change({ ...reset, system })}
+              />
+            )}
             <FilterPicker
               className={r.picker}
               label="Frecuencia"

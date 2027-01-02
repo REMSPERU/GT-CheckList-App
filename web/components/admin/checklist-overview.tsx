@@ -1,5 +1,6 @@
 'use client';
 
+import { ChecklistScope, useChecklistScope } from './checklist-scope';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useCallback, useMemo, useState, useRef } from 'react';
@@ -534,6 +535,7 @@ function useOverview(
   to: string,
   live: boolean,
 ) {
+  const { specialty, assetType } = useChecklistScope();
   const request = useCallback(
     (signal: AbortSignal) =>
       getPropertyChecklistOverview(
@@ -542,8 +544,10 @@ function useOverview(
         from,
         to,
         signal,
+        specialty,
+        assetType,
       ),
-    [propertyId, from, to],
+    [propertyId, from, to, specialty, assetType],
   );
   return useChecklistReport(request, live || 'global');
 }
@@ -560,11 +564,23 @@ export default function ChecklistOverview({
   const today = useLimaDay();
   const period = readPeriod(new URLSearchParams(params.toString()), today);
   const { from, to } = period;
-  const { state, refresh } = useOverview(propertyId, from, to, to === today);
+  const { state, refresh, previousReport } = useOverview(
+    propertyId,
+    from,
+    to,
+    to === today,
+  );
   const rows = state?.report?.groups;
   const data = useMemo(() => (rows ? summarizeChecklists(rows) : null), [rows]);
   const historyParams: Record<string, string> = {};
-  for (const key of ['desde', 'hasta', 'fila', 'pagCierres']) {
+  for (const key of [
+    'desde',
+    'hasta',
+    'fila',
+    'pagCierres',
+    'especialidadCierre',
+    'tipoCierre',
+  ]) {
     const value = params.get(key);
     if (value) historyParams[key] = value;
   }
@@ -607,6 +623,15 @@ export default function ChecklistOverview({
           );
         }}
       />
+      {(state?.report?.scope ?? previousReport?.scope) && (
+        <ChecklistScope
+          catalog={
+            state?.report?.scope?.catalog ??
+            previousReport?.scope?.catalog ??
+            []
+          }
+        />
+      )}
       {state?.error && (
         <div className={s.error} role="alert">
           {data
@@ -659,6 +684,7 @@ export default function ChecklistOverview({
       {(state?.report?.revision ?? 0) > 1 && (
         <ChecklistRecalculations
           key={to + '-' + state?.report?.revision}
+          versions={state?.report?.scope?.days[0]?.versions}
           propertyId={propertyId}
           day={to}
           returnTo={propertyChecklistHref(

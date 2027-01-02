@@ -62,7 +62,14 @@ export function PropertyChecklistWorkspace({
   const inReport = activeSection === 'cumplimiento';
   const historyParams: Record<string, string> = {};
   if (inReport || activeSection === 'resumen' || activeSection === 'cierres') {
-    for (const key of ['desde', 'hasta', 'fila', 'pagCierres']) {
+    for (const key of [
+      'desde',
+      'hasta',
+      'fila',
+      'pagCierres',
+      'especialidadCierre',
+      'tipoCierre',
+    ]) {
       const value = params.get(key);
       if (value) historyParams[key] = value;
     }

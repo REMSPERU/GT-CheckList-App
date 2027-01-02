@@ -12,11 +12,13 @@ export default function ChecklistRecalculations({
   propertyId,
   day,
   returnTo,
+  versions,
   inline = false,
 }: {
   propertyId: string;
   day: string;
   returnTo: string;
+  versions?: import('@/services/admin/checklist-compliance.service').ChecklistDay['versions'];
   inline?: boolean;
 }) {
   const request = useCallback(
@@ -44,7 +46,12 @@ export default function ChecklistRecalculations({
   // The ledger is newest first. Reuse Operatividad's per-upload groups and
   // original-to-current comparison, including anonymous and legacy submissions.
   const changes: ClosureChange[] = [];
-  const revisions = state.report;
+  const scores = new Map(versions?.map(v => [v.revision, v]));
+  const revisions = versions
+    ? state.report
+        .filter(row => scores.has(row.revision))
+        .map(row => ({ ...row, ...scores.get(row.revision) }))
+    : state.report;
   for (let i = revisions.length - 2; i >= 0; i--) {
     const row = revisions[i];
     const correction = row.correction;
