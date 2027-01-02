@@ -1,10 +1,12 @@
 'use client';
+import { existingAssetDetails } from '@/modules/inventory/repositories/queries';
+
+import { SelectField } from '@/components/ui/select-field';
 import { RequestStatus } from '@/components/ui/request-status';
 import { NewVrf } from './new-vrf';
 import { useAdminSession } from '@/hooks/auth/use-admin-session';
 import { Parts } from './parts';
 import { display } from './catalog';
-import { getSupabaseClient } from '@/lib/supabase-browser';
 import { Technical } from './technical';
 import Link from 'next/link';
 import {
@@ -339,13 +341,11 @@ function Reference({
     const turn = ++request.current;
     choose(undefined);
     setStatus(null);
-    const { data, error } = await getSupabaseClient()
-      .from('equipos')
-      .select('equipment_detail,estatus')
-      .eq('id', a.id)
-      .eq('id_property', propertyId)
-      .eq('id_equipamento', a.id_equipamento)
-      .single();
+    const { data, error } = await existingAssetDetails(
+      a.id_equipamento,
+      a.id,
+      propertyId,
+    );
     if (turn !== request.current) return;
     if (error || !data || data.estatus !== a.estatus) {
       setStatus('La ficha no está disponible. Vuelve a intentarlo.');
@@ -457,10 +457,12 @@ function Reference({
         </div>
         {status === null ? (
           <RequestStatus>Cargando ficha…</RequestStatus>
-        ) : status && (
-          <p role="status" className={s.summary}>
-            {status}
-          </p>
+        ) : (
+          status && (
+            <p role="status" className={s.summary}>
+              {status}
+            </p>
+          )
         )}
         {picked && (
           <div className={s.summary}>
@@ -608,15 +610,17 @@ function Draft({
             <span>
               Tipo de unidad <b className={s.required}>*</b>
             </span>
-            <select
+            <SelectField
+              ariaLabel="Tipo de unidad"
               required
+              placeholder="Selecciona una unidad"
               value={values.tipo || ''}
-              onChange={e => set({ ...values, tipo: e.target.value })}>
-              <option value="">Selecciona una unidad</option>
-              {Object.keys(vrfKinds).map(v => (
-                <option key={v}>{v}</option>
-              ))}
-            </select>
+              onChange={tipo => set({ ...values, tipo })}
+              options={Object.keys(vrfKinds).map(value => ({
+                value,
+                label: value,
+              }))}
+            />
           </label>
         </div>
       )}
@@ -654,18 +658,13 @@ function Draft({
             <span>
               Nivel <b className={s.required}>*</b>
             </span>
-            <select
-              aria-label={'Nivel ' + (i + 1)}
+            <SelectField
+              ariaLabel={'Nivel ' + (i + 1)}
               required
               value={r.level}
-              onChange={e => patch(r.id, 'level', e.target.value)}>
-              <option value="">Seleccionar</option>
-              {db.levels.map(l => (
-                <option key={l.value} value={l.value}>
-                  {l.label}
-                </option>
-              ))}
-            </select>
+              onChange={v => patch(r.id, 'level', v)}
+              options={db.levels}
+            />
           </label>
           <label>
             Zona o ambiente

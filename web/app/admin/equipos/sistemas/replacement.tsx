@@ -1,17 +1,12 @@
+import { LocationSelect } from '@/components/admin/location-select';
 import { HvacBrand } from '../nuevo/_form/hvac-brand';
 import { useState } from 'react';
 import { ArrowRight, Plus } from 'lucide-react';
-import type { Asset, Data } from './studio';
+import type { Asset, Data } from '@/modules/vrv/domain/types';
 import { unitCode, unitLabel } from './identity';
-import { UBICACION_OPTIONS } from '@/lib/ubicacion';
 import s from './studio.module.css';
 
-export type Successor = {
-  id: string;
-  place?: string;
-  model?: string;
-  brand?: string;
-};
+import { type Successor } from '@/modules/vrv/domain/types';
 export function Replacement({
   asset,
   data,
@@ -80,14 +75,11 @@ export function Replacement({
               <div className={s.inputs}>
                 <label>
                   Ubicación
-                  <select value={place} onChange={e => locate(e.target.value)}>
-                    <option value="">Elegir ubicación</option>
-                    {UBICACION_OPTIONS.map(o => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
+                  <LocationSelect
+                    value={place}
+                    onChange={locate}
+                    empty="Elegir ubicación"
+                  />
                 </label>
                 <div>
                   Marca

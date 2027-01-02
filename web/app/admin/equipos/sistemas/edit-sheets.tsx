@@ -7,7 +7,7 @@ import {
   type Values,
 } from '../nuevo/_form/inventory';
 import form from '../nuevo/_form/form.module.css';
-import type { Asset, Data } from './studio';
+import type { Asset, Data } from '@/modules/vrv/domain/types';
 import e from './system-editor.module.css';
 import s from './studio.module.css';
 

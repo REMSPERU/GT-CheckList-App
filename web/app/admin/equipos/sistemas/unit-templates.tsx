@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { ChevronDown, Pencil, Plus } from 'lucide-react';
 import { vrfKinds, vrfLabels, type VrfKind } from '@/lib/vrf-templates';
 import { AssetQuestionOptions } from '@/components/admin/asset-checklist-questions';
-import { FilterPicker } from '@/components/admin/operation-subcategory-picker';
+import { FilterPicker } from '@/components/ui/filter-picker';
 import { Unit as UnitIcon } from './units';
 import type { Sheet } from './inspection';
 import c from './inspection.module.css';

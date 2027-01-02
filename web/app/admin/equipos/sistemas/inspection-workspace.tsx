@@ -1,3 +1,5 @@
+import { systemResponses } from '@/modules/vrv/repositories/checklists';
+
 import { RequestStatus } from '@/components/ui/request-status';
 import { propertyChecklistResponseHref } from '@/lib/property-checklist-routes';
 import { ViewChecklistLink } from '@/components/admin/view-checklist-link';
@@ -16,7 +18,6 @@ import { unitLabel } from './identity';
 import type { Sheet, Unit } from './inspection';
 import { OperabilityRing } from '@/components/admin/property-summary';
 import { percent } from '@/components/admin/property-metrics';
-import { getSupabaseClient } from '@/lib/supabase-browser';
 import { applicableWeightPercentages } from '@/utils/checklist-score';
 import c from './inspection.module.css';
 
@@ -52,17 +53,10 @@ async function readEvidence(entry: Entry, signal: AbortSignal) {
   // Los registros antiguos guardaban el código de entonces, sin el ID del activo.
   for (let i = 0; i < entry.units.length; i += 60) {
     const batch = entry.units.slice(i, i + 60);
-    const { data, error } = await getSupabaseClient()
-      .from('checklist_response')
-      .select(
-        'id,equipo_id,items:respuestas_json->respuestas,note:respuestas_json->resumen->>comentario_operatividad',
-      )
-      .in(
-        'id',
-        batch.map(u => u.id),
-      )
-      .abortSignal(signal)
-      .returns<Evidence[]>();
+    const { data, error } = await systemResponses(
+      batch.map(u => u.id),
+      signal,
+    ).returns<Evidence[]>();
     if (error) throw error;
     for (const row of data ?? []) rows.set(row.id, row);
   }
@@ -413,13 +407,15 @@ export function InspectionWorkspace({
             </>
           ) : (
             <span className={c.noResult}>
-              {loading
-                ? <RequestStatus>Cargando resultado…</RequestStatus>
-                : evidence === null
-                  ? 'No se pudo comprobar la última revisión.'
-                  : latest
-                    ? 'Sin resultado en el último checklist del sistema.'
-                    : 'Sin checklists registrados.'}
+              {loading ? (
+                <RequestStatus>Cargando resultado…</RequestStatus>
+              ) : evidence === null ? (
+                'No se pudo comprobar la última revisión.'
+              ) : latest ? (
+                'Sin resultado en el último checklist del sistema.'
+              ) : (
+                'Sin checklists registrados.'
+              )}
             </span>
           )}
           <Questions

@@ -1,5 +1,5 @@
 import { systemReference } from './identity';
-import type { Data } from './studio';
+import type { Data } from '@/modules/vrv/domain/types';
 
 export async function exportRelations(data: Data) {
   const { Workbook } = await import('exceljs');

@@ -9,13 +9,13 @@ import {
   Undo2,
   ArrowRight,
 } from 'lucide-react';
-import { FilterPicker } from '@/components/admin/operation-subcategory-picker';
+import { FilterPicker } from '@/components/ui/filter-picker';
 import { Technical } from '../nuevo/_form/technical';
 import { detail, type Values } from '../nuevo/_form/inventory';
 import form from '../nuevo/_form/form.module.css';
 import { unitCode } from './identity';
 import { Unit } from './units';
-import type { Asset, Data } from './studio';
+import type { Asset, Data } from '@/modules/vrv/domain/types';
 import s from './studio.module.css';
 import e from './system-editor.module.css';
 
