@@ -1,4 +1,18 @@
 'use client';
+import {
+  scheduleTargets,
+  type ScheduleSubset,
+} from '@/modules/checklists/domain/targets';
+
+import {
+  status,
+  schedulable,
+  groupBy,
+  origin,
+  sort,
+} from '@/modules/checklists/domain/scheduling';
+
+import { normalizeSearchText as normalize } from '@/utils/search';
 import { LoadingPanel, RequestStatus } from '@/components/ui/request-status';
 import { useSearchParams } from 'next/navigation';
 import {
@@ -31,59 +45,14 @@ import { useChecklistReport, useLimaDay } from '@/hooks/use-checklist-report';
 import { frequency } from './checklist-review';
 import checkbox from '../ui/group-checkbox.module.css';
 import { GroupCheckbox as Check } from '@/components/ui/group-checkbox';
-import { FilterPicker } from './operation-subcategory-picker';
+import { FilterPicker } from '@/components/ui/filter-picker';
 import { HistoryPager } from './history-controls';
 import { BatchEditor, days, hours, targetKey } from './schedule-batch-editor';
 import { ConfigurationBatch } from './configuration-batch';
 import s from './global-schedules.module.css';
 import r from './property-responses.module.css';
 
-const normalize = (v: string) =>
-  v
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .trim();
-function status(t: Target, today: string) {
-  if (!t.assets) return 'Sin activos';
-  if (t.template === 'missing') return 'Sin plantilla';
-  if (!t.rule) return 'Sin programación';
-  if (!t.rule.is_active) return 'Pausada';
-  if (t.rule.end_date && t.rule.end_date < today) return 'Finalizada';
-  return t.rule.start_date > today ? 'Próxima' : 'Vigente';
-}
-const schedulable = (t: Target) => t.assets > 0 && t.template !== 'missing';
-const sort = (a: string, b: string) =>
-  a.localeCompare(b, 'es', { sensitivity: 'base' });
 const size = 9;
-
-function groupBy(rows: Target[], sites: boolean, templates: boolean) {
-  const byId = new Map<
-    string,
-    { id: string; name: string; rows: Target[]; scheduled: number }
-  >();
-  for (const t of rows) {
-    const id = sites ? t.property_id : t.equipamento_id;
-    let g = byId.get(id);
-    if (!g) {
-      g = {
-        id,
-        name: sites ? t.property_name : t.type_name,
-        rows: [],
-        scheduled: 0,
-      };
-      byId.set(id, g);
-    }
-    g.rows.push(t);
-    if (templates ? t.template === 'property' : t.rule) g.scheduled++;
-  }
-  return [...byId.values()].sort(
-    (a, b) =>
-      b.scheduled - a.scheduled ||
-      b.rows.length - a.rows.length ||
-      sort(a.name, b.name),
-  );
-}
 const amount = (n: number, singular: string, plural = singular + 's') =>
   n.toLocaleString('es-PE') + ' ' + (n === 1 ? singular : plural);
 function SearchField({
@@ -107,13 +76,6 @@ function SearchField({
       />
     </label>
   );
-}
-function origin(t: Target) {
-  return t.template === 'property'
-    ? 'Personalizada'
-    : t.template === 'general'
-      ? 'General'
-      : 'Sin plantilla';
 }
 function TemplateCell({
   t,
@@ -206,14 +168,7 @@ export default function GlobalSchedules({
     params.get('seccion') === 'plantillas',
   );
   const [remove, setRemove] = useState(false);
-  const [subset, setSubset] = useState<
-    'all' | 'new' | 'existing' | 'general' | 'missing'
-  >('all');
-  const exists = (t: Target) =>
-    templates ? t.template === 'property' : Boolean(t.rule);
-  const available = (t: Target) =>
-    templates ? t.assets > 0 || exists(t) : schedulable(t) || exists(t);
-  const labelOf = (t: Target) => (templates ? origin(t) : status(t, today));
+  const [subset, setSubset] = useState<ScheduleSubset>('all');
   const [scope, setScope] = useState(
     () => new Set(params.getAll(bySite ? 'sede' : 'tipo')),
   );
@@ -318,14 +273,11 @@ export default function GlobalSchedules({
       </p>
     );
   if (!state?.report)
-    return (
-      <LoadingPanel>Cargando programaciones…</LoadingPanel>
-    );
+    return <LoadingPanel>Cargando programaciones…</LoadingPanel>;
 
   const typeNames = new Map(types.map(t => [t.id, t.systemName]));
   const categoryOf = (t: Target) =>
     typeNames.get(t.equipamento_id) || 'Sin categoría';
-  const keyOf = (t: Target) => (bySite ? t.property_id : t.equipamento_id);
   const primary = groupBy(all, bySite, templates);
   if (templates && !bySite) {
     const keys = new Set(primary.map(g => g.id));
@@ -354,71 +306,30 @@ export default function GlobalSchedules({
         }))
       : [];
   const onlyCommon = common && chosen.length > 1;
-  const matches = normalize(search);
-  const scoped = all.filter(t => !scope.size || scope.has(keyOf(t)));
-  const categories = new Set(scoped.map(categoryOf));
-  const statuses = new Set<string>(scoped.map(labelOf));
-  if (category) categories.add(category);
-  if (filter) statuses.add(filter);
-  const filtered = scoped.filter(
-    t =>
-      (!category || category === categoryOf(t)) &&
-      (!filter || filter === labelOf(t)) &&
-      (!matches ||
-        normalize(
-          [
-            bySite ? t.type_name : t.property_name,
-            categoryOf(t),
-            templates ? origin(t) : t.rule?.frequency,
-          ].join(' '),
-        ).includes(matches)),
-  );
-  const commonIds = onlyCommon
-    ? new Set(
-        groupBy(filtered, !bySite, templates)
-          .filter(g => g.rows.filter(available).length === chosen.length)
-          .map(g => g.id),
-      )
-    : null;
-  const eligible = commonIds
-    ? filtered.filter(t =>
-        commonIds.has(bySite ? t.equipamento_id : t.property_id),
-      )
-    : filtered;
-  const newCount = eligible.filter(t => available(t) && !exists(t)).length;
-  const existingCount = eligible.filter(exists).length;
-  const displayed = eligible.filter(t => {
-    if (subset === 'all') return true;
-    if (subset === 'general' || subset === 'missing')
-      return t.template === subset;
-    return available(t) && (subset === 'existing') === exists(t);
+  const {
+    keyOf,
+    exists,
+    available,
+    labelOf,
+    groups,
+    targets,
+    categories,
+    statuses,
+    counters,
+    displayed,
+  } = scheduleTargets(all, {
+    templates,
+    bySite,
+    today,
+    scope,
+    search,
+    category,
+    filter,
+    onlyCommon,
+    subset,
+    categoryOf,
+    selectedGroups: chosen.length,
   });
-  const counters: { id: typeof subset; name: string; count: number }[] =
-    templates
-      ? [
-          { id: 'all', name: 'Todas', count: eligible.length },
-          {
-            id: 'general',
-            name: 'General',
-            count: eligible.filter(t => t.template === 'general').length,
-          },
-          { id: 'existing', name: 'Personalizadas', count: existingCount },
-          {
-            id: 'missing',
-            name: 'Sin plantilla',
-            count: eligible.filter(t => t.template === 'missing').length,
-          },
-          ...(subset === 'new'
-            ? [{ id: 'new' as const, name: 'Por crear', count: newCount }]
-            : []),
-        ]
-      : [
-          { id: 'all', name: 'Todas', count: newCount + existingCount },
-          { id: 'new', name: 'Sin programar', count: newCount },
-          { id: 'existing', name: 'Programadas', count: existingCount },
-        ];
-  const groups = groupBy(displayed, !bySite, templates);
-  const targets = groups.flatMap(g => g.rows.filter(available));
   const summary =
     chosen
       .slice(0, 2)

@@ -15,7 +15,7 @@ import {
 } from './schedule-rule-fields';
 import { HistoryPager } from './history-controls';
 import { frequency } from './checklist-review';
-import { FilterPicker } from './operation-subcategory-picker';
+import { FilterPicker } from '@/components/ui/filter-picker';
 import s from './schedule-batch.module.css';
 
 const fields = {

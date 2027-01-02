@@ -12,17 +12,16 @@ import {
 } from '@/services/admin/checklist-schedule-batch';
 import { HistoryPager } from './history-controls';
 import { frequency } from './checklist-review';
-import { FilterPicker } from './operation-subcategory-picker';
+import { FilterPicker } from '@/components/ui/filter-picker';
 import { hours, targetKey } from './schedule-batch-editor';
+import { AddQuestion, QuestionEditor } from './weighted-question-editor';
 import {
-  AddQuestion,
-  QuestionEditor,
   questionDrafts,
   makeQuestionDraft,
   questionStats,
   weightedQuestions,
   type QuestionDraft,
-} from './weighted-question-editor';
+} from '@/modules/checklists/domain/questions';
 import ui from './checklist-edit.module.css';
 import s from './schedule-batch.module.css';
 

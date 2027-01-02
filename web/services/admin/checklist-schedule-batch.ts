@@ -1,25 +1,13 @@
-import type { AdminChecklistScheduleFrequency } from '@/types/admin';
 import { getSupabaseClient } from '@/lib/supabase-browser';
 
-export interface Pattern {
-  frequency: AdminChecklistScheduleFrequency;
-  window_start: string;
-  window_end: string;
-  occurrences_per_day: number;
-  work_days: number[] | null;
-  start_date: string;
-  end_date: string | null;
-  is_active: boolean;
-}
-export interface ScheduleTarget {
-  property_id: string;
-  property_name: string;
-  equipamento_id: string;
-  type_name: string;
-  assets: number;
-  template: 'general' | 'property' | 'missing';
-  rule: (Pattern & { id: string; updated_at: string }) | null;
-}
+import type {
+  Pattern,
+  ScheduleTarget,
+} from '@/modules/checklists/domain/scheduling';
+export type {
+  Pattern,
+  ScheduleTarget,
+} from '@/modules/checklists/domain/scheduling';
 export async function readScheduleInventory(signal: AbortSignal) {
   const { data, error } = await getSupabaseClient()
     .rpc('checklist_schedule_inventory')

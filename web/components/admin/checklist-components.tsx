@@ -1,5 +1,13 @@
 'use client';
 
+import {
+  componentCandidates,
+  activeComponents,
+  configureSplit,
+  attachComponent,
+} from '@/modules/checklists/repositories/components';
+
+import { SearchableSelect } from '@/components/ui/select-field';
 import { LoadingPanel, RequestStatus } from '@/components/ui/request-status';
 import { ChevronRight, Layers, Plus } from 'lucide-react';
 import Link from 'next/link';
@@ -8,9 +16,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { LatestAssetChecklist } from './latest-asset-checklist';
 import { getGemaPermissions } from '../../../types/gema-role';
 import { Button } from '@/components/ui/button';
-import { SearchableSelectField } from '@/components/ui/searchable-select-field';
 import { useAdminSession } from '@/hooks/auth/use-admin-session';
-import { getSupabaseClient } from '@/lib/supabase-browser';
 import type { AdminEquipmentDetailRow } from '@/types/admin';
 
 import { AssetChecklistQuestions } from './asset-checklist-questions';
@@ -72,16 +78,11 @@ async function loadOptions(propertyId: string, parentId: string) {
   const candidates: Candidate[] = [];
   const pageSize = 500;
   for (let offset = 0; ; offset += pageSize) {
-    const { data, error } = await getSupabaseClient()
-      .from('equipos')
-      .select(
-        'id, codigo, estatus, checklist_parent_id, equipamentos!id_equipamento(nombre)',
-      )
-      .eq('id_property', propertyId)
-      .order('codigo')
-      .order('id')
-      .range(offset, offset + pageSize - 1)
-      .returns<Candidate[]>();
+    const { data, error } = await componentCandidates(
+      propertyId,
+      offset,
+      pageSize,
+    ).returns<Candidate[]>();
     if (error) throw error;
     candidates.push(...data);
     if (data.length < pageSize) break;
@@ -129,14 +130,7 @@ function ComponentEditor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const load = useCallback(async () => {
-    const { data, error } = await getSupabaseClient()
-      .from('equipos')
-      .select('id, codigo, id_equipamento, equipamentos!id_equipamento(nombre)')
-      .eq('checklist_parent_id', equipment.id)
-      .or('estatus.is.null,estatus.not.ilike.INACTIVO')
-      .not('id_equipamento', 'is', null)
-      .order('codigo')
-      .order('id');
+    const { data, error } = await activeComponents(equipment.id);
     if (error) throw error;
     return (data ?? []) as unknown as ComponentRow[];
   }, [equipment.id]);
@@ -185,13 +179,9 @@ function ComponentEditor({
     setError('');
     setBusy(true);
     try {
-      const db = getSupabaseClient();
       const { error } = split
-        ? await db.rpc('configure_split_components', { p_parent: equipment.id })
-        : await db.rpc('attach_checklist_component', {
-            p_parent: equipment.id,
-            p_code: code.trim(),
-          });
+        ? await configureSplit(equipment.id)
+        : await attachComponent(equipment.id, code);
       if (error) {
         setError(
           error.code === 'P0001'
@@ -299,7 +289,8 @@ function ComponentEditor({
             {equipment.propertyName}
           </span>
           {options.length > 0 ? (
-            <SearchableSelectField
+            <SearchableSelect
+              clearable
               ariaLabel="Activo a vincular"
               placeholder="Buscar por código o tipo de activo"
               options={options}

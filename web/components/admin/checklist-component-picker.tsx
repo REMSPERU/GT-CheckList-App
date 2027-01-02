@@ -1,7 +1,7 @@
 'use client';
 
+import { SearchableSelect } from '@/components/ui/select-field';
 import { useMemo, useState, type ReactNode } from 'react';
-import { SearchableSelectField } from '@/components/ui/searchable-select-field';
 import {
   propertyChecklistGroups,
   type ChecklistAsset,
@@ -106,13 +106,13 @@ export function PropertyChecklistPicker({
   if (!groups.length) return <p>El inmueble no tiene activos disponibles.</p>;
   return (
     <>
-      <SearchableSelectField
+      <SearchableSelect
+        clearable
         value={selected}
         options={groups}
         onChange={setSelected}
         placeholder="Seleccionar tipo de activo"
         ariaLabel="Tipo de activo"
-        inlineOptions
       />
       {group &&
         (group.targets.length === 1 && group.targets[0].id === group.value ? (

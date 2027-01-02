@@ -50,7 +50,7 @@ export function readPeriod(query: URLSearchParams, today: string) {
   const raw = query.get('range');
   // Preserve the dates in links saved before the fortnight shortcut was removed.
   if (raw === 'fortnight' || (raw == null && validDay(cutoff))) {
-    const from = to.slice(0, 8) + (to.slice(8) <= '15' ? '01' : '16');
+    const from = startOfFortnight(to);
     return periodEnding('custom', to, from);
   }
   const range =
@@ -66,4 +66,9 @@ export function periodParams(period: ChecklistPeriod, today: string) {
   if (period.range !== 'day' || params.cutoff) params.range = period.range;
   if (period.range === 'custom') params.from = period.from;
   return params;
+}
+
+/** Primer día de la quincena civil para una fecha ISO de Lima. */
+export function startOfFortnight(date: string) {
+  return date.slice(0, 8) + (date.slice(8) <= '15' ? '01' : '16');
 }

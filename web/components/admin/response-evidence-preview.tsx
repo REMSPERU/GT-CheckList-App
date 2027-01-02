@@ -1,5 +1,7 @@
 'use client';
 
+import { SourceImage } from '@/components/ui/source-image';
+
 import { percent } from './property-metrics';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { ViewChecklistLink } from './view-checklist-link';
@@ -63,7 +65,7 @@ function Photo({ url, label }: ReturnType<typeof imageRef>) {
       target="_blank"
       rel="noreferrer"
       aria-label={'Ampliar foto · ' + label}>
-      <img src={url} alt={label} onError={() => setFailed(true)} />
+      <SourceImage src={url} alt={label} onError={() => setFailed(true)} />
       <Expand size={30} aria-hidden />
     </a>
   );

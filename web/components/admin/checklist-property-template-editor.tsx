@@ -1,8 +1,16 @@
+import {
+  templateLibrary,
+  currentTemplate,
+  lastTemplateVersion,
+  publishVrfTemplate,
+  insertTemplate,
+} from '@/modules/checklists/repositories/templates';
+
 import { RequestStatus } from '@/components/ui/request-status';
 import type { VrfKind } from '@/lib/vrf-templates';
 import { useEffect, useState } from 'react';
 import { Check, History, Copy, ChevronDown, ChevronLeft } from 'lucide-react';
-import { FilterPicker } from './operation-subcategory-picker';
+import { FilterPicker } from '@/components/ui/filter-picker';
 import ui from './checklist-edit.module.css';
 import { componentQuestion } from '@/lib/checklist-components';
 
@@ -14,15 +22,14 @@ import { useAdminSession } from '@/hooks/auth/use-admin-session';
 import { getSupabaseClient } from '@/lib/supabase-browser';
 import { listAdminChecklistQuestions } from '@/services/admin/checklist.service';
 
+import { QuestionEditor, AddQuestion } from './weighted-question-editor';
 import {
   type QuestionDraft,
   questionDrafts,
   makeQuestionDraft,
   questionStats,
   weightedQuestions,
-  QuestionEditor,
-  AddQuestion,
-} from './weighted-question-editor';
+} from '@/modules/checklists/domain/questions';
 import { TemplateHistory } from './template-history';
 interface PublishedTemplate {
   version: number;
@@ -113,11 +120,7 @@ export function TemplateForm({
   useEffect(() => {
     let active = true;
     void (async () => {
-      const { data, error } = await getSupabaseClient()
-        .from('checklist_template_library')
-        .select('source_key, edition, title, questions')
-        .order('edition', { ascending: false })
-        .order('source_key');
+      const { data, error } = await templateLibrary();
       if (active) {
         setSources((data ?? []) as LibraryTemplate[]);
         setSourceError(Boolean(error));
@@ -150,12 +153,10 @@ export function TemplateForm({
           });
           return;
         }
-        const { data, error } = await supabase
-          .from('current_checklist_property_templates')
-          .select('version, questions')
-          .eq('property_id', propertyId)
-          .eq('equipamento_id', equipamentoId)
-          .maybeSingle<PublishedTemplate>();
+        const { data, error } = await currentTemplate(
+          propertyId,
+          equipamentoId,
+        ).maybeSingle<PublishedTemplate>();
         const schemaUnavailable =
           error?.code === 'PGRST205' || error?.code === '42P01';
         if (error && !schemaUnavailable) throw error;
@@ -174,14 +175,7 @@ export function TemplateForm({
 
         const previous = schemaUnavailable
           ? null
-          : await supabase
-              .from('checklist_property_templates')
-              .select('version')
-              .eq('property_id', propertyId)
-              .eq('equipamento_id', equipamentoId)
-              .order('version', { ascending: false })
-              .limit(1)
-              .maybeSingle();
+          : await lastTemplateVersion(propertyId, equipamentoId);
         if (previous?.error) throw previous.error;
         const inherited = await listAdminChecklistQuestions(
           supabase,
@@ -267,20 +261,18 @@ export function TemplateForm({
     const version = (draft.version || draft.previousVersion || 0) + 1;
     try {
       const { error } = vrfKind
-        ? await getSupabaseClient().rpc('publish_vrf_template', {
-            p: propertyId,
-            k: vrfKind,
-            expected: draft.version,
-            items: weightedQuestions(draft.questions),
-          })
-        : await getSupabaseClient()
-            .from('checklist_property_templates')
-            .insert({
-              property_id: propertyId,
-              equipamento_id: equipamentoId,
-              version,
-              questions: weightedQuestions(draft.questions),
-            });
+        ? await publishVrfTemplate(
+            propertyId,
+            vrfKind,
+            draft.version,
+            weightedQuestions(draft.questions),
+          )
+        : await insertTemplate(
+            propertyId,
+            equipamentoId,
+            version,
+            weightedQuestions(draft.questions),
+          );
       if (error?.code === 'P0015') {
         setError(error.message);
         return;

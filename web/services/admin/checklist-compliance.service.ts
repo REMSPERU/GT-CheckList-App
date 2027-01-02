@@ -1,22 +1,17 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-export const complianceStatuses = {
-  on_time: 'A tiempo',
-  late: 'Fuera de plazo',
-  pending: 'Pendiente',
-  overdue: 'Vencido',
-} as const;
-
-export type Status = keyof typeof complianceStatuses;
-export type Counts = Record<Status, number>;
-interface Scope {
-  property_id: string;
-  property_name: string;
-  system_id: string;
-  specialty: string;
-}
-export type Group = Counts & Scope;
-
+import type {
+  Counts,
+  Group,
+  Scope,
+  Status,
+} from '@/modules/checklists/domain/compliance';
+export {
+  complianceStatuses,
+  type Status,
+  type Counts,
+  type Group,
+} from '@/modules/checklists/domain/compliance';
 export interface VrfTarget {
   num: number;
   removed: boolean;

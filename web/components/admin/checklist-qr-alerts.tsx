@@ -1,7 +1,11 @@
 'use client';
 
+import {
+  openQrReports,
+  resolveQrReport,
+} from '@/modules/checklists/repositories/qr-reports';
+
 import { useEffect, useState } from 'react';
-import { getSupabaseClient } from '@/lib/supabase-browser';
 import { useAdminSession } from '@/hooks/auth/use-admin-session';
 import { formatDateTime } from '@/utils/date';
 
@@ -23,13 +27,7 @@ export function ChecklistQrAlerts() {
     if (!enabled) return;
     let active = true;
     const load = async () => {
-      const result = await getSupabaseClient()
-        .from('checklist_qr_reports')
-        .select('id,reported_at,equipos(codigo,properties(name))')
-        .eq('resolved', false)
-        .order('reported_at', { ascending: false })
-        .limit(50)
-        .returns<QrAlert[]>();
+      const result = await openQrReports().returns<QrAlert[]>();
       if (active) {
         setRows(result.data ?? []);
         setError(
@@ -44,12 +42,7 @@ export function ChecklistQrAlerts() {
   }, [enabled, user?.id, version]);
   if (!enabled || (!rows.length && !error)) return null;
   const resolve = async (id: string) => {
-    const result = await getSupabaseClient()
-      .from('checklist_qr_reports')
-      .update({ resolved: true })
-      .eq('id', id)
-      .select('id')
-      .single();
+    const result = await resolveQrReport(id);
     if (result.error) setError('No se pudo cerrar la alerta.');
     else reload(value => value + 1);
   };

@@ -26,7 +26,7 @@ import {
   type PortfolioType,
 } from '@/services/admin/checklist-compliance.service';
 import { HistoryPager } from './history-controls';
-import { FilterPicker } from './operation-subcategory-picker';
+import { FilterPicker } from '@/components/ui/filter-picker';
 import { SearchBox, frequency } from './checklist-review';
 import r from './property-responses.module.css';
 import s from './portfolio-types.module.css';

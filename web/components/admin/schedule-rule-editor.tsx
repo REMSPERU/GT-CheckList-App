@@ -15,7 +15,7 @@ import {
   ScheduleTimeFields,
   ScheduleWorkDaysField,
 } from './schedule-rule-fields';
-import { FilterPicker } from './operation-subcategory-picker';
+import { FilterPicker } from '@/components/ui/filter-picker';
 import { systemCode, type VrfSystem } from './vrf-schedules';
 import s from './schedule-rule-editor.module.css';
 

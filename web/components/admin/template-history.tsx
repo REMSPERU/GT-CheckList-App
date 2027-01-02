@@ -1,10 +1,11 @@
+import { templateRevisions } from '@/modules/checklists/repositories/templates';
+
 import { RequestStatus } from '@/components/ui/request-status';
 import type { VrfKind } from '@/lib/vrf-templates';
 import { useEffect, useState } from 'react';
-import { FilterPicker } from './operation-subcategory-picker';
+import { FilterPicker } from '@/components/ui/filter-picker';
 import { ArrowRight, ChevronDown, Copy } from 'lucide-react';
-import { getSupabaseClient } from '@/lib/supabase-browser';
-import type { WeightedQuestion } from './weighted-question-editor';
+import type { WeightedQuestion } from '@/modules/checklists/domain/questions';
 import ui from './checklist-edit.module.css';
 
 interface Revision {
@@ -304,13 +305,7 @@ export function TemplateHistory({
   useEffect(() => {
     const abort = new AbortController();
     async function load() {
-      const query = getSupabaseClient()
-        .from(
-          vrfKind ? 'checklist_vrf_templates' : 'checklist_property_templates',
-        )
-        .select('version,created_at,questions')
-        .eq('property_id', propertyId)
-        .eq('equipamento_id', typeId);
+      const query = templateRevisions(vrfKind, propertyId, typeId);
       if (vrfKind) query.eq('kind', vrfKind);
       const { data, error } = await query
         .order('version', { ascending: false })

@@ -1,5 +1,8 @@
 'use client';
 
+import { systemSchedules } from '@/modules/vrv/repositories/checklists';
+
+import { normalizeSearchText as normalize } from '@/utils/search';
 import { LoadingPanel, RequestStatus } from '@/components/ui/request-status';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
@@ -50,7 +53,7 @@ import {
   type ScheduleTarget,
 } from './schedule-checklist-scope';
 import { frequency } from './checklist-review';
-import { FilterPicker } from './operation-subcategory-picker';
+import { FilterPicker } from '@/components/ui/filter-picker';
 import { ScheduleRuleEditor } from './schedule-rule-editor';
 import s from './property-schedules.module.css';
 
@@ -79,12 +82,6 @@ const views = [
 ] as const;
 const weekdays = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 const sorter = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
-const normalize = (text: string) =>
-  text
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .trim();
 const dateText = (day: string, year = true) =>
   new Intl.DateTimeFormat('es-PE', {
     day: 'numeric',
@@ -721,13 +718,10 @@ export default function PropertySchedules({
   useEffect(() => {
     if (!needSystems) return;
     const ctrl = new AbortController();
-    getSupabaseClient()
-      .rpc('gema_vrf_schedule_scope', { p: property.id })
-      .abortSignal(ctrl.signal)
-      .then(({ data, error }) => {
-        if (!ctrl.signal.aborted)
-          setSystems({ site: property.id, attempt, data: error ? null : data });
-      });
+    systemSchedules(property.id, ctrl.signal).then(({ data, error }) => {
+      if (!ctrl.signal.aborted)
+        setSystems({ site: property.id, attempt, data: error ? null : data });
+    });
     return () => ctrl.abort();
   }, [property.id, needSystems, attempt]);
   const scope =

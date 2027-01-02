@@ -1,7 +1,11 @@
+import {
+  activeQuestions,
+  archiveConfiguration,
+} from '@/modules/checklists/repositories/templates';
+
 import { RequestStatus } from '@/components/ui/request-status';
 import { useId, useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
-import { getSupabaseClient } from '@/lib/supabase-browser';
 import s from './checklist-settings.module.css';
 
 export function RemoveChecklistSetting({
@@ -37,12 +41,7 @@ export function RemoveChecklistSetting({
     }
     setHint('');
     try {
-      const { data, error } = await getSupabaseClient()
-        .from('preguntas_equipamento')
-        .select('id')
-        .eq('equipamento_id', target)
-        .eq('activa', true)
-        .limit(1);
+      const { data, error } = await activeQuestions(target);
       if (error) throw error;
       setHint(
         (data.length
@@ -59,14 +58,11 @@ export function RemoveChecklistSetting({
     setBusy(true);
     setError('');
     try {
-      const { data, error } = await getSupabaseClient().rpc(
-        'archive_checklist_configuration',
-        {
-          p_property: propertyId,
-          p_kind: kind,
-          p_target: target,
-          p_version: version,
-        },
+      const { data, error } = await archiveConfiguration(
+        propertyId,
+        kind,
+        target,
+        version,
       );
       if (error) {
         setError(

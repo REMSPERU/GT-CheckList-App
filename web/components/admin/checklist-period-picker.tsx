@@ -1,9 +1,10 @@
 'use client';
 
+import { closureDates } from '@/modules/checklists/repositories/reports';
+
 import { useCallback } from 'react';
 import { useChecklistReport } from '@/hooks/use-checklist-report';
 import type { ChecklistPeriod } from '@/lib/checklist-period';
-import { getSupabaseClient } from '@/lib/supabase-browser';
 import {
   CompliancePeriodControls,
   type ComplianceRange,
@@ -33,9 +34,7 @@ function DayPicker({
   // saved closures, even if there are gaps between dates.
   const request = useCallback(
     async (signal: AbortSignal) => {
-      const { data, error } = await getSupabaseClient()
-        .rpc('get_property_checklist_closure_dates', { p_property: propertyId })
-        .abortSignal(signal);
+      const { data, error } = await closureDates(propertyId, signal);
       if (error || !Array.isArray(data))
         throw error ?? new Error('No se pudieron consultar los cierres');
       return data

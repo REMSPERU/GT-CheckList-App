@@ -1,4 +1,6 @@
 'use client';
+import { trackingInbox } from '@/modules/checklists/repositories/reports';
+
 import {
   createContext,
   useContext,
@@ -9,7 +11,6 @@ import {
 } from 'react';
 import Link from 'next/link';
 import { Bell, ChevronDown, ChevronRight } from 'lucide-react';
-import { getSupabaseClient } from '@/lib/supabase-browser';
 import s from './checklist-tracking.module.css';
 
 type Notice = {
@@ -43,9 +44,7 @@ export function TrackingProvider({
     if (!read && marking.current) return false;
     if (read) marking.current = true;
     const id = ++request.current;
-    const result = await getSupabaseClient().rpc('tracking_inbox', {
-      p_read: read ?? null,
-    });
+    const result = await trackingInbox(read);
     if (read) marking.current = false;
     if (id === request.current) {
       fail(!!result.error);

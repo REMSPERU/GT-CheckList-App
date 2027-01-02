@@ -9,7 +9,7 @@ import { getAssignments } from './inspection-data';
 import { InspectionViews, type Inspection } from './inspection-views';
 import { DateField } from './schedule-rule-fields';
 import { SearchBox } from './checklist-review';
-import { FilterPicker } from './operation-subcategory-picker';
+import { FilterPicker } from '@/components/ui/filter-picker';
 import type { AdminPropertyRow } from '@/types/admin';
 import s from './inspection-workspace.module.css';
 import r from './property-responses.module.css';

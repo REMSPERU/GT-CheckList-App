@@ -1,4 +1,4 @@
-import { shiftDay, validDay } from '@/lib/checklist-period';
+import { shiftDay, validDay, startOfFortnight } from '@/lib/checklist-period';
 import type { getAdminChecklistWorkdayCalendar } from '@/services/admin/checklist.service';
 import type { AdminChecklistScheduleRow } from '@/types/admin';
 
@@ -10,13 +10,16 @@ function cycleBounds(
   day: string,
 ) {
   if (frequency === 'QUINCENAL') {
-    const month = day.slice(0, 8);
+    const start = startOfFortnight(day);
     const last = new Date(
       Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)), 0),
     );
-    return day.slice(8) <= '15'
-      ? { start: month + '01', end: month + '15' }
-      : { start: month + '16', end: last.toISOString().slice(0, 10) };
+    return {
+      start,
+      end: start.endsWith('01')
+        ? start.slice(0, 8) + '15'
+        : last.toISOString().slice(0, 10),
+    };
   }
   if (frequency !== 'MENSUAL') {
     const stride = cycleDays[frequency];

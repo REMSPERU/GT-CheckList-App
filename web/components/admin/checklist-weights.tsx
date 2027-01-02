@@ -1,5 +1,11 @@
 'use client';
 
+import {
+  weightAssets,
+  operationReport,
+} from '@/modules/operability/repositories/reports';
+
+import { normalizeSearchText as match } from '@/utils/search';
 import { RequestStatus } from '@/components/ui/request-status';
 import { useState, useEffect, useId } from 'react';
 import { useOperationWeights } from '@/hooks/admin/use-operation-weights';
@@ -19,7 +25,6 @@ import {
   type Settings,
 } from '@/lib/operation-weights';
 import { percent } from './property-metrics';
-import { getSupabaseClient } from '@/lib/supabase-browser';
 import { formatDate } from '@/utils/date';
 import type { HvacSnapshot } from '@/lib/hvac-services';
 import { operationBreakdown } from '@/lib/operation-breakdown';
@@ -33,11 +38,6 @@ const count = (s: System) => s.groups.reduce((n, g) => n + g.units.length, 0);
 const fmt = new Intl.NumberFormat('es-PE', { maximumFractionDigits: 4 });
 const assets = (n: number) =>
   n.toLocaleString('es-PE') + (n === 1 ? ' activo' : ' activos');
-const match = (v: string | null) =>
-  v
-    ?.normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase() ?? '';
 const colors = [
   '#00866e',
   '#3977c9',
@@ -181,12 +181,7 @@ function Units({
     if (!family) return;
     const controller = new AbortController();
     async function loadTypes() {
-      const { data } = await getSupabaseClient()
-        .from('operability_inventory')
-        .select('asset_id,type_name')
-        .eq('property_id', propertyId)
-        .eq('group_id', key)
-        .abortSignal(controller.signal);
+      const { data } = await weightAssets(propertyId, key, controller.signal);
       if (data && !controller.signal.aborted)
         setTypes(
           new Map(
@@ -270,10 +265,7 @@ export default function ChecklistWeights({
     let active = true;
     async function read() {
       try {
-        const { data, error } = await getSupabaseClient().rpc(
-          'get_operation_report',
-          { p_property: propertyId, p_day: null },
-        );
+        const { data, error } = await operationReport(propertyId, null);
         if (error) throw error;
         if (active) setSnapshot(data?.metrics?.snapshot ?? null);
       } catch {

@@ -2,7 +2,7 @@
 
 import { useSearchParams, usePathname, useRouter } from 'next/navigation';
 import type { HistoryCatalogItem } from '@/services/admin/checklist-compliance.service';
-import { FilterPicker } from './operation-subcategory-picker';
+import { FilterPicker } from '@/components/ui/filter-picker';
 import s from './checklist-history.module.css';
 
 export function useChecklistScope() {

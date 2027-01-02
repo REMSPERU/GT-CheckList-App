@@ -1,5 +1,6 @@
 'use client';
 
+import { SearchableSelect } from '@/components/ui/select-field';
 import { LoadingPanel, RequestStatus } from '@/components/ui/request-status';
 import { Fragment, Suspense, useCallback, useState } from 'react';
 import Link from 'next/link';
@@ -23,7 +24,6 @@ import portfolio from './checklist-portfolio.module.css';
 import { ArrowLeft } from 'lucide-react';
 import { Alert } from '@/components/ui/alert';
 import { SearchInput } from '@/components/ui/search-input';
-import { SearchableSelectField } from '@/components/ui/searchable-select-field';
 import {
   type AdminChecklistTab,
   RESPONSE_PAGE_SIZE,
@@ -36,7 +36,7 @@ import { getSupabaseClient } from '@/lib/supabase-browser';
 import { useChecklistReport, useLimaDay } from '@/hooks/use-checklist-report';
 import { fetchAllPropertyEquipos } from '@/services/admin/property-assets';
 import { ResponseOrder } from './response-order';
-import { FilterPicker } from './operation-subcategory-picker';
+import { FilterPicker } from '@/components/ui/filter-picker';
 import { Frame, SearchBox } from './checklist-review';
 import { HistoryPager } from './history-controls';
 import { ReportPeriodControls } from './report-period-controls';
@@ -56,7 +56,7 @@ const PropertySchedules = dynamic(() => import('./property-schedules'), {
 });
 const ExtraordinaryChecklists = dynamic(
   () => import('./extraordinary-checklists'),
- {loading:()=> <LoadingPanel>Cargando inspecciones…</LoadingPanel>},
+  { loading: () => <LoadingPanel>Cargando inspecciones…</LoadingPanel> },
 );
 const ChecklistCompliance = dynamic(() => import('./checklist-compliance'), {
   loading: () => (
@@ -501,7 +501,8 @@ function AdminChecklistContent({
           <div className="grid grid-cols-[minmax(240px,1fr)_minmax(240px,1fr)_auto] items-end gap-3 max-[900px]:grid-cols-1">
             <label className="grid gap-1.5 text-sm font-bold text-slate-600">
               Tipo de activo
-              <SearchableSelectField
+              <SearchableSelect
+                clearable
                 value={categoryId(selectedType)}
                 disabled={
                   checklist.creatingQuestion || !!checklist.savingQuestionId

@@ -1,9 +1,9 @@
 'use client';
 
+import { FrequencySelect } from './frequency-select';
 import { useId, useRef, useState } from 'react';
 import {
   CalendarDays,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock3,
@@ -250,20 +250,11 @@ export function ScheduleFrequencyField({
         ))}
       </div>
       <div className={s.compact}>
-        <select
-          aria-labelledby={name}
+        <FrequencySelect
           value={value}
           disabled={disabled}
-          onChange={e =>
-            onChange(e.target.value as AdminChecklistScheduleFrequency)
-          }>
-          {frequencies.map(key => (
-            <option key={key} value={key}>
-              {frequency[key]}
-            </option>
-          ))}
-        </select>
-        <ChevronDown size={15} aria-hidden />
+          onChange={v => onChange(v as AdminChecklistScheduleFrequency)}
+        />
       </div>
     </div>
   );

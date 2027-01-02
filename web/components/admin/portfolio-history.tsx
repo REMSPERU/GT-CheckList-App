@@ -1,4 +1,6 @@
 'use client';
+import { portfolioHistory } from '@/modules/checklists/repositories/reports';
+
 import { RequestStatus } from '@/components/ui/request-status';
 import { useCallback, useState } from 'react';
 import { ChevronDown, History } from 'lucide-react';
@@ -8,7 +10,6 @@ import {
   earliestChecklistDate,
   validDay,
 } from '@/lib/checklist-period';
-import { getSupabaseClient } from '@/lib/supabase-browser';
 import { total, done, checklistCompletion } from '@/lib/checklist-overview';
 import type { Counts } from '@/services/admin/checklist-compliance.service';
 import { propertyChecklistHref } from '@/lib/property-checklist-routes';
@@ -80,15 +81,13 @@ export function PortfolioHistory({
   const [audit, setAudit] = useState('');
   const request = useCallback(
     async (signal: AbortSignal) => {
-      const { data, error } = await getSupabaseClient()
-        .rpc('checklist_portfolio_history', {
-          p_from: from,
-          p_to: to,
-          p_site: null,
-          ...(technicians.length && { p_technicians: technicians }),
-          ...(auditors.length && { p_auditors: auditors }),
-        })
-        .abortSignal(AbortSignal.any([signal, AbortSignal.timeout(30000)]));
+      const { data, error } = await portfolioHistory(
+        from,
+        to,
+        technicians,
+        auditors,
+        signal,
+      );
       if (error || !Array.isArray(data))
         throw error ?? new Error('Cierres no disponibles');
       return byDate(data);

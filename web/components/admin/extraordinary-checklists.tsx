@@ -1,8 +1,10 @@
 'use client';
+import { saveInspection } from '@/modules/checklists/repositories/inspections';
+
+import { normalizeSearchText as normalize } from '@/utils/search';
 import { LoadingPanel } from '@/components/ui/request-status';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus, Search, X } from 'lucide-react';
-import { getSupabaseClient } from '@/lib/supabase-browser';
 import { useInspectionDates, weekOf } from '@/hooks/admin/use-inspection-dates';
 import { useSearchParams } from 'next/navigation';
 import { shiftDay } from '@/lib/checklist-period';
@@ -14,7 +16,7 @@ import type { ChecklistAsset } from '@/lib/checklist-components';
 import type { AdminEquipmentTypeRow } from '@/types/admin';
 import { getAssignments, inspectionTechnicians } from './inspection-data';
 import { DateField } from './schedule-rule-fields';
-import { FilterPicker } from './operation-subcategory-picker';
+import { FilterPicker } from '@/components/ui/filter-picker';
 import {
   InspectionViews,
   type Inspection,
@@ -25,12 +27,6 @@ import s from './inspection-workspace.module.css';
 
 type Source = Awaited<ReturnType<typeof load>>;
 type Target = { key: string; name: string; category: string };
-const normalize = (value: string) =>
-  value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .trim();
 function displayName(
   person: {
     first_name: string | null;
@@ -381,18 +377,11 @@ export default function ExtraordinaryChecklists({
     try {
       let id = r.id;
       const editing = !!draft?.row || remove;
-      const result = await getSupabaseClient().rpc(
-        'manage_extraordinary_inspection',
-        {
-          p_id: editing ? id : null,
-          p_property: propertyId,
-          p_asset: r.asset.key,
-          p_technician: r.person.key,
-          p_reason: r.reason,
-          p_start: r.start,
-          p_end: r.end,
-          p_delete: remove,
-        },
+      const result = await saveInspection(
+        editing ? id : null,
+        propertyId,
+        r,
+        remove,
       );
       if (result.error) throw result.error;
       id = result.data;
