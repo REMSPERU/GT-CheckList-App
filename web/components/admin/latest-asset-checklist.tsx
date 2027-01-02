@@ -1,5 +1,6 @@
 'use client';
 
+import { RequestStatus } from '@/components/ui/request-status';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -137,8 +138,8 @@ function LatestResult({
           </Link>
         </>
       ) : (
-        <span role="status" className="text-slate-500">
-          {result === null ? 'Sin checklist' : 'Cargando resultado…'}
+        <span className="text-slate-500">
+          {result === null ? 'Sin checklist' : <RequestStatus>Cargando resultado…</RequestStatus>}
         </span>
       )}
     </div>

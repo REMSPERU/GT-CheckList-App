@@ -1,3 +1,4 @@
+import { LoadingSpinner } from '@/components/ui/request-status';
 import { useEffect, useRef, useState } from 'react';
 
 import { getSupabaseClient } from '@/lib/supabase-browser';
@@ -432,7 +433,7 @@ export function PropertyDrawer({
             >
               {isSubmitting ? (
                 <>
-                  <div className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                  <LoadingSpinner />
                   Guardando...
                 </>
               ) : (

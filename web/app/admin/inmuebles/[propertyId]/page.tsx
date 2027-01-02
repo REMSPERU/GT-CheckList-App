@@ -1,6 +1,6 @@
 'use client';
 
-import { LoadingPanel } from '@/components/ui/request-status';
+import { LoadingPanel, LoadingSpinner } from '@/components/ui/request-status';
 import Image from 'next/image';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -16,7 +16,6 @@ import {
   AlertTriangle,
   CheckCircle2,
   Edit2,
-  Loader2,
   X,
   AlertCircle,
 } from 'lucide-react';
@@ -887,7 +886,7 @@ function PropertyDetailContent() {
                   className="rounded-full bg-emerald-800 px-6 py-2.5 text-xs font-bold text-white hover:bg-emerald-950 transition flex items-center justify-center gap-2 shadow-sm cursor-pointer">
                   {isSaving ? (
                     <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <LoadingSpinner />
                       <span>Guardando...</span>
                     </>
                   ) : (
@@ -945,7 +944,7 @@ function PropertyDetailContent() {
                     ? 'bg-red-600 hover:bg-red-700'
                     : 'bg-emerald-800 hover:bg-emerald-950'
                 }`}>
-                {isSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {isSaving && <LoadingSpinner />}
                 <span>
                   {statusAction === 'deactivate' ? 'Dar de Baja' : 'Reactivar'}
                 </span>

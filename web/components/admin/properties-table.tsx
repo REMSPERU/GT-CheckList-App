@@ -1,3 +1,4 @@
+import { RequestStatus } from '@/components/ui/request-status';
 import type { AdminPropertyRow } from '@/types/admin';
 
 import { AdminTableShell } from './admin-table-shell';
@@ -11,7 +12,7 @@ interface PropertiesTableProps {
 export function PropertiesTable({ items, isLoading }: PropertiesTableProps) {
   return (
     <AdminTableShell
-      summary={isLoading ? 'Cargando inmuebles...' : `${items.length} inmuebles`}>
+      summary={isLoading ? <RequestStatus>Cargando inmuebles…</RequestStatus> : `${items.length} inmuebles`}>
       <ResponsiveTable>
         <table className={TABLE_CLASS}>
           <TableHeaders

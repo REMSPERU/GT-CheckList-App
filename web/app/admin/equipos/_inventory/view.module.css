@@ -623,12 +623,6 @@
   gap: 16px;
   color: #284657;
 }
-.loading span {
-  display: block;
-  height: 68px;
-  border-radius: 10px;
-  background: linear-gradient(95deg, #e9f0f1, white, #ebf0f1);
-}
 .loading button {
   justify-self: start;
   color: #006b55;

@@ -1,4 +1,5 @@
 'use client';
+import { RequestStatus } from '@/components/ui/request-status';
 import { useState } from 'react';
 import { ChevronDown, History } from 'lucide-react';
 import type { JournalPage } from '@/services/admin/asset-activity.service';
@@ -31,7 +32,7 @@ export function AssetHistory({
       </button>
       {open &&
         (first && initialPage === undefined ? (
-          <span role="status">Buscando movimientos…</span>
+          <RequestStatus>Buscando movimientos…</RequestStatus>
         ) : (
           <Journal
             initialPage={first ? (initialPage ?? undefined) : undefined}

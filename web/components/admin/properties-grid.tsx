@@ -1,3 +1,4 @@
+import { LoadingPanel } from '@/components/ui/request-status';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -29,24 +30,7 @@ export function PropertiesGrid({
     down: boolean;
   } | null>(null);
   const current = items.find(p => p.id === selected?.id);
-  if (isLoading) {
-    return (
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-5">
-        {Array.from({ length: 6 }).map((_, i) => (
-          <div
-            key={i}
-            className="animate-pulse rounded-2xl border border-slate-200 bg-white/70 shadow-xs">
-            <div className="aspect-[16/10] rounded-t-2xl bg-slate-200" />
-            <div className="grid gap-3 p-5">
-              <div className="h-5 w-3/4 rounded-lg bg-slate-200" />
-              <div className="h-4 w-1/2 rounded-lg bg-slate-100" />
-              <div className="h-4 w-full rounded-lg bg-slate-100" />
-            </div>
-          </div>
-        ))}
-      </div>
-    );
-  }
+  if (isLoading) return <LoadingPanel variant={list ? "rows" : "cards"}>Cargando inmuebles…</LoadingPanel>;
 
   if (items.length === 0) {
     return (

@@ -1,5 +1,6 @@
 'use client';
 
+import { LoadingSpinner } from '@/components/ui/request-status';
 import { useMemo, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -10,7 +11,6 @@ import {
   ArrowDownWideNarrow,
   ArrowUpNarrowWide,
   Camera,
-  Loader2,
   ChevronRight,
   ChevronDown,
   ArrowUpRight,
@@ -344,7 +344,7 @@ export default function PropertyInventory({
                   disabled={!!uploading}
                   onClick={() => changeImage(source)}>
                   {uploading === source.id ? (
-                    <Loader2 size={15} className="animate-spin" />
+                    <LoadingSpinner />
                   ) : (
                     <Camera size={15} />
                   )}

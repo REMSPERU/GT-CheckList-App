@@ -262,7 +262,7 @@ export function Global({
       : loaded && loaded.target === target && loaded.p === p
         ? loaded.items
         : undefined;
-    if (!data) return <RequestStatus>Cargando activos…</RequestStatus>;
+    if (!data) return <RequestStatus centered>Cargando activos…</RequestStatus>;
     if (!review && loaded?.failed)
       return (
         <p role="alert">

@@ -1,4 +1,4 @@
-import { LoadingPanel } from '@/components/ui/request-status';
+import { LoadingPanel, RequestStatus } from '@/components/ui/request-status';
 import { useState, useEffect, useRef } from 'react';
 import {
   Search,
@@ -441,9 +441,9 @@ export function Journal({
       </div>
       <div className={s.count}>
         <div>
-          <span role="status">
+          <span>
             {!ready
-              ? 'Buscando movimientos…'
+              ? <RequestStatus>Buscando movimientos…</RequestStatus>
               : result?.error
                 ? 'No se pudo obtener el historial'
                 : result?.total.toLocaleString('es-PE') + ' movimientos'}

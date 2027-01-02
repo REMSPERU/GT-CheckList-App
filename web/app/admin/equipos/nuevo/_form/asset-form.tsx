@@ -326,7 +326,7 @@ function Reference({
   const [text, setText] = useState('');
   const [picked, choose] = useState<Asset>();
   const [limit, more] = useState(40);
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useState<string | null>('');
   const [open, setOpen] = useState(false);
   const request = useRef(0);
   function reset() {
@@ -338,7 +338,7 @@ function Reference({
   async function loadAsset(a: Asset) {
     const turn = ++request.current;
     choose(undefined);
-    setStatus('Cargando ficha…');
+    setStatus(null);
     const { data, error } = await getSupabaseClient()
       .from('equipos')
       .select('equipment_detail,estatus')
@@ -455,7 +455,9 @@ function Reference({
           )}
           {!matching.length && <p className={s.block}>Sin coincidencias</p>}
         </div>
-        {status && (
+        {status === null ? (
+          <RequestStatus>Cargando ficha…</RequestStatus>
+        ) : status && (
           <p role="status" className={s.summary}>
             {status}
           </p>

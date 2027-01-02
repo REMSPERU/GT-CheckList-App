@@ -1169,25 +1169,6 @@
   }
 }
 
-.loading {
-  display: grid;
-  gap: 16px;
-}
-.loading div {
-  height: 146px;
-  border-radius: 13px;
-  background: linear-gradient(105deg, #e3ebec, #edf2f2);
-}
-.loading div:first-of-type {
-  height: 34px;
-  width: 140px;
-  margin-left: auto;
-}
-.loading div:last-child {
-  height: 192px;
-  border: 1px solid var(--line);
-  background: #fff;
-}
 @media (prefers-reduced-motion: no-preference) {
   .workbench {
     transition:
@@ -1210,15 +1191,10 @@
     transition-delay: 140ms;
   }
   .content,
-  .loading,
   .focus,
   .related,
   .plan {
     animation: arrive 170ms ease-out;
-  }
-  .loading {
-    animation-delay: 100ms;
-    animation-fill-mode: backwards;
   }
   @keyframes arrive {
     from {

@@ -1,6 +1,6 @@
 'use client';
 
-import { LoadingPanel, RequestStatus } from '@/components/ui/request-status';
+import { LoadingPanel } from '@/components/ui/request-status';
 import { Suspense, useState } from 'react';
 
 import { PropertiesGrid } from '@/components/admin/properties-grid';
@@ -160,7 +160,7 @@ function AdminPropertiesContent() {
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3 text-sm text-slate-700">
         <span className="font-semibold" aria-live="polite">
           {properties.isLoading
-            ? <RequestStatus>Consultando inmuebles…</RequestStatus>
+            ? null
             : items.length + (items.length === 1 ? ' inmueble' : ' inmuebles')}
         </span>
         <div
@@ -205,9 +205,7 @@ export default function AdminPropertiesPage() {
   return (
     <Suspense
       fallback={
-        <div className="p-4 sm:p-8">
-          <LoadingPanel>Cargando inmuebles…</LoadingPanel>
-        </div>
+        <div className="p-4 sm:p-8"><LoadingPanel>Cargando inmuebles…</LoadingPanel></div>
       }>
       <AdminPropertiesContent />
     </Suspense>
