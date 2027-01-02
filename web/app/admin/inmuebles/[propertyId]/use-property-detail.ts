@@ -26,7 +26,6 @@ import {
 import {
   getAdminProperty,
   updateAdminProperty,
-  updateAdminPropertyImage,
 } from '@/services/admin/properties.service';
 import type { AdminEquipmentTypeRow, AdminPropertyRow } from '@/types/admin';
 import {
@@ -84,6 +83,12 @@ export function usePropertyDetail() {
   );
 
   const [isLoading, setIsLoading] = useState(true);
+  const [saved, setSaved] = useState(false);
+  useEffect(() => {
+    if (!saved) return;
+    const timer = window.setTimeout(() => setSaved(false), 3000);
+    return () => window.clearTimeout(timer);
+  }, [saved]);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [editError, setEditError] = useState('');
@@ -97,7 +102,6 @@ export function usePropertyDetail() {
   const [editFloor, setEditFloor] = useState('');
   const [editBasement, setEditBasement] = useState('');
   const [editImageUrl, setEditImageUrl] = useState('');
-  const [editIsActive, setEditIsActive] = useState(true);
 
   // Status operation modal states
   const [isStatusModalOpen, setIsStatusModalOpen] = useState(false);
@@ -107,8 +111,6 @@ export function usePropertyDetail() {
 
   const { selectedFile, imagePreview, chooseFile, resetImage } =
     usePropertyImage();
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const bannerFileInputRef = useRef<HTMLInputElement>(null);
 
   const [selectedEqType, setSelectedEqType] =
     useState<AdminEquipmentTypeRow | null>(null);
@@ -156,7 +158,6 @@ export function usePropertyDetail() {
         );
         setEditImageUrl(propRes.image_url || '');
         resetImage(propRes.image_url || null);
-        setEditIsActive(propRes.is_active !== false);
       } catch (error) {
         if (isMounted) {
           setErrorMessage(
@@ -192,65 +193,9 @@ export function usePropertyDetail() {
     [equipmentTypes, roots],
   );
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      chooseFile(file);
-    }
-  };
-
   const handleRemoveImage = () => {
     resetImage(null);
     setEditImageUrl('');
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
-  };
-
-  const handleBannerFileChange = async (
-    e: React.ChangeEvent<HTMLInputElement>,
-  ) => {
-    const file = e.target.files?.[0];
-    if (file && property) {
-      try {
-        setIsSaving(true);
-        const supabase = getSupabaseClient();
-
-        // 1. Upload to Supabase Storage
-        const finalImageUrl = await uploadPropertyPhoto(
-          supabase,
-          file,
-          property.name,
-        );
-
-        // 2. Update column in database
-        await updateAdminPropertyImage(
-          supabase,
-          params.propertyId,
-          finalImageUrl,
-        );
-
-        // 3. Update local state
-        setProperty(prev =>
-          prev ? { ...prev, image_url: finalImageUrl } : null,
-        );
-        setEditImageUrl(finalImageUrl);
-        resetImage(finalImageUrl);
-        alert('Foto de portada actualizada con éxito');
-      } catch (error) {
-        console.error('Error updating property image:', error);
-        alert(
-          error instanceof Error
-            ? error.message
-            : 'Error al actualizar la foto de portada',
-        );
-      } finally {
-        setIsSaving(false);
-        if (bannerFileInputRef.current) {
-          bannerFileInputRef.current.value = '';
-        }
-      }
-    }
   };
 
   const handleCancelEdit = () => {
@@ -272,7 +217,6 @@ export function usePropertyDetail() {
       );
       setEditImageUrl(property.image_url || '');
       resetImage(property.image_url || null);
-      setEditIsActive(property.is_active !== false);
     }
   };
 
@@ -304,7 +248,6 @@ export function usePropertyDetail() {
           floor: editFloor,
           basement: editBasement,
           imageUrl: finalImageUrl,
-          isActive: editIsActive,
         }),
       );
 
@@ -312,7 +255,7 @@ export function usePropertyDetail() {
       setEditImageUrl(updated.image_url || '');
       resetImage(updated.image_url || null);
       setIsEditing(false);
-      alert('Cambios guardados con éxito');
+      setSaved(true);
     } catch (error) {
       setEditError(propertyError(error));
     } finally {
@@ -320,8 +263,10 @@ export function usePropertyDetail() {
     }
   };
 
+  const [statusError, setStatusError] = useState('');
   const handleToggleStatus = async () => {
-    if (!property) return;
+    if (!property || !canManage || isSaving) return;
+    setStatusError('');
     try {
       setIsSaving(true);
       const supabase = getSupabaseClient();
@@ -333,18 +278,9 @@ export function usePropertyDetail() {
 
       setProperty(updated);
       setIsStatusModalOpen(false);
-      alert(
-        nextActive
-          ? 'Inmueble reactivado con éxito'
-          : 'Inmueble dado de baja con éxito',
-      );
+      setSaved(true);
     } catch (error) {
-      console.error('Error changing property status:', error);
-      alert(
-        error instanceof Error
-          ? error.message
-          : 'Error al cambiar el estado del inmueble',
-      );
+      setStatusError(propertyError(error));
     } finally {
       setIsSaving(false);
     }
@@ -403,6 +339,8 @@ export function usePropertyDetail() {
       setMetricHost,
       inventoryGroup,
       canManage,
+      canViewInformation:
+        canManage || user?.role === 'SUPERVISOR' || user?.role === 'AUDITOR',
       legacyWeights,
       activeTab,
       checklistPage,
@@ -421,22 +359,24 @@ export function usePropertyDetail() {
     },
     photos: {
       imagePreview,
-      fileInputRef,
-      bannerFileInputRef,
       setSelectedEqType,
       uploadingTypeId,
       eqFileInputRef,
-      handleFileChange,
+      chooseFile,
       handleRemoveImage,
-      handleBannerFileChange,
     },
     activation: {
       isStatusModalOpen,
-      setIsStatusModalOpen,
+      setIsStatusModalOpen: (open: boolean) => {
+        setStatusError('');
+        setIsStatusModalOpen(open);
+      },
       statusAction,
+      statusError,
       setStatusAction,
     },
     form: {
+      saved,
       isSaving,
       editError,
       setEditError,
@@ -454,8 +394,6 @@ export function usePropertyDetail() {
       setEditFloor,
       editBasement,
       setEditBasement,
-      editIsActive,
-      setEditIsActive,
       handleCancelEdit,
       handleEditSubmit,
       handleToggleStatus,

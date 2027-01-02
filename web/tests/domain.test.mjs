@@ -239,6 +239,10 @@ test('el formulario de inmueble preserva cero y distingue pisos sin registrar', 
     imageUrl: '',
     isActive: false,
   };
+  assert.equal(
+    'is_active' in propertyPayload({ ...form, isActive: undefined }),
+    false,
+  );
   assert.deepEqual(propertyPayload(form), {
     name: 'Torre',
     code: 'ABC',
@@ -313,4 +317,41 @@ test('inventario comparte vista, conserva el alcance y limita las bajas', () => 
   ]) {
     assert.deepEqual(inventoryAccess(role), { allowed, limited, canRetire });
   }
+});
+
+test('la ficha conserva campos adicionales y evita duplicados dentro de cada sección', () => {
+  const { propertyInfoSchema, blank, contact } = load(
+    '../app/api/admin/property-info/schema',
+  );
+  const field = { label: 'Acceso', value: 'Puerta lateral' };
+  const sheet = {
+    ...blank,
+    additional: { building: [field], operation: [field] },
+  };
+  assert.deepEqual(propertyInfoSchema.parse(sheet), sheet);
+  for (const label of [' acceso ', 'Categoría', 'Sotanos']) {
+    assert.equal(
+      propertyInfoSchema.safeParse({
+        ...blank,
+        additional: { building: [field, { label, value: 'Otro' }] },
+      }).success,
+      false,
+    );
+  }
+  const entry = {
+    name: 'Contacto',
+    role: 'Administración',
+    group: 'Administración',
+    fields: [field],
+  };
+  assert.deepEqual(contact.parse(entry), entry);
+  assert.equal(
+    contact.safeParse({ ...entry, fields: [{ ...field, label: 'correo' }] })
+      .success,
+    false,
+  );
+  assert.deepEqual(
+    propertyInfoSchema.parse({ ...blank, additional: undefined }).additional,
+    {},
+  );
 });
