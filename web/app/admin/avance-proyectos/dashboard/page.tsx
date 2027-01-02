@@ -1,5 +1,6 @@
 'use client';
 
+import { RequestStatus } from '@/components/ui/request-status';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { ProgressGlobalDashboard } from '@/components/admin/progress-global-dashboard';
@@ -29,7 +30,7 @@ export default function ProgressDashboardPage() {
         </div>
         {data.isLoading ? (
           <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
-            Cargando dashboard...
+            <RequestStatus centered>Cargando dashboard…</RequestStatus>
           </div>
         ) : data.error ? (
           <div className="rounded-xl border border-red-200 bg-red-50 p-10 text-center text-sm text-red-700">

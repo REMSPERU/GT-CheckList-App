@@ -124,7 +124,7 @@ export function Inspection({
             </button>
           </div>
         ) : (
-          <RequestStatus>Cargando checklist…</RequestStatus>
+          <RequestStatus centered>Cargando checklist…</RequestStatus>
         )}
       </div>
     );

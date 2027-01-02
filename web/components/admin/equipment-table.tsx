@@ -1,5 +1,6 @@
 'use client';
 
+import { RequestStatus } from '@/components/ui/request-status';
 import { memo, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -41,7 +42,7 @@ export const EquipmentTable = memo(function EquipmentTable({
       className="flex-1"
       summary={
         isLoading
-          ? 'Cargando activos...'
+          ? <RequestStatus>Cargando activos…</RequestStatus>
           : `${items.length.toLocaleString('es-PE')} de ${total.toLocaleString('es-PE')} activos · página ${page.toLocaleString('es-PE')} de ${totalPages.toLocaleString('es-PE')}`
       }>
       <div className="flex min-h-0 flex-1 [contain:content]">

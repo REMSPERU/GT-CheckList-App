@@ -175,7 +175,7 @@ function ResponseView({
         <p role="status" className={s.empty}>
           {response === null
             ? 'No se encontró el checklist.'
-            : <RequestStatus>Cargando checklist…</RequestStatus>}
+            : <RequestStatus centered>Cargando checklist…</RequestStatus>}
         </p>
       )}
     </main>

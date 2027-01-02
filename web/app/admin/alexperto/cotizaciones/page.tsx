@@ -1,5 +1,6 @@
 'use client';
 
+import { RequestStatus } from '@/components/ui/request-status';
 import { Suspense, useDeferredValue, useEffect, useState } from 'react';
 
 import { SearchInput } from '@/components/ui/search-input';
@@ -647,7 +648,7 @@ function CotizacionesContent() {
                   <td
                     colSpan={user?.role === 'SUPERADMIN' ? 12 : 10}
                     className="px-4 py-8 text-center text-slate-500">
-                    Consultando Alexperto...
+                    <RequestStatus>Consultando Alexperto…</RequestStatus>
                   </td>
                 </tr>
               ) : loadError ? (
@@ -899,10 +900,7 @@ export default function CotizacionesPage() {
     <Suspense
       fallback={
         <div className="grid min-h-[400px] place-items-center gap-3">
-          <div className="h-9 w-9 animate-spin rounded-full border-[3px] border-[#bdd2d0] border-t-emerald-800" />
-          <p className="text-sm font-medium text-slate-500">
-            Cargando cotizaciones de Alexperto...
-          </p>
+          <RequestStatus centered>Cargando cotizaciones de Alexperto…</RequestStatus>
         </div>
       }>
       <CotizacionesContent />

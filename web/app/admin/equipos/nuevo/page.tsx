@@ -34,8 +34,7 @@ export default function NewEquipmentPage() {
   const allowed =
     !!user?.is_active &&
     (user.role === 'AUDITOR' || getGemaPermissions(user.role).canManageAssets);
-  if (isCheckingSession)
-    return <RequestStatus className="p-6">Validando sesión…</RequestStatus>;
+  if (isCheckingSession) return <RequestStatus centered>Validando sesión…</RequestStatus>;
   if (!allowed)
     return <p className="p-6">Tu rol no permite registrar activos.</p>;
   return <NewAsset key={user?.id} />;
@@ -165,7 +164,7 @@ function NewAsset() {
           </button>
         </div>
       ) : !types.length ? (
-        <RequestStatus>Cargando catálogo…</RequestStatus>
+        <RequestStatus centered>Cargando catálogo…</RequestStatus>
       ) : ready && property ? (
         <>
           <div className={s.scope}>

@@ -1,9 +1,9 @@
 'use client';
+import { RequestStatus } from '@/components/ui/request-status';
 import { useEffect, useState } from 'react';
 import { useAdminSession } from '@/hooks/auth/use-admin-session';
 import { getSupabaseClient } from '@/lib/supabase-browser';
 import { FilterPicker } from '@/components/admin/operation-subcategory-picker';
-import { RequestStatus } from '@/components/ui/request-status';
 import s from './form.module.css';
 
 // Common sheet, individual edits and group edits share one request per session user.
@@ -86,7 +86,7 @@ export function HvacBrand({
         maxLength={limit}
         allLabel={mixed ? 'Varios valores' : 'Elegir o escribir'}
         emptyLabel={
-          names === undefined ? 'Cargando marcas…' : 'Escribe una marca'
+          names === undefined ? '' : 'Escribe una marca'
         }
         onChange={onChange}
       />

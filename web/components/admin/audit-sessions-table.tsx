@@ -1,3 +1,4 @@
+import { RequestStatus } from '@/components/ui/request-status';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 
@@ -34,7 +35,7 @@ export function AuditSessionsTable({
       accent
       summary={
         isLoading
-          ? 'Cargando auditorias...'
+          ? <RequestStatus>Cargando auditorías…</RequestStatus>
           : `${audits.length.toLocaleString('en-US')} de ${total.toLocaleString('en-US')} auditorias · página ${page.toLocaleString('en-US')} de ${totalPages.toLocaleString('en-US')}`
       }>
       {audits.length === 0 && !isLoading ? (

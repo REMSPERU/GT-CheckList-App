@@ -886,7 +886,7 @@ function ComponentResult({
       ) : (
         <span className={s.noResult}>
           {latest === undefined
-            ? 'Consultando…'
+            ? <RequestStatus>Consultando…</RequestStatus>
             : latest === 'error'
               ? 'No se pudo consultar el resultado'
               : 'Sin checklist registrado'}
@@ -934,7 +934,7 @@ function Checks({
       {!latest ? (
         <p className={s.empty}>
           {checks === undefined
-            ? 'Consultando…'
+            ? <RequestStatus>Consultando…</RequestStatus>
             : checks
               ? 'Sin checklists registrados'
               : 'No se pudieron consultar los checklists.'}

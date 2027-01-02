@@ -57,14 +57,18 @@
 .picture img[data-loading='true'] {
   opacity: 0;
 }
-.loading {
+.picture .loading {
   position: absolute;
+  max-width: 95%;
   padding: 5px 10px;
   border-radius: 6px;
   background: #081e28d9;
   color: white;
   font-size: 12px;
 }
+
+.picture .loading > * { color: white; }
+.picture .loading small { color: #e2eeed; }
 
 .caption,
 .arrows,

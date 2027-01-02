@@ -1,5 +1,6 @@
 'use client';
 
+import { RequestStatus } from '@/components/ui/request-status';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { RequestDetailDialog } from './request-detail-dialog';
@@ -59,7 +60,7 @@ export function RequestCodeDetail({ code }: { code: string }) {
   if (!request)
     return (
       <div className="grid min-h-[400px] place-items-center text-sm text-slate-500">
-        Cargando solicitud...
+        <RequestStatus centered>Cargando solicitud…</RequestStatus>
       </div>
     );
   return (

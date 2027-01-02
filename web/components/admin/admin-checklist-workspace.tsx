@@ -1,6 +1,6 @@
 'use client';
 
-import { LoadingPanel } from '@/components/ui/request-status';
+import { LoadingPanel, RequestStatus } from '@/components/ui/request-status';
 import { Fragment, Suspense, useCallback, useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
@@ -453,7 +453,7 @@ function AdminChecklistContent({
               </div>
               <div className={r.results} aria-busy={checklist.isLoading}>
                 {checklist.isLoading ? (
-                  <LoadingPanel>Cargando respuestas…</LoadingPanel>
+                  <RequestStatus centered>Cargando respuestas…</RequestStatus>
                 ) : !checklist.responses.length ? (
                   <div className={review.empty}>
                     No se encontraron respuestas.

@@ -1,4 +1,5 @@
-import { Download, ExternalLink, FileText, LoaderCircle } from 'lucide-react';
+import { RequestStatus } from '@/components/ui/request-status';
+import { Download, ExternalLink, FileText } from 'lucide-react';
 
 import { useQuoteDocuments } from '@/hooks/alexperto/use-quote-documents';
 
@@ -27,7 +28,7 @@ export function QuoteDocumentViewer({ quoteId }: QuoteDocumentViewerProps) {
           <div className="flex min-w-max items-center gap-1.5">
             {isLoading ? (
               <div className="flex items-center gap-2 p-1 text-xs text-slate-500">
-                <LoaderCircle size={15} className="animate-spin" /> Cargando...
+                <RequestStatus>Cargando…</RequestStatus>
               </div>
             ) : documents.length === 0 ? (
               <p className="p-1 text-xs text-slate-500">
@@ -87,8 +88,7 @@ export function QuoteDocumentViewer({ quoteId }: QuoteDocumentViewerProps) {
           {isLoadingDocument && (
             <div className="absolute inset-0 z-10 grid place-items-center bg-slate-100/80 text-xs font-medium text-slate-600">
               <span className="flex items-center gap-2">
-                <LoaderCircle size={17} className="animate-spin" /> Cargando
-                PDF...
+                <RequestStatus>Cargando PDF…</RequestStatus>
               </span>
             </div>
           )}

@@ -1,3 +1,4 @@
+import { RequestStatus } from '@/components/ui/request-status';
 import { ChecklistQuestionField } from './checklist-question-field';
 import {
   componentLabel,
@@ -227,7 +228,7 @@ export function ChecklistQuestionGroups({
     <AdminTableShell
       summary={
         isLoading
-          ? 'Cargando preguntas...'
+          ? <RequestStatus>Cargando preguntas…</RequestStatus>
           : `${questions.length} preguntas en ${rows.length + Number(nested.length > 0)} grupos`
       }>
       {groups.length === 0 && !isLoading ? (

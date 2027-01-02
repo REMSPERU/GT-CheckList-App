@@ -1,5 +1,5 @@
 'use client';
-import { RequestStatus } from '@/components/ui/request-status';
+import { LoadingPanel, RequestStatus } from '@/components/ui/request-status';
 import {
   useState,
   useMemo,
@@ -50,9 +50,7 @@ const PrintWorkspace = dynamic(
   () => import('../qr/print-workspace').then(m => m.PrintWorkspace),
   {
     loading: () => (
-      <p className="p-6" role="status">
-        Preparando impresión…
-      </p>
+      <RequestStatus className="p-6">Preparando impresión…</RequestStatus>
     ),
   },
 );
@@ -667,24 +665,16 @@ function Workspace({
   }
   if ((!data || error) && !journal)
     return (
-      <div className={s.loading} role="status">
-        <b>
-          {error || (
-            <RequestStatus>
-              {revision ? 'Actualizando inventario…' : 'Cargando inventario…'}
-            </RequestStatus>
-          )}
-        </b>
+      <div className={s.loading}>
         {error ? (
-          <button onClick={() => window.location.reload()}>
-            Volver a intentar
-          </button>
+          <div role="alert">
+            <p>{error}</p>
+            <button onClick={() => window.location.reload()}>Volver a intentar</button>
+          </div>
         ) : (
-          <>
-            <span />
-            <span />
-            <span />
-          </>
+          <LoadingPanel>
+            {revision ? 'Actualizando inventario…' : 'Cargando inventario…'}
+          </LoadingPanel>
         )}
       </div>
     );
@@ -1112,11 +1102,7 @@ function Workspace({
           }}
           onCancel={closeMovement}
           className="m-auto rounded-xl p-6 shadow-lg backdrop:bg-black/25">
-          {failure ? (
-            <p role="alert">{failure}</p>
-          ) : (
-            <RequestStatus>Consultando activos…</RequestStatus>
-          )}
+          {failure ? <p role="alert">{failure}</p> : <RequestStatus>Consultando activos…</RequestStatus>}
           <button className={s.outline} onClick={closeMovement}>
             {failure ? 'Cerrar' : 'Cancelar'}
           </button>

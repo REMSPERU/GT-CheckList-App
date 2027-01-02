@@ -9,6 +9,9 @@
   line-height: 1.45;
   text-align: left;
   vertical-align: middle;
+  text-transform: none;
+  letter-spacing: normal;
+  white-space: normal;
 }
 .ring {
   display: inline-block;
@@ -16,9 +19,10 @@
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  border: 2px solid #cee9e3;
-  border-top-color: #00745e;
-  border-right-color: #149e80;
+  color: inherit;
+}
+.status > .ring {
+  color: #00806b;
 }
 .slow {
   display: block;
@@ -28,20 +32,63 @@
   font-weight: 400;
 }
 .panel {
+  display: grid;
+  place-items: center;
+  isolation: isolate;
   width: 100%;
   min-width: 0;
   padding: clamp(16px, 2vw, 24px);
   border: 1px solid #dce6e8;
   background: white;
   border-radius: 12px;
-  text-align: left;
+}
+.panel > * {
+  grid-area: 1 / 1;
+}
+.status.centered,
+.panel > .status {
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+  color: #1b3648;
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+.status.centered {
+  width: 100%;
+  min-height: 128px;
+  padding: 16px;
+}
+.status.centered > svg,
+.panel > .status > svg {
+  width: 26px;
+  height: 26px;
+  color: #00765e;
+}
+.status.centered .slow,
+.panel .slow {
+  font-size: 14px;
+  margin-top: 5px;
 }
 .placeholder {
   display: grid;
+  width: 100%;
+  min-width: 0;
   gap: 14px;
-  margin-top: 20px;
+  align-content: stretch;
+  align-items: center;
+  min-height: 128px;
   overflow: hidden;
   position: relative;
+  z-index: -1;
+  opacity: 0.76;
+  mask-image: radial-gradient(
+    ellipse 175px 76px at center,
+    transparent 55%,
+    black 100%
+  );
 }
 .placeholder span {
   display: block;
@@ -74,7 +121,7 @@
   grid-template-columns: repeat(9, 1fr);
   align-items: end;
   gap: 3%;
-  height: 126px;
+  height: 128px;
   border-bottom: 1px solid #dae6e6;
 }
 [data-variant='chart'] .placeholder span {

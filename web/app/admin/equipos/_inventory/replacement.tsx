@@ -1,3 +1,4 @@
+import { RequestStatus } from '@/components/ui/request-status';
 import { locationText, overview, collect } from './catalog';
 import { useState, useMemo, useEffect } from 'react';
 import { Search, Plus, ChevronRight, ChevronLeft } from 'lucide-react';
@@ -30,7 +31,7 @@ export function Replacement({
     [detail, describe] = useState(target.detail || ''),
     [limit, more] = useState(8);
   const [inventory, store] = useState<Asset[]>([]);
-  const [status, loading] = useState('Cargando activos…');
+  const [status, loading] = useState<string | null>(null);
   useEffect(() => {
     const ctrl = new AbortController();
     overview('', [], ctrl.signal)
@@ -194,7 +195,9 @@ export function Replacement({
               </button>
             ))}
           </div>
-          {status ? (
+          {status === null ? (
+            <RequestStatus>Cargando activos…</RequestStatus>
+          ) : status ? (
             <small role="status">{status}</small>
           ) : (
             !results.length && (

@@ -1,4 +1,5 @@
 'use client';
+import { LoadingPanel } from '@/components/ui/request-status';
 import { useCallback } from 'react';
 import { useChecklistReport } from '@/hooks/use-checklist-report';
 import type { useAdminChecklist } from '@/hooks/admin/use-admin-checklist';
@@ -73,7 +74,7 @@ export function PortfolioActivity({
         )}
       </p>
     );
-  if (!state?.report) return <div className={r.loading} aria-hidden />;
+  if (!state?.report) return <LoadingPanel variant="chart">Cargando actividad…</LoadingPanel>;
   return (
     <>
       <ResponseTimeline

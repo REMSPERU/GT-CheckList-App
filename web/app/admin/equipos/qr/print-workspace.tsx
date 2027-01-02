@@ -1,5 +1,6 @@
 'use client';
 
+import { RequestStatus } from '@/components/ui/request-status';
 import type { AdminEquipmentQrRow } from '@/types/admin';
 import { getSupabaseClient } from '@/lib/supabase-browser';
 import { useSearchParams } from 'next/navigation';
@@ -233,7 +234,7 @@ function Editor({
           {!ready
             ? 'Selecciona un inmueble para generar sus QRs.'
             : loading
-              ? 'Cargando QRs...'
+              ? <RequestStatus>Cargando QRs…</RequestStatus>
               : `${items.length} QRs listos para imprimir`}
         </span>
         {ready && items.length > 0 && (

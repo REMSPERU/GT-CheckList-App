@@ -1,4 +1,4 @@
-import { LoadingPanel } from '@/components/ui/request-status';
+import { LoadingPanel, LoadingSpinner } from '@/components/ui/request-status';
 import { useEffect, useMemo, useState, useRef } from 'react';
 import {
   ArrowRight,
@@ -245,7 +245,7 @@ export function PrintPanel({
           <button
             disabled={busy || !count || (!!excluded && omit !== source)}
             onClick={proceed}>
-            {busy ? 'Preparando…' : 'Vista previa'} <ArrowRight size={16} />
+            {busy ? <><LoadingSpinner /> Preparando…</> : <>Vista previa <ArrowRight size={16} /></>}
           </button>
         </footer>
       </section>

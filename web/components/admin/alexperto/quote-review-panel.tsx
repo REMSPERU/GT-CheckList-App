@@ -1,10 +1,10 @@
+import { RequestStatus, LoadingSpinner } from '@/components/ui/request-status';
 import {
   AlertCircle,
   CheckCircle2,
   Clock,
   Copy,
   FileCheck,
-  Loader2,
   MessageSquare,
   Save,
   Send,
@@ -151,7 +151,7 @@ export function QuoteReviewPanel({
                 className="inline-flex shrink-0 items-center gap-1 rounded-md border border-rose-300 bg-white px-2.5 py-1.5 text-xs font-bold text-rose-800 transition hover:bg-rose-50 disabled:opacity-60">
                 {savingAction === 'RETIRADO' ? (
                   <>
-                    <Loader2 size={13} className="animate-spin" /> Actualizando...
+                    <LoadingSpinner /> Actualizando...
                   </>
                 ) : (
                   <>
@@ -167,7 +167,7 @@ export function QuoteReviewPanel({
                 className="inline-flex shrink-0 items-center gap-1 rounded-md border border-sky-700 bg-sky-700 px-2.5 py-1.5 text-xs font-bold text-white transition hover:bg-sky-800 disabled:opacity-60">
                 {savingAction === 'ENVIADO' ? (
                   <>
-                    <Loader2 size={13} className="animate-spin" /> Enviando...
+                    <LoadingSpinner /> Enviando...
                   </>
                 ) : (
                   <>
@@ -225,7 +225,7 @@ export function QuoteReviewPanel({
             </h3>
           </div>
           {isLoadingNotes ? (
-            <Loader2 size={12} className="animate-spin text-slate-400" />
+            <LoadingSpinner />
           ) : (
             <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600 border border-slate-200">
               {notes.length}
@@ -235,8 +235,7 @@ export function QuoteReviewPanel({
 
         {isLoadingNotes ? (
           <div className="mt-2.5 flex items-center justify-center gap-2 rounded-lg border border-slate-100 bg-slate-50/60 py-4 text-xs text-slate-500">
-            <Loader2 size={13} className="animate-spin text-emerald-800" />
-            <span>Consultando notas...</span>
+            <RequestStatus>Consultando notas…</RequestStatus>
           </div>
         ) : notes.length > 0 ? (
           <div className="mt-2.5 max-h-56 space-y-2 overflow-y-auto pr-1">
@@ -359,7 +358,7 @@ export function QuoteReviewPanel({
             className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900 disabled:opacity-60">
             {savingAction === 'OBSERVADO' ? (
               <span className="inline-flex items-center gap-1">
-                <Loader2 size={13} className="animate-spin" /> Guardando...
+                <LoadingSpinner /> Guardando...
               </span>
             ) : (
               'Observar'
@@ -372,7 +371,7 @@ export function QuoteReviewPanel({
             className="rounded-md bg-[#072e27] px-3 py-2 text-xs font-bold text-white disabled:opacity-60">
             {savingAction === 'CULMINADO' ? (
               <span className="inline-flex items-center gap-1">
-                <Loader2 size={13} className="animate-spin" /> Guardando...
+                <LoadingSpinner /> Guardando...
               </span>
             ) : (
               'Culminar'
@@ -385,7 +384,7 @@ export function QuoteReviewPanel({
             className="rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800 disabled:opacity-60">
             {savingAction === 'PENDIENTE_REVISION' ? (
               <span className="inline-flex items-center gap-1">
-                <Loader2 size={13} className="animate-spin" /> Guardando...
+                <LoadingSpinner /> Guardando...
               </span>
             ) : (
               'Pendiente'
@@ -399,7 +398,7 @@ export function QuoteReviewPanel({
               className="rounded-md bg-emerald-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">
               {savingAction === 'VALIDADO' ? (
                 <span className="inline-flex items-center gap-1">
-                  <Loader2 size={13} className="animate-spin" /> Guardando...
+                  <LoadingSpinner /> Guardando...
                 </span>
               ) : (
                 'Validar'

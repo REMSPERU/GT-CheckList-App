@@ -245,9 +245,7 @@ export default function Studio() {
         <FilterPicker
           className={s.sitePicker}
           label="Inmueble"
-          allLabel={
-            sites.length ? 'Seleccionar inmueble' : 'Cargando inmuebles…'
-          }
+          allLabel="Seleccionar inmueble"
           noun="inmueble"
           required
           disabled={!sites.length}
@@ -293,12 +291,12 @@ export default function Studio() {
             {sites.length ? (
               'Selecciona un inmueble para gestionar sus sistemas.'
             ) : (
-              <RequestStatus>Cargando inmuebles…</RequestStatus>
+              <RequestStatus centered>Cargando inmuebles…</RequestStatus>
             )}
           </p>
         </div>
       ) : !data ? (
-        <RequestStatus className={s.empty}>Cargando sistemas…</RequestStatus>
+        <RequestStatus centered>Cargando sistemas…</RequestStatus>
       ) : (
         <Board
           key={site}

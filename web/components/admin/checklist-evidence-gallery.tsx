@@ -1,5 +1,6 @@
 'use client';
 
+import { RequestStatus } from '@/components/ui/request-status';
 import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import {
   ChevronLeft,
@@ -84,9 +85,7 @@ function EvidenceImage({
         )
       )}
       {loading && (
-        <span role="status" className={v.loading}>
-          Cargando foto…
-        </span>
+        <RequestStatus className={v.loading}>Cargando foto…</RequestStatus>
       )}
     </span>
   );

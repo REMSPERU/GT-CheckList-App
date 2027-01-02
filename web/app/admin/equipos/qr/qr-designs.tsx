@@ -1,5 +1,5 @@
 'use client';
-import { RequestStatus } from '@/components/ui/request-status';
+import { RequestStatus, LoadingSpinner } from '@/components/ui/request-status';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -8,7 +8,6 @@ import {
   ChevronRight,
   Printer,
   Download,
-  LoaderCircle,
   Search,
   X,
   Minus,
@@ -722,7 +721,7 @@ function Workspace({
             disabled={disabled || saving}
             onClick={download}>
             {saving ? (
-              <LoaderCircle size={16} className="animate-spin" />
+              <LoadingSpinner />
             ) : (
               <Download size={16} />
             )}
@@ -770,11 +769,7 @@ function Workspace({
         {header}
         {empty ? (
           <div role="status" className={s.empty}>
-            {loading && !error ? (
-              <RequestStatus>Preparando etiquetas QR…</RequestStatus>
-            ) : (
-              empty
-            )}
+            {loading && !error ? <RequestStatus>Preparando etiquetas QR…</RequestStatus> : empty}
             {!loading && finder}
           </div>
         ) : (

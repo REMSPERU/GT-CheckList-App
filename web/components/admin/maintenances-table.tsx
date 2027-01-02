@@ -1,3 +1,4 @@
+import { RequestStatus } from '@/components/ui/request-status';
 import type { AdminMaintenanceSessionRow } from '@/types/admin';
 import { formatDate } from '@/utils/date';
 
@@ -14,7 +15,7 @@ export function MaintenancesTable({ items, isLoading }: MaintenancesTableProps) 
   return (
     <AdminTableShell
       summary={
-        isLoading ? 'Cargando sesiones...' : `${items.length} sesiones de mantenimiento`
+        isLoading ? <RequestStatus>Cargando sesiones…</RequestStatus> : `${items.length} sesiones de mantenimiento`
       }>
       <ResponsiveTable>
         <table className={TABLE_CLASS}>

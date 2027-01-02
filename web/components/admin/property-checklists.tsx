@@ -1,5 +1,5 @@
 'use client';
-import { LoadingPanel } from '@/components/ui/request-status';
+import { LoadingPanel, RequestStatus } from '@/components/ui/request-status';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { parseOrder } from '@/lib/response-order';
@@ -285,8 +285,9 @@ export function PropertyChecklists({
           selectHour={selectHour}
         />
       ) : (
-        !state && <div className={r.loading} aria-hidden />
+        !state && <LoadingPanel variant="chart">Cargando respuestas…</LoadingPanel>
       )}
+      {waiting && <RequestStatus>Actualizando respuestas…</RequestStatus>}
       {state?.report && (
         <RepeatReview
           key={returnTo}
@@ -360,9 +361,6 @@ export function PropertyChecklists({
             </div>
           </div>
           <div className={r.results} inert={waiting}>
-            {!data && !state?.error && (
-              <LoadingPanel>Cargando respuestas…</LoadingPanel>
-            )}
             {data && !data.items.length && (
               <div className={s.empty}>
                 {page > 1

@@ -220,7 +220,7 @@ export function ScheduleRuleEditor({
                     {group?.label ||
                       existing?.equipmentName ||
                       c.equipmentTypes.find(t => t.id === id)?.nombre ||
-                      (loaded ? 'Tipo no disponible' : 'Cargando…')}
+                      (loaded ? 'Tipo no disponible' : <RequestStatus>Cargando…</RequestStatus>)}
                     {showPart && target && <b> · {target.label}</b>}
                   </strong>
                 ) : (
@@ -281,7 +281,7 @@ export function ScheduleRuleEditor({
                     {systems === null
                       ? 'No se pudieron verificar los sistemas.'
                       : !systems
-                        ? 'Cargando sistemas…'
+                        ? <RequestStatus>Cargando sistemas…</RequestStatus>
                         : 'Falta completar al menos un sistema.'}
                   </p>
                 )
