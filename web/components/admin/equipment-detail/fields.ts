@@ -2,11 +2,12 @@ import type { AdminEquipmentDetailRow as Asset } from '@/types/admin';
 import { formatUbicacion } from '@/lib/ubicacion';
 import { fields, fromAsset } from '@/app/admin/equipos/nuevo/_form/inventory';
 import { display } from '@/app/admin/equipos/nuevo/_form/catalog';
+type SpecSource = Pick<Asset, 'equipmentAbbreviation' | 'equipment_detail'>;
 type Data = Record<string, unknown>;
-export const typeOf = (e: Asset) =>
+export const typeOf = (e: SpecSource) =>
   e.equipmentAbbreviation?.toUpperCase() ?? '';
-export const detail = (e: Asset) => (e.equipment_detail ?? {}) as Data;
-export function specs(e: Asset) {
+export const detail = (e: SpecSource) => (e.equipment_detail ?? {}) as Data;
+export function specs(e: SpecSource) {
   const type = typeOf(e);
   const { values: v } = fromAsset({ equipment_detail: detail(e) }, type, true);
   const result: Record<string, string> = {};
