@@ -290,6 +290,10 @@
   background: transparent;
   height: 34px;
 }
+.order[data-units] > div {
+  width: 226px;
+  max-width: 100%;
+}
 .order > div input[readonly] {
   padding-left: 32px;
   cursor: pointer;
