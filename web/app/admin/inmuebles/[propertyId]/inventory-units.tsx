@@ -1,5 +1,6 @@
 'use client';
 
+import { BackLink } from '@/components/ui/back-link';
 import { normalizeSearchText as normalize } from '@/utils/search';
 import { compare, compareUnit } from '@/lib/ordering';
 import { RequestStatus } from '@/components/ui/request-status';
@@ -8,7 +9,6 @@ import { useMemo, useState, useRef, useEffect } from 'react';
 import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import {
-  ArrowLeft,
   ArrowRight,
   ChevronDown,
   ChevronRight,
@@ -36,7 +36,6 @@ import type { AdminEquipmentTypeRow } from '@/types/admin';
 import type { Group, Kind } from './inventory-groups';
 import { Order, Picture } from './property-inventory';
 import s from './inventory-units.module.css';
-
 
 const viewKey = 'gema.propertyAssets.view';
 type View = 'cards' | 'list';
@@ -421,18 +420,16 @@ export default function InventoryUnits({
   return (
     <section className={s.shell} aria-label="Activos del inmueble">
       <div className={s.head}>
-        <Link
+        <BackLink
           href={
             target
               ? base + '?especialidad=' + encodeURIComponent(target.group.id)
               : base
           }
-          className={s.back}
-          aria-label="Volver a Activos"
-          title="Volver a Activos"
-          scroll={false}>
-          <ArrowLeft size={18} />
-        </Link>
+          label="Activos"
+          compact
+          scroll={false}
+        />
         <div>
           <h2>{title}</h2>
           {!loadingAssets && !assetError && (

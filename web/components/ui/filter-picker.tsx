@@ -8,10 +8,10 @@ import styles from './filter-picker.module.css';
 interface Option {
   key: string;
   category?: string;
+  selectedLabel?: string;
   name: string;
   count?: number;
 }
-
 
 export interface PickerProps {
   options: Option[];
@@ -31,6 +31,7 @@ export function FilterPicker({
   required = false,
   searchable = true,
   allowCustom = false,
+  showArrow = false,
   emptyLabel = 'Sin coincidencias',
   maxLength,
   disabled = false,
@@ -45,6 +46,7 @@ export function FilterPicker({
   required?: boolean;
   searchable?: boolean;
   allowCustom?: boolean;
+  showArrow?: boolean;
   emptyLabel?: string;
   maxLength?: number;
   disabled?: boolean;
@@ -208,7 +210,9 @@ export function FilterPicker({
         value={
           open && searchable
             ? query
-            : (selected?.name ?? (value ? 'Sin identificar' : ''))
+            : (selected?.selectedLabel ??
+              selected?.name ??
+              (value ? 'Sin identificar' : ''))
         }
         onClick={() => {
           if (!open) show();
@@ -270,7 +274,7 @@ export function FilterPicker({
           }
         }}
       />
-      {value && !open && clearable ? (
+      {value && !open && clearable && (
         <button
           disabled={disabled}
           type="button"
@@ -278,7 +282,8 @@ export function FilterPicker({
           onClick={() => select('')}>
           <X size={16} />
         </button>
-      ) : (
+      )}
+      {(showArrow || !value || open || !clearable) && (
         <button
           disabled={disabled}
           type="button"

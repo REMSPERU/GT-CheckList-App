@@ -6,7 +6,7 @@ interface PropertyInput {
   floor: string;
   basement: string;
   imageUrl: string | null;
-  isActive: boolean;
+  isActive?: boolean;
 }
 
 function level(value: string) {
@@ -32,7 +32,7 @@ export function propertyPayload(input: PropertyInput) {
     floor: level(input.floor),
     basement: level(input.basement),
     image_url: input.imageUrl || null,
-    is_active: input.isActive,
+    ...(input.isActive === undefined ? {} : { is_active: input.isActive }),
   };
 }
 

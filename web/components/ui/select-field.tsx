@@ -6,7 +6,7 @@ import styles from './select-field.module.css';
 
 export interface SelectFieldProps {
   value: string;
-  options: readonly { value: string; label: string }[];
+  options: readonly { value: string; label: string; selectedLabel?: string }[];
   onChange: (value: string) => void;
   className?: string;
   ariaLabel?: string;
@@ -39,7 +39,11 @@ export const SelectField = memo(function SelectField({
       label={ariaLabel}
       noun="opción"
       allLabel={placeholder}
-      options={options.map(({ value: key, label: name }) => ({ key, name }))}
+      options={options.map(({ value: key, label: name, selectedLabel }) => ({
+        key,
+        name,
+        selectedLabel,
+      }))}
       value={value}
       onChange={onChange}
       required
