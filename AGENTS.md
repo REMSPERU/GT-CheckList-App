@@ -13,7 +13,85 @@ Use `.agents/skills/gt-checklist-standards/SKILL.md` as the base operating
 standard for any task in this repository. Apply it by default, and layer
 domain-specific skills only when needed.
 
-## Build / Run / Lint Commands
+## Panel web de GEMA
+
+Estas reglas aplican a `web/`. Los comandos de Expo y las instrucciones sobre SQLite
+que siguen corresponden a la aplicación móvil. Si la guía base no se encuentra
+en la copia local, deja constancia y aplica estas reglas verificables.
+
+### Arquitectura y responsabilidades
+
+- Mantén las rutas de Next en `web/app`. Conserva URL, historial, filtros,
+  permisos, enlaces guardados y comportamiento de Atrás al reorganizar código.
+- Separa por función de producto en `web/modules/<modulo>`. Crea solo las
+  capas que tengan una responsabilidad real. Mantén el código exclusivo de
+  una ruta junto a ella cuando no haya otros consumidores.
+- En `domain/` coloca cálculos, decisiones, transformaciones y contratos
+  puros. Recibe explícitamente fecha de Lima y datos necesarios. Evita React,
+  Supabase, persistencia, red, variables de entorno y estado global. Comparte
+  reglas entre pantallas con funciones que se puedan probar de forma aislada.
+- Los casos de uso coordinan operaciones y reciben sus dependencias cuando
+  sea necesario. Los repositorios y servicios existentes encapsulan HTTP,
+  Supabase y almacenamiento. Usa tipos de dominio independientes del proveedor.
+  Reutiliza `web/services` si la misma integración ya existe.
+- Los hooks coordinan estado y efectos. Expón acciones y grupos de datos
+  coherentes. Cancela las solicitudes obsoletas o ignora su resultado.
+  Libera suscripciones, temporizadores, archivos temporales y URL de objetos.
+- Antes de extraer una abstracción, identifica la regla común. Separa por
+  motivos de cambio, no por un límite arbitrario de líneas. Evita ciclos,
+  múltiples fuentes para un mismo dato y funciones con demasiados indicadores.
+- Mantén TypeScript estricto, usa `unknown` al recibir datos externos y
+  valida en el servidor. Comprueba permisos, alcance por inmueble y rol en el
+  origen. Conserva RLS y el mínimo privilegio. Nunca registres secretos o
+  credenciales. Valida la concurrencia antes de sobrescribir cambios.
+
+### Interfaz, formularios y datos
+
+- Busca primero en `components/ui`, `components/admin`, `hooks` y `lib`.
+  Utiliza SelectField, SearchableSelect, FilterPicker, OrderPicker,
+  PageSizePicker, GroupCheckbox y los controles existentes de carga y fecha.
+  Conserva controles nativos especializados cuando aporten accesibilidad.
+- Usa `lib/ordering.ts` para ordenar nombres, códigos, porcentajes y ubicación.
+  Ofrece ambos sentidos cuando corresponda. Mantén los valores desconocidos
+  al final y distingue el cero. Filtra y ordena antes de paginar, en el
+  servidor para colecciones que no se han descargado completas.
+- Preserva los diseños aprobados. Comprueba teclado, foco, Escape, etiquetas,
+  movimiento reducido, carga, vacío, error y reintento. Evita desplazamiento
+  horizontal de página y cambios de altura innecesarios.
+- Comparte validación y construcción de datos entre creación y edición.
+  Bloquea doble envío, conserva el borrador al fallar y confirma el guardado
+  leyendo los datos de nuevo. En PATCH envía solo cambios y evita aplicar
+  valores por defecto a campos omitidos. Distingue fallos parciales.
+- Evita consultas por fila, descargas completas sin necesidad y cachés privadas
+  que se compartan entre usuarios. Mide antes y después si cambia la carga.
+- Para fechas, promedios, porcentajes, VRV, calendarios y bajas, contrasta
+  los contratos de web, SQL y móvil. Mantén compatibilidad con versiones
+  anteriores. No cambies otro cliente ni la base por una refactorización web.
+
+### Verificación de la web
+
+Desde `web/`, con Node 24 y el archivo de bloqueo de npm actualizado:
+
+```sh
+npm ci
+npm run check
+npm run build
+```
+
+- `check` ejecuta pruebas de `tests/*.test.mjs` con Node, TypeScript y
+  ESLint con cero advertencias. Usa la configuración plana de ESLint.
+  No desactives reglas globalmente para aprobar una revisión.
+- Añade una prueba de regresión para cada regla o error corregido. En
+  cambios visuales compara escritorio y móvil antes y después. Prueba filtros,
+  selección, paginación, guardado, recarga y navegación en las rutas afectadas.
+- Usa datos locales aislados para escrituras. Verifica el host antes de
+  ejecutar pruebas y elimina únicamente registros de prueba identificados.
+  Documenta qué se comprobó, con qué roles y qué quedó sin verificar.
+- La verificación automática de PR está en `.github/workflows/web-quality.yml`.
+  No publiques desde una prueba local. Respeta el alcance autorizado y separa
+  cambios por responsabilidad en commits atómicos y convencionales.
+
+## Build / Run / Lint Commands (Expo)
 
 ```bash
 # Start Expo dev server
@@ -36,7 +114,7 @@ npx eas build --profile preview --platform android
 npx eas build --profile production --platform android
 ```
 
-### Testing
+### Testing (Expo)
 
 There is **no test runner configured**. No test files, no test dependencies, no test
 scripts exist in this project. If you add tests, use Jest with `jest-expo` preset

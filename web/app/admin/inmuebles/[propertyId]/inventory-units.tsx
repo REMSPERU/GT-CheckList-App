@@ -1,5 +1,7 @@
 'use client';
 
+import { normalizeSearchText as normalize } from '@/utils/search';
+import { compare, compareUnit } from '@/lib/ordering';
 import { RequestStatus } from '@/components/ui/request-status';
 import { useSearchParams } from 'next/navigation';
 import { useMemo, useState, useRef, useEffect } from 'react';
@@ -18,12 +20,12 @@ import {
   List,
 } from 'lucide-react';
 import { SearchInput } from '@/components/ui/search-input';
-import { FilterPicker } from '@/components/admin/operation-subcategory-picker';
+import { FilterPicker } from '@/components/ui/filter-picker';
 import { usePropertyAssets } from '@/hooks/admin/use-property-assets';
 import QRCode from 'react-qr-code';
 import { AdminModal } from '@/components/ui/admin-modal';
 import { equipmentQr } from '@/lib/equipment-qr';
-import { compareAssetLocation, locationText } from '@/lib/ubicacion';
+import { locationText } from '@/lib/ubicacion';
 import { inventoryTarget } from './inventory-groups';
 import { mapTipoLabel } from '@/lib/equipment-labels';
 import { ventilationKind } from '@/lib/ventilation';
@@ -35,13 +37,7 @@ import type { Group, Kind } from './inventory-groups';
 import { Order, Picture } from './property-inventory';
 import s from './inventory-units.module.css';
 
-const normalize = (text: string) =>
-  text
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .trim();
-const compare = new Intl.Collator('es', { numeric: true }).compare;
+
 const viewKey = 'gema.propertyAssets.view';
 type View = 'cards' | 'list';
 function savedView(): View {
@@ -185,11 +181,7 @@ export default function InventoryUnits({
               (normalize(x.brand) || '__unknown') === brandFilter) &&
             x.text.includes(normalize(query)),
         )
-        .sort((a, b) =>
-          order === 'place' || order === 'placeDesc'
-            ? compareAssetLocation(a.raw, b.raw, order === 'placeDesc')
-            : compare(a.code, b.code) * (order === 'za' ? -1 : 1),
-        ),
+        .sort((a, b) => compareUnit(a.raw, b.raw, order)),
     [items, order, filter, brandFilter, query],
   );
   const sections = useMemo(() => {

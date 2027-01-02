@@ -139,8 +139,7 @@
 .frequencies label:hover input:enabled + span {
   color: #005849;
 }
-.time,
-.compact {
+.time {
   display: flex;
   align-items: center;
   padding: 0 10px;
@@ -163,8 +162,7 @@
   border-radius: 5px;
   outline: 0;
 }
-.time svg,
-.compact svg {
+.time svg {
   color: #5e7d85;
   flex-shrink: 0;
   pointer-events: none;
@@ -183,19 +181,12 @@
   background: #e3f4ee;
   color: #00624e;
 }
-.time:focus-within,
-.compact:focus-within {
+.time:focus-within {
   border-color: #16856f;
   box-shadow: 0 0 0 2px #16856f16;
 }
 .compact {
   display: none;
-}
-.compact select {
-  width: 100%;
-}
-.compact svg {
-  margin-left: -15px;
 }
 .days {
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -235,7 +226,7 @@
     display: none;
   }
   .compact {
-    display: flex;
+    display: block;
   }
   .days {
     gap: 3px;

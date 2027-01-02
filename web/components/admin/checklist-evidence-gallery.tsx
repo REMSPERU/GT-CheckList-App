@@ -1,5 +1,7 @@
 'use client';
 
+import { SourceImage } from '@/components/ui/source-image';
+
 import { RequestStatus } from '@/components/ui/request-status';
 import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import {
@@ -68,7 +70,7 @@ function EvidenceImage({
         [previous, src].map(
           url =>
             url && (
-              <img
+              <SourceImage
                 key={url}
                 src={url}
                 alt={url === src ? photo.label : ''}
@@ -184,7 +186,7 @@ function Thumbnail({ photo }: { photo: EvidencePhoto }) {
   const [failed, setFailed] = useState(false);
   if (!photo.url || failed) return <span>Foto no disponible</span>;
   return (
-    <img
+    <SourceImage
       src={photo.url}
       alt={photo.label}
       loading="lazy"

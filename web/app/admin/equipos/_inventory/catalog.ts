@@ -7,17 +7,8 @@ export async function headers() {
   const { data } = await getSupabaseClient().auth.getSession();
   return { Authorization: 'Bearer ' + data.session?.access_token };
 }
-export type Group = Pick<Asset, 'siteId' | 'site' | 'cat' | 'type'> & {
-  kind: string | null;
-  count: number;
-};
-export type Scope = {
-  groups: Group[];
-  q: string;
-  missing: string[];
-  lookup?: string;
-  auditor?: boolean;
-};
+import type { Group, Scope } from '@/modules/inventory/domain/types';
+export type { Group, Scope } from '@/modules/inventory/domain/types';
 export const total = (groups: Group[]) =>
   groups.reduce((n, g) => n + g.count, 0);
 export const withLocation = (a: Asset) => ({
@@ -28,10 +19,10 @@ async function query(
   view: 'groups' | 'page',
   filters: object,
   signal?: AbortSignal,
-  auditor = false,
+  limited = false,
 ) {
   const response = await fetch(
-    auditor
+    limited
       ? '/api/admin/activos/asignados'
       : '/api/admin/activos?view=' + view,
     {
@@ -53,15 +44,15 @@ export async function overview(
   missing: string[] = [],
   signal?: AbortSignal,
   lookup = '',
-  auditor = false,
+  limited = false,
 ) {
   const response = await query(
     'groups',
     { q, missing, lookup, packed: true },
     signal,
-    auditor,
+    limited,
   );
-  if (auditor) {
+  if (limited) {
     const { groups, records }: { groups: Group[]; records: Asset[] } =
       await response.json();
     return { groups, records: records.map(withLocation), actor: '' };
@@ -96,7 +87,7 @@ type ShortRow = [
   string | null,
 ];
 export async function pageOf(
-  { groups, q, missing, lookup, auditor }: Scope,
+  { groups, q, missing, lookup, limited }: Scope,
   offset: number,
   limit: number,
   signal?: AbortSignal,
@@ -117,7 +108,7 @@ export async function pageOf(
       after: previous ? { id: previous.id, code: previous.code } : undefined,
     },
     signal,
-    auditor,
+    limited,
   );
   const assets: (Asset | ShortRow)[] = await response.json();
   return assets.map(row => {
@@ -156,14 +147,14 @@ export async function collect(
   const n = total(scope.groups),
     result: Asset[] = [];
   // Continuar después del último código e ID evita recorrer todas las páginas previas.
-  const batchSize = scope.auditor ? 1000 : 5000;
+  const batchSize = scope.limited ? 1000 : 5000;
   for (let offset = 0; offset < n; offset += batchSize) {
     const part = await pageOf(
       scope,
-      scope.auditor ? offset : 0,
+      scope.limited ? offset : 0,
       batchSize,
       signal,
-      scope.auditor ? undefined : result.at(-1),
+      scope.limited ? undefined : result.at(-1),
     );
     result.push(...part);
     onProgress?.(result.length);
@@ -177,9 +168,9 @@ export async function collect(
 export async function preflight(
   ids: string[],
   signal: AbortSignal,
-  auditor = false,
+  limited = false,
 ) {
-  if (auditor) {
+  if (limited) {
     const response = await query(
       'page',
       { ids, q: '', missing: [] },
@@ -205,10 +196,10 @@ export async function preflight(
 export async function prepareMovement(
   list: Asset[],
   signal: AbortSignal,
-  auditor = false,
+  limited = false,
 ) {
   const selected = new Map(list.map(a => [a.id, a]));
-  const snapshot = await preflight([...selected.keys()], signal, auditor);
+  const snapshot = await preflight([...selected.keys()], signal, limited);
   const changed =
     'Los activos cambiaron. Actualiza el inventario antes de continuar.';
   const fresh = new Map(snapshot.map(item => [item.id, item]));
@@ -230,7 +221,7 @@ export async function prepareMovement(
   const parents = list.flatMap(a =>
     a.parentId && !selected.has(a.parentId) ? [a.parentId] : [],
   );
-  if (!auditor && parents.length) {
+  if (!limited && parents.length) {
     const extra = await preflight([...new Set(parents)], signal);
     snapshot.push(...extra.filter(a => parents.includes(a.id)));
   }

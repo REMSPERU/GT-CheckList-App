@@ -1,5 +1,6 @@
 'use client';
 
+import { normalizeSearchText as normalize } from '@/utils/search';
 import { useSearchParams } from 'next/navigation';
 import { SystemList } from './operation-vrf';
 import { vrfCode, vrfRole, vrfSystems } from '@/lib/vrf-operation';
@@ -97,12 +98,6 @@ const labels = {
   down: 'Inoperativo',
   reserve: 'Stand by',
 };
-const normalize = (text: string) =>
-  text
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .trim();
 const codeOrder = new Intl.Collator('es', { numeric: true });
 const priority = { down: 0, noted: 1, ok: 2, reserve: 2, missing: 3 };
 const state = (row: Row) => (!row.weight ? 'missing' : status(row.unit));

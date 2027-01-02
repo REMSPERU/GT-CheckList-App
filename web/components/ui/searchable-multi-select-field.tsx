@@ -1,5 +1,6 @@
 'use client';
 
+import { normalizeSearchText } from '@/utils/search';
 import { useEffect, useId, useMemo, useRef, useState, memo } from 'react';
 import { GroupCheckbox } from './group-checkbox';
 import { Search, X, Check, ChevronDown } from 'lucide-react';
@@ -39,9 +40,9 @@ export const SearchableMultiSelectField = memo(
 
     // Filter options based on search query
     const filteredOptions = useMemo(() => {
-      const term = search.trim().toLowerCase();
+      const term = normalizeSearchText(search);
       if (!term) return options;
-      return options.filter(opt => opt.label.toLowerCase().includes(term));
+      return options.filter(opt => normalizeSearchText(opt.label).includes(term));
     }, [options, search]);
 
     // Click outside listener

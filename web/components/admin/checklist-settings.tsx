@@ -1,8 +1,10 @@
 'use client';
+import { templatePropertyPage } from '@/modules/checklists/repositories/templates';
+
+import { normalizeSearchText as norm } from '@/utils/search';
 import { LoadingPanel } from '@/components/ui/request-status';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { propertyChecklistHref } from '@/lib/property-checklist-routes';
-import { getSupabaseClient } from '@/lib/supabase-browser';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   ChevronRight,
@@ -27,18 +29,12 @@ import { AssetQuestionOptions } from './asset-checklist-questions';
 import { TemplateForm } from './checklist-property-template-editor';
 import { RemoveChecklistSetting } from './remove-checklist-setting';
 import ChecklistRooms from './checklist-rooms';
-import { FilterPicker } from './operation-subcategory-picker';
+import { FilterPicker } from '@/components/ui/filter-picker';
 import s from './checklist-settings.module.css';
 
 import { vrfLabels, vrfKinds, type VrfKind } from '@/lib/vrf-templates';
 type Data = Awaited<ReturnType<typeof loadPropertySettings>>;
 
-const norm = (v: string) =>
-  v
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .trim();
 const sort = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
 
 function settingsRows(
@@ -304,14 +300,10 @@ function PropertyPicker({ property }: { property: AdminPropertyRow }) {
     async function load() {
       const all: { name: string; key: string }[] = [];
       for (let start = 0; ; start += 500) {
-        const { data, error } = await getSupabaseClient()
-          .from('properties')
-          .select('id,name')
-          .eq('is_active', true)
-          .order('name')
-          .order('id')
-          .range(start, start + 499)
-          .abortSignal(controller.signal);
+        const { data, error } = await templatePropertyPage(
+          start,
+          controller.signal,
+        );
         if (error) throw error;
         all.push(...data.map(p => ({ name: p.name, key: p.id })));
         if (data.length < 500) break;

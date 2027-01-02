@@ -27,16 +27,24 @@ export function useTechnicalReportSummary(
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const etag = useRef<string | null>(null);
+  const key =
+    enabled && requestId && documentId ? endpoint(requestId, documentId) : null;
+  const [active, setActive] = useState(key);
+  const generation = useRef<AbortController | null>(null);
+  if (active !== key) {
+    setActive(key);
+    setResult(null);
+    setError(null);
+    setIsGenerating(false);
+    setElapsedSeconds(0);
+    setIsLoading(Boolean(key));
+  }
   const isProcessing =
     result?.status === 'PROCESSING' || result?.status === 'QUEUED';
 
   useEffect(() => {
-    if (!requestId || !documentId || !enabled) {
-      setResult(null);
-      setError(null);
-      etag.current = null;
-      return;
-    }
+    etag.current = null;
+    if (!requestId || !documentId || !enabled) return;
     const currentRequestId = requestId;
     const currentDocumentId = documentId;
     let cancelled = false;
@@ -47,7 +55,9 @@ export function useTechnicalReportSummary(
         const response = await fetchWithAuth(
           endpoint(currentRequestId, currentDocumentId),
         );
-        if (!response.ok) throw new Error('No se pudo cargar el resumen técnico.');
+        if (!response.ok)
+          throw new Error('No se pudo cargar el resumen técnico.');
+        if (cancelled) return;
         etag.current = response.headers.get('etag');
         const payload =
           (await response.json()) as TechnicalReportSummaryResponse;
@@ -66,6 +76,7 @@ export function useTechnicalReportSummary(
     void load();
     return () => {
       cancelled = true;
+      generation.current?.abort();
     };
   }, [documentId, enabled, requestId]);
 
@@ -85,8 +96,12 @@ export function useTechnicalReportSummary(
     let cancelled = false;
     let timer: number | null = null;
     const startedAt = Date.now();
+    let refreshing = false;
     async function refreshProgress() {
+      if (refreshing || cancelled) return;
+      if (timer) window.clearTimeout(timer);
       if (document.visibilityState !== 'visible') return;
+      refreshing = true;
       try {
         const response = await fetchWithAuth(
           endpoint(currentRequestId, currentDocumentId),
@@ -98,11 +113,15 @@ export function useTechnicalReportSummary(
         );
         if (response.status === 304) return;
         if (!response.ok) return;
+        if (cancelled) return;
         etag.current = response.headers.get('etag');
         const payload =
           (await response.json()) as TechnicalReportSummaryResponse;
         if (!cancelled) setResult(payload);
+      } catch {
+        // Un fallo temporal se reintenta en el siguiente ciclo.
       } finally {
+        refreshing = false;
         if (!cancelled)
           timer = window.setTimeout(
             refreshProgress,
@@ -123,9 +142,19 @@ export function useTechnicalReportSummary(
   }, [documentId, enabled, isProcessing, requestId]);
 
   async function generate(regenerate = false) {
-    if (!requestId || !documentId || isGenerating || isProcessing) return;
+    if (
+      !enabled ||
+      !requestId ||
+      !documentId ||
+      isLoading ||
+      isGenerating ||
+      isProcessing
+    )
+      return;
     const currentRequestId = requestId;
     const currentDocumentId = documentId;
+    const controller = new AbortController();
+    generation.current = controller;
     setIsGenerating(true);
     setElapsedSeconds(0);
     setError(null);
@@ -133,9 +162,10 @@ export function useTechnicalReportSummary(
       const response = await fetchWithAuth(
         endpoint(currentRequestId, currentDocumentId),
         {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ regenerate }),
+          signal: controller.signal,
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ regenerate }),
         },
       );
       const payload =
@@ -144,16 +174,18 @@ export function useTechnicalReportSummary(
         };
       if (!response.ok)
         throw new Error(payload.message ?? 'No se pudo analizar el informe.');
+      if (controller.signal.aborted) return;
       etag.current = null;
       setResult(payload);
     } catch (generateError) {
+      if (controller.signal.aborted) return;
       setError(
         generateError instanceof Error
           ? generateError.message
           : 'No se pudo analizar el informe.',
       );
     } finally {
-      setIsGenerating(false);
+      if (!controller.signal.aborted) setIsGenerating(false);
     }
   }
 

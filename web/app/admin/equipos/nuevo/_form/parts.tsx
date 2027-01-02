@@ -1,3 +1,4 @@
+import { SelectField } from '@/components/ui/select-field';
 import { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { yearField } from './catalog';
@@ -241,16 +242,12 @@ function Rows({
         </h3>
         <div>
           {options.length > 1 && (
-            <select
-              aria-label={'Tipo · ' + g.title}
+            <SelectField
+              ariaLabel={'Tipo · ' + g.title}
               value={kind}
-              onChange={e => select(e.target.value)}>
-              {options.map(([v, l]) => (
-                <option key={v} value={v}>
-                  {l}
-                </option>
-              ))}
-            </select>
+              onChange={select}
+              options={options.map(([value, label]) => ({ value, label }))}
+            />
           )}
           <button
             type="button"
@@ -300,26 +297,26 @@ function Rows({
               <>
                 <label className={s.control}>
                   Diferencial
-                  <select
-                    aria-label="Diferencial"
+                  <SelectField
+                    ariaLabel="Diferencial"
                     value={String(differential.existe ?? '')}
-                    onChange={e =>
+                    onChange={v =>
                       patch({
                         ...r,
-                        diferencial: e.target.value
+                        diferencial: v
                           ? {
-                              ...(e.target.value === 'true'
-                                ? differential
-                                : {}),
-                              existe: e.target.value === 'true',
+                              ...(v === 'true' ? differential : {}),
+                              existe: v === 'true',
                             }
                           : undefined,
                       })
-                    }>
-                    <option value="">Sin confirmar</option>
-                    <option value="true">Sí</option>
-                    <option value="false">No</option>
-                  </select>
+                    }
+                    options={[
+                      { value: '', label: 'Sin confirmar' },
+                      { value: 'true', label: 'Sí' },
+                      { value: 'false', label: 'No' },
+                    ]}
+                  />
                 </label>
                 {differential.existe === true && (
                   <Inputs

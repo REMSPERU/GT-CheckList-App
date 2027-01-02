@@ -1,5 +1,6 @@
 'use client';
 
+import { normalizeSearchText as normalize } from '@/utils/search';
 import { useState } from 'react';
 import { Check, Search, X } from 'lucide-react';
 import { getSupabaseClient } from '@/lib/supabase-browser';
@@ -15,12 +16,6 @@ import s from './global-calendar.module.css';
 type Mode = 'days' | 'general' | 'sites';
 type Kind = 'off' | 'working' | 'holiday' | 'inherit';
 type Calendar = Awaited<ReturnType<typeof getAdminChecklistWorkdayCalendar>>;
-const normalize = (v: string) =>
-  v
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .trim();
 const week = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 const choices = [
   ['off', 'No laborable'],

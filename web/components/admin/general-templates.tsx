@@ -16,17 +16,16 @@ import {
   type GeneralChange,
 } from '@/services/admin/checklist-general-templates';
 import type { ScheduleTarget } from '@/services/admin/checklist-schedule-batch';
+import { AddQuestion, QuestionEditor } from './weighted-question-editor';
 import {
-  AddQuestion,
-  QuestionEditor,
   questionStats,
   weightedQuestions,
   makeQuestionDraft,
   questionDrafts,
   type QuestionDraft,
-} from './weighted-question-editor';
+} from '@/modules/checklists/domain/questions';
 import { HistoryPager } from './history-controls';
-import { FilterPicker } from './operation-subcategory-picker';
+import { FilterPicker } from '@/components/ui/filter-picker';
 import ui from './checklist-edit.module.css';
 import batch from './schedule-batch.module.css';
 import s from './general-templates.module.css';

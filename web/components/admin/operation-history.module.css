@@ -465,13 +465,15 @@
   align-items: center;
   margin-top: 10px;
 }
-.calendar input,
-.calendar select {
+.calendar form > input {
   padding: 8px;
   border: 1px solid #d4e1e2;
   border-radius: 6px;
 }
-.calendar form button {
+.calendar form > div[data-picker] {
+  width: 160px;
+}
+.calendar form > button {
   background: #004d40;
   color: white;
   border-radius: 6px;

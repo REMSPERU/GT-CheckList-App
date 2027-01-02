@@ -1,9 +1,10 @@
 'use client';
+import { hvacBrands } from '@/modules/inventory/repositories/queries';
+
 import { RequestStatus } from '@/components/ui/request-status';
 import { useEffect, useState } from 'react';
 import { useAdminSession } from '@/hooks/auth/use-admin-session';
-import { getSupabaseClient } from '@/lib/supabase-browser';
-import { FilterPicker } from '@/components/admin/operation-subcategory-picker';
+import { FilterPicker } from '@/components/ui/filter-picker';
 import s from './form.module.css';
 
 // Common sheet, individual edits and group edits share one request per session user.
@@ -13,9 +14,7 @@ let cache:
 function load(owner: string) {
   if (cache?.owner === owner && cache.until > Date.now()) return cache.request;
   const request = (async () => {
-    const { data, error } = await getSupabaseClient()
-      .rpc('gema_hvac_brands')
-      .abortSignal(AbortSignal.timeout(15000));
+    const { data, error } = await hvacBrands();
     if (error || !Array.isArray(data) || !data.length)
       throw Error('Catálogo no disponible');
     return data as string[];
@@ -85,9 +84,7 @@ export function HvacBrand({
         options={options}
         maxLength={limit}
         allLabel={mixed ? 'Varios valores' : 'Elegir o escribir'}
-        emptyLabel={
-          names === undefined ? '' : 'Escribe una marca'
-        }
+        emptyLabel={names === undefined ? '' : 'Escribe una marca'}
         onChange={onChange}
       />
       {names === undefined && (

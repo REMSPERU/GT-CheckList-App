@@ -1,4 +1,7 @@
 'use client';
+import { trackingDay } from '@/modules/checklists/repositories/reports';
+
+import { normalizeSearchText as normalized } from '@/utils/search';
 import Link from 'next/link';
 import { TrackingInbox, useTrackingRead } from './tracking-inbox';
 import { Fragment, useEffect, useRef, useState } from 'react';
@@ -11,7 +14,6 @@ import {
   ChevronRight,
   MessageSquareText,
 } from 'lucide-react';
-import { getSupabaseClient } from '@/lib/supabase-browser';
 import { useLimaDay } from '@/hooks/use-checklist-report';
 import { ReportPeriodControls } from './report-period-controls';
 import {
@@ -80,9 +82,7 @@ async function loadPeriod(first: string, end: string, signal: AbortSignal) {
   }
   const weeks = await Promise.all(
     dates.map(async p_date => {
-      const { data, error } = await getSupabaseClient()
-        .rpc('checklist_tracking', { p_date })
-        .abortSignal(signal);
+      const { data, error } = await trackingDay(p_date, signal);
       if (error || !data) throw Error('load');
       return data as Data;
     }),
@@ -434,11 +434,6 @@ function Report({
     status,
     filter,
   } = selection;
-  const normalized = (text: string) =>
-    text
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase();
 
   const siteIds = sites.map(o => o.value);
   const techIds = techs.map(o => o.value);

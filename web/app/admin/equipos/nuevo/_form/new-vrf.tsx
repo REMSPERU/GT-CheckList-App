@@ -5,7 +5,7 @@ import { formatUbicacion } from '@/lib/ubicacion';
 import { NewSystemUnits } from '../../sistemas/new-system-units';
 import { request } from '../../sistemas/system-data';
 import { systemReference } from '../../sistemas/identity';
-import type { Asset, Data } from '../../sistemas/studio';
+import type { Asset, Data } from '@/modules/vrv/domain/types';
 import s from './form.module.css';
 import e from '../../sistemas/system-editor.module.css';
 

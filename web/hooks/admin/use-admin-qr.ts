@@ -10,8 +10,17 @@ import {
   listAdminEquipmentProperties,
   listAdminProperties,
 } from '@/services/admin/properties.service';
-import type { AdminEquipmentQrRow, AdminEquipmentTypeRow, AdminPropertyRow } from '@/types/admin';
-import type { QrConfigState, QrLogoRadius, QrLogoSize, QrPrintSize } from '@/components/admin/qr/qr-types';
+import type {
+  AdminEquipmentQrRow,
+  AdminEquipmentTypeRow,
+  AdminPropertyRow,
+} from '@/types/admin';
+import type {
+  QrConfigState,
+  QrLogoRadius,
+  QrLogoSize,
+  QrPrintSize,
+} from '@/components/admin/qr/qr-types';
 
 const STORAGE_KEYS = {
   logo: 'admin-equipment-qr-logo',
@@ -23,11 +32,47 @@ const STORAGE_KEYS = {
 const LOGO_PRINT_SIZE: Record<QrLogoSize, number> = { normal: 40, large: 48 };
 const LOGO_RADIUS: Record<QrLogoRadius, number> = { square: 6, soft: 14 };
 
+function initialQrConfig(): QrConfigState {
+  const defaults: QrConfigState = {
+    showLogo: true,
+    logoDataUrl: null,
+    logoSize: 'large',
+    logoRadius: 'square',
+    printSize: 'normal',
+  };
+  if (typeof window === 'undefined') return defaults;
+  try {
+    const stored = localStorage.getItem(STORAGE_KEYS.printSize);
+    const size = stored === 'extraCompact' ? 'extra-compact' : stored;
+    return {
+      ...defaults,
+      logoDataUrl: localStorage.getItem(STORAGE_KEYS.logo),
+      logoSize:
+        localStorage.getItem(STORAGE_KEYS.logoSize) === 'normal'
+          ? 'normal'
+          : 'large',
+      logoRadius:
+        localStorage.getItem(STORAGE_KEYS.logoRadius) === 'soft'
+          ? 'soft'
+          : 'square',
+      printSize:
+        size &&
+        ['mini', 'extra-compact', 'compact', 'normal', 'large'].includes(size)
+          ? (size as QrPrintSize)
+          : 'normal',
+    };
+  } catch {
+    return defaults;
+  }
+}
+
 export function useAdminQr() {
   const [items, setItems] = useState<AdminEquipmentQrRow[]>([]);
   const [properties, setProperties] = useState<AdminPropertyRow[]>([]);
   const [systems, setSystems] = useState<{ id: string; nombre: string }[]>([]);
-  const [equipmentTypes, setEquipmentTypes] = useState<AdminEquipmentTypeRow[]>([]);
+  const [equipmentTypes, setEquipmentTypes] = useState<AdminEquipmentTypeRow[]>(
+    [],
+  );
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('ACTIVO');
   const [propertyId, setPropertyId] = useState('');
@@ -38,22 +83,13 @@ export function useAdminQr() {
   const [detailOptions, setDetailOptions] = useState<Map<string, string[]>>(
     () => new Map(),
   );
-  const [detailFilterError, setDetailFilterError] = useState<string | null>(null);
+  const [detailFilterError, setDetailFilterError] = useState<string | null>(
+    null,
+  );
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [config, setConfig] = useState<QrConfigState>({ showLogo: true, logoDataUrl: null, logoSize: 'large', logoRadius: 'square', printSize: 'normal' });
+  const [config, setConfig] = useState<QrConfigState>(initialQrConfig);
   const debouncedSearch = useDebouncedValue(search, 250);
-
-  useEffect(() => {
-    const storedPrintSize = localStorage.getItem(STORAGE_KEYS.printSize);
-    setConfig(current => ({
-      ...current,
-      logoDataUrl: localStorage.getItem(STORAGE_KEYS.logo),
-      logoSize: localStorage.getItem(STORAGE_KEYS.logoSize) === 'normal' ? 'normal' : 'large',
-      logoRadius: localStorage.getItem(STORAGE_KEYS.logoRadius) === 'soft' ? 'soft' : 'square',
-      printSize: storedPrintSize === 'extraCompact' ? 'extra-compact' : (storedPrintSize as QrPrintSize) || 'normal',
-    }));
-  }, []);
 
   useEffect(() => {
     let active = true;
@@ -65,7 +101,10 @@ export function useAdminQr() {
             listAdminProperties(supabase),
             listAdminEquipmentProperties(supabase),
             listAdminEquipmentTypes(supabase),
-            supabase.from('sistemas').select('id, nombre').order('nombre', { ascending: true }),
+            supabase
+              .from('sistemas')
+              .select('id, nombre')
+              .order('nombre', { ascending: true }),
           ]);
         if (!active) return;
         const inventoryPropertyIds = new Set(
@@ -75,13 +114,22 @@ export function useAdminQr() {
           propertyRows.filter(row => inventoryPropertyIds.has(row.id)),
         );
         setEquipmentTypes(typeRows);
-        setSystems((systemResult.data ?? []) as { id: string; nombre: string }[]);
+        setSystems(
+          (systemResult.data ?? []) as { id: string; nombre: string }[],
+        );
       } catch (error) {
-        if (active) setErrorMessage(error instanceof Error ? error.message : 'No se pudieron cargar los filtros');
+        if (active)
+          setErrorMessage(
+            error instanceof Error
+              ? error.message
+              : 'No se pudieron cargar los filtros',
+          );
       }
     }
     void loadOptions();
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -110,7 +158,11 @@ export function useAdminQr() {
   useEffect(() => {
     let active = true;
     async function loadItems() {
-      if (!propertyId) { setItems([]); setIsLoading(false); return; }
+      if (!propertyId) {
+        setItems([]);
+        setIsLoading(false);
+        return;
+      }
       setIsLoading(true);
       try {
         const rows = await listAdminEquipmentsForQr(
@@ -126,12 +178,25 @@ export function useAdminQr() {
           },
           { properties, equipmentTypes },
         );
-        if (active) { setItems(rows); setErrorMessage(null); }
-      } catch (error) { if (active) setErrorMessage(error instanceof Error ? error.message : 'No se pudieron cargar los QRs'); }
-      finally { if (active) setIsLoading(false); }
+        if (active) {
+          setItems(rows);
+          setErrorMessage(null);
+        }
+      } catch (error) {
+        if (active)
+          setErrorMessage(
+            error instanceof Error
+              ? error.message
+              : 'No se pudieron cargar los QRs',
+          );
+      } finally {
+        if (active) setIsLoading(false);
+      }
     }
     void loadItems();
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [
     debouncedSearch,
     equipmentTypeId,
@@ -168,31 +233,90 @@ export function useAdminQr() {
     setEquipmentTypeId(nextEquipmentTypeId);
     resetDetailFilters();
   }
+  function persist(key: string, value: string | null) {
+    try {
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
+    } catch {
+      setErrorMessage(
+        'El cambio se aplicó, pero no se pudo guardar en este navegador.',
+      );
+    }
+  }
   function handleLogoChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) return;
-    if (!file.type.startsWith('image/')) { setErrorMessage('Selecciona una imagen válida para el logo.'); event.target.value = ''; return; }
+    if (!file.type.startsWith('image/')) {
+      setErrorMessage('Selecciona una imagen válida para el logo.');
+      event.target.value = '';
+      return;
+    }
     const reader = new FileReader();
-    reader.onload = () => { if (typeof reader.result === 'string') { setConfig(current => ({ ...current, logoDataUrl: reader.result as string, showLogo: true })); localStorage.setItem(STORAGE_KEYS.logo, reader.result as string); } };
-    reader.onerror = () => setErrorMessage('No se pudo leer la imagen del logo.');
-    reader.readAsDataURL(file); event.target.value = '';
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setConfig(current => ({
+          ...current,
+          logoDataUrl: reader.result as string,
+          showLogo: true,
+        }));
+        localStorage.setItem(STORAGE_KEYS.logo, reader.result as string);
+      }
+    };
+    reader.onerror = () =>
+      setErrorMessage('No se pudo leer la imagen del logo.');
+    reader.onerror = () => setErrorMessage('No se pudo leer el logo.');
+    reader.readAsDataURL(file);
+    event.target.value = '';
   }
-  function updateConfig<K extends keyof QrConfigState>(key: K, value: QrConfigState[K], storageKey?: string) {
+  function updateConfig<K extends keyof QrConfigState>(
+    key: K,
+    value: QrConfigState[K],
+    storageKey?: string,
+  ) {
     setConfig(current => ({ ...current, [key]: value }));
-    if (storageKey) localStorage.setItem(storageKey, String(value));
+    if (storageKey) persist(storageKey, String(value));
   }
 
   return {
-    items, properties, systems, equipmentTypes, search, status, propertyId, systemId, equipmentTypeId, tipo, subtipo,
-    tipos: [...detailOptions.keys()], subtipos: detailOptions.get(tipo) ?? [],
-    isLoading, errorMessage: errorMessage ?? detailFilterError, config,
-    setSearch, setStatus, setPropertyId: changeProperty, setTipo: (value: string) => { setTipo(value); setSubtipo(''); }, setSubtipo,
-    changeScope, handleLogoChange, setErrorMessage,
-    removeLogo: () => { setConfig(current => ({ ...current, logoDataUrl: null })); localStorage.removeItem(STORAGE_KEYS.logo); },
+    items,
+    properties,
+    systems,
+    equipmentTypes,
+    search,
+    status,
+    propertyId,
+    systemId,
+    equipmentTypeId,
+    tipo,
+    subtipo,
+    tipos: [...detailOptions.keys()],
+    subtipos: detailOptions.get(tipo) ?? [],
+    isLoading,
+    errorMessage: errorMessage ?? detailFilterError,
+    config,
+    setSearch,
+    setStatus,
+    setPropertyId: changeProperty,
+    setTipo: (value: string) => {
+      setTipo(value);
+      setSubtipo('');
+    },
+    setSubtipo,
+    changeScope,
+    handleLogoChange,
+    setErrorMessage,
+    removeLogo: () => {
+      setConfig(current => ({ ...current, logoDataUrl: null }));
+      persist(STORAGE_KEYS.logo, null);
+    },
     setShowLogo: (value: boolean) => updateConfig('showLogo', value),
-    setLogoSize: (value: QrLogoSize) => updateConfig('logoSize', value, STORAGE_KEYS.logoSize),
-    setLogoRadius: (value: QrLogoRadius) => updateConfig('logoRadius', value, STORAGE_KEYS.logoRadius),
-    setPrintSize: (value: QrPrintSize) => updateConfig('printSize', value, STORAGE_KEYS.printSize),
-    printLogoSize: LOGO_PRINT_SIZE[config.logoSize], logoRadius: LOGO_RADIUS[config.logoRadius],
+    setLogoSize: (value: QrLogoSize) =>
+      updateConfig('logoSize', value, STORAGE_KEYS.logoSize),
+    setLogoRadius: (value: QrLogoRadius) =>
+      updateConfig('logoRadius', value, STORAGE_KEYS.logoRadius),
+    setPrintSize: (value: QrPrintSize) =>
+      updateConfig('printSize', value, STORAGE_KEYS.printSize),
+    printLogoSize: LOGO_PRINT_SIZE[config.logoSize],
+    logoRadius: LOGO_RADIUS[config.logoRadius],
   };
 }

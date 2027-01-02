@@ -18,7 +18,7 @@ import {
 import type { AdminPropertyRow } from '@/types/admin';
 import { Frame, SearchBox } from './checklist-review';
 import { HistoryPager } from './history-controls';
-import { FilterPicker } from './operation-subcategory-picker';
+import { FilterPicker } from '@/components/ui/filter-picker';
 import { ResponseCalendar } from './response-calendar';
 import { ResponseTimeline, HourSelection } from './response-timeline';
 import { ResponseEvidencePreview } from './response-evidence-preview';

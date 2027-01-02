@@ -1,3 +1,6 @@
+import { systemChecklist } from '@/modules/vrv/repositories/checklists';
+
+import { ScheduleFrequencyField } from '@/components/admin/frequency-select';
 import { RequestStatus } from '@/components/ui/request-status';
 import { SystemSchedule } from './system-schedule';
 import { type VrfKind, vrfLabels, vrfKinds } from '@/lib/vrf-templates';
@@ -17,7 +20,6 @@ import {
   ArrowUpRight,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { getSupabaseClient } from '@/lib/supabase-browser';
 import s from './studio.module.css';
 
 export type Unit = {
@@ -51,11 +53,7 @@ export type Sheet = {
   templates: Record<VrfKind, { version: number; questions: Unit['questions'] }>;
 };
 async function request(p: string, n: number, cmd: object) {
-  const query = getSupabaseClient().rpc('gema_vrf_checklist', {
-    p,
-    n,
-    cmd,
-  });
+  const query = systemChecklist(p, n, cmd);
   const { data, error } = await ('action' in cmd
     ? query
     : query.abortSignal(AbortSignal.timeout(25000)));
@@ -341,22 +339,9 @@ export function Inspection({
                   <div className={s.scheduleFields}>
                     <label>
                       Frecuencia
-                      <select
-                        aria-label="Frecuencia"
-                        name="frequency"
-                        defaultValue={rule.frequency || 'DIARIA'}>
-                        {[
-                          'Diaria',
-                          'Interdiaria',
-                          'Semanal',
-                          'Quincenal',
-                          'Mensual',
-                        ].map(f => (
-                          <option key={f} value={f.toUpperCase()}>
-                            {f}
-                          </option>
-                        ))}
-                      </select>
+                      <ScheduleFrequencyField
+                        defaultValue={rule.frequency || 'DIARIA'}
+                      />
                     </label>
                     <label>
                       Inicio{' '}

@@ -1,3 +1,4 @@
+import { inventoryAccess } from '@/modules/inventory/domain/access';
 import type { NextRequest } from 'next/server';
 import { requireWebSession } from '@/services/auth/server-auth.service';
 import type { Asset } from '@/app/admin/equipos/_inventory/types';
@@ -44,7 +45,7 @@ const fail = (status: number) => new Response(null, { status, headers });
 /** El alcance se obtiene del JWT en cada consulta, nunca del navegador. */
 export async function POST(req: NextRequest) {
   const session = await requireWebSession(req).catch(() => null);
-  if (session?.user.role !== 'AUDITOR') return fail(403);
+  if (!session || !inventoryAccess(session.user.role).limited) return fail(403);
   const body = await req.json().catch(() => null);
   if (
     typeof body?.q !== 'string' ||

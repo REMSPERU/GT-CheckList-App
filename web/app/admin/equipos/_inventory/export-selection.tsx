@@ -1,3 +1,4 @@
+import { normalizeSearchText as clean } from '@/utils/search';
 import { RequestStatus } from '@/components/ui/request-status';
 import {
   pageOf,
@@ -12,12 +13,6 @@ import { Search, X } from 'lucide-react';
 import type { Asset } from './types';
 import s from './export-selection.module.css';
 
-const clean = (v: string) =>
-  v
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .trim();
 const n = (v: number) => v.toLocaleString('es-PE');
 type Entry = Asset | Bucket;
 const typeKey = (a: Entry) => a.cat + '\0' + a.type;
@@ -131,7 +126,7 @@ export function useExportSelection(local: Asset[] = empty, scope?: Scope) {
               request.missing,
               ctrl.signal,
               query,
-              request.auditor,
+              request.limited,
             );
             const allowed = new Set(request.groups.map(g => g.siteId + g.kind));
             filter = {

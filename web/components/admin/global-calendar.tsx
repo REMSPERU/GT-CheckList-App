@@ -24,7 +24,7 @@ import type {
   AdminChecklistScheduleRow as Rule,
   AdminChecklistWorkdayExceptionRow as Exception,
 } from '@/types/admin';
-import { FilterPicker } from './operation-subcategory-picker';
+import { FilterPicker } from '@/components/ui/filter-picker';
 import { frequency } from './checklist-review';
 import s from './global-calendar.module.css';
 import { CalendarEditor } from './calendar-editor';

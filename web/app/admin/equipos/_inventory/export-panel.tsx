@@ -1,3 +1,4 @@
+import { inventoryAccess } from '@/modules/inventory/domain/access';
 import { RequestStatus } from '@/components/ui/request-status';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import {
@@ -71,8 +72,8 @@ export function ExportPanel({
   const [progress, setProgress] = useState('');
   const [editing, setEditing] = useState(false);
 
-  const auditor = useAdminSession().user?.role === 'AUDITOR';
-  const available = auditor ? auditorFields(source.title) : source.columns;
+  const { limited } = inventoryAccess(useAdminSession().user?.role);
+  const available = limited ? auditorFields(source.title) : source.columns;
   const defaults = source.defaults.filter(c => available.includes(c));
   const customTitle = source.selected ? 'Selección actual' : 'Lista actual';
   const modal = useRef<HTMLDialogElement>(null);
@@ -87,9 +88,9 @@ export function ExportPanel({
   const catalogScope = useMemo<Scope | undefined>(
     () =>
       catalog && source.title === 'Vigentes'
-        ? { groups: catalog.groups, q: '', missing: [], auditor }
+        ? { groups: catalog.groups, q: '', missing: [], limited }
         : undefined,
-    [catalog, source.title, auditor],
+    [catalog, source.title, limited],
   );
   const selection = useExportSelection(
     source.title === 'Bajas' ? (catalog?.records ?? source.assets) : undefined,
@@ -123,7 +124,7 @@ export function ExportPanel({
       const names = indices.map(i => available[i]);
       let rows: string[][] | undefined;
       let selectionRequest;
-      if (auditor) {
+      if (limited) {
         const scope = mode === 'custom' ? undefined : source.scope;
         const assets = mode === 'custom' ? selection.chosen : source.assets;
         selectionRequest = scope
@@ -156,7 +157,7 @@ export function ExportPanel({
         const json = JSON.stringify({
           title: source.title,
           columns: names,
-          ...(auditor ? { selection: selectionRequest, count } : { rows }),
+          ...(limited ? { selection: selectionRequest, count } : { rows }),
           format,
         });
         const compress = json.length > 1_000_000;
@@ -176,7 +177,7 @@ export function ExportPanel({
           },
           body,
         });
-        if (auditor && [400, 403, 409].includes(res.status)) {
+        if (limited && [400, 403, 409].includes(res.status)) {
           warn(
             'La selección o tus permisos cambiaron. Actualiza el inventario y vuelve a exportar.',
           );

@@ -1,8 +1,10 @@
 'use client';
 
+import { inventoryAccess } from '@/modules/inventory/domain/access';
+import { qrAssets } from '@/modules/inventory/repositories/queries';
+
 import { RequestStatus } from '@/components/ui/request-status';
 import type { AdminEquipmentQrRow } from '@/types/admin';
-import { getSupabaseClient } from '@/lib/supabase-browser';
 import { useSearchParams } from 'next/navigation';
 import { startTransition, useState, useEffect } from 'react';
 import Link from 'next/link';
@@ -25,7 +27,7 @@ export function PrintWorkspace({
 }) {
   const params = useSearchParams();
   const { user } = useAdminSession();
-  const canManage = user?.role === 'SUPERADMIN' || user?.role === 'AUDITOR';
+  const canManage = inventoryAccess(user?.role).allowed;
   const picker =
     canManage && (origin !== undefined || params.get('origen') === 'activos');
   const [ids, preview] = useState<string[]>();
@@ -84,15 +86,7 @@ function Editor({
     const total = ids.length;
     async function read() {
       if (!subset.length) throw Error();
-      const { data, error } = await getSupabaseClient()
-        .from('equipos')
-        .select(
-          'id,codigo,estatus,ubicacion,detalle_ubicacion,equipamentos(nombre),properties!id_property!inner(name,is_active)',
-        )
-        .in('id', subset)
-        .eq('properties.is_active', true)
-        .order('codigo')
-        .abortSignal(ctrl.signal);
+      const { data, error } = await qrAssets(subset, ctrl.signal);
       if (
         error ||
         data.length !== subset.length ||
@@ -231,11 +225,13 @@ function Editor({
 
       <section className="qr-print-controls flex min-h-12 items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-700 shadow-sm">
         <span>
-          {!ready
-            ? 'Selecciona un inmueble para generar sus QRs.'
-            : loading
-              ? <RequestStatus>Cargando QRs…</RequestStatus>
-              : `${items.length} QRs listos para imprimir`}
+          {!ready ? (
+            'Selecciona un inmueble para generar sus QRs.'
+          ) : loading ? (
+            <RequestStatus>Cargando QRs…</RequestStatus>
+          ) : (
+            `${items.length} QRs listos para imprimir`
+          )}
         </span>
         {ready && items.length > 0 && (
           <span className="rounded-md bg-emerald-50 px-2 py-1 text-xs font-extrabold text-emerald-800">

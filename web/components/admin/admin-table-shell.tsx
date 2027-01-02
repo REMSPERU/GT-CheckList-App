@@ -10,7 +10,6 @@ interface AdminTableShellProps {
 export function AdminTableShell({
   summary,
   children,
-  accent = false,
   className = '',
 }: AdminTableShellProps) {
   return (

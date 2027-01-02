@@ -1,5 +1,7 @@
 'use client';
 
+import { SourceImage } from '@/components/ui/source-image';
+
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import type { AdminPropertyRow } from '@/types/admin';
@@ -80,7 +82,7 @@ export function PropertyHeader({
       <div className={styles.card}>
         <header className={styles.hero} data-checklists={tab === 'checklists'}>
           <div className={styles.photo}>
-            {property.image_url && <img alt="" src={property.image_url} />}
+            {property.image_url && <SourceImage alt="" src={property.image_url} />}
           </div>
           <div className={styles.caption}>
             <div className={styles.status}>

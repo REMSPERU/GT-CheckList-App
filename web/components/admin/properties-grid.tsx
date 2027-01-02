@@ -1,3 +1,5 @@
+import { SourceImage } from '@/components/ui/source-image';
+
 import { LoadingPanel } from '@/components/ui/request-status';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -196,7 +198,7 @@ function PropertyCard({
               sizes="(max-width:640px) 100vw, (max-width:1024px) 50vw, 33vw"
             />
           ) : (
-            <img
+            <SourceImage
               className={'absolute inset-0 ' + photoClass}
               src={image}
               alt=""

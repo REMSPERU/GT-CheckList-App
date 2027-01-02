@@ -3,7 +3,7 @@ import { Parts, groups } from './parts';
 import { HvacBrand } from './hvac-brand';
 import { HVAC_TYPES, yearField } from './catalog';
 import { useState } from 'react';
-import { FilterPicker } from '@/components/admin/operation-subcategory-picker';
+import { FilterPicker } from '@/components/ui/filter-picker';
 import {
   identifier,
   fields,

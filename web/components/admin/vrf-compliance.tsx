@@ -1,9 +1,10 @@
+import { systemCompliance } from '@/modules/vrv/repositories/checklists';
+
 import { RequestStatus } from '@/components/ui/request-status';
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowUpRight, ChevronDown } from 'lucide-react';
-import { getSupabaseClient } from '@/lib/supabase-browser';
 import { type SystemSlot } from '@/lib/checklist-overview';
 import { complianceStatuses } from '@/services/admin/checklist-compliance.service';
 import { vrfInventoryHref } from '@/lib/property-checklist-routes';
@@ -35,15 +36,11 @@ function Submission({
   const [attempt, retry] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    getSupabaseClient()
-      .rpc('gema_vrf_compliance_entry', {
-        p_property: site,
-        p_response: response,
-      })
-      .abortSignal(controller.signal)
-      .then(({ data, error }) => {
+    systemCompliance(site, response, controller.signal).then(
+      ({ data, error }) => {
         if (!controller.signal.aborted) setEntry(error || !data ? null : data);
-      });
+      },
+    );
     return () => controller.abort();
   }, [site, response, attempt]);
   if (entry === undefined)

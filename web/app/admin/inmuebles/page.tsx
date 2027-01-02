@@ -1,5 +1,6 @@
 'use client';
 
+import { OrderPicker } from '@/components/ui/order-picker';
 import { LoadingPanel } from '@/components/ui/request-status';
 import { Suspense, useState } from 'react';
 
@@ -11,19 +12,17 @@ import { SelectField } from '@/components/ui/select-field';
 import { useAdminSession } from '@/hooks/auth/use-admin-session';
 import { useAdminProperties } from '@/hooks/admin/use-admin-properties';
 
-import { ChevronDown, Plus, Search, LayoutGrid, List } from 'lucide-react';
+import { Plus, Search, LayoutGrid, List } from 'lucide-react';
 
 const filterLabelClass =
   'grid min-w-0 gap-1.5 text-sm font-semibold text-slate-700';
-const selectClass =
-  'h-11 w-full min-w-0 appearance-none rounded-lg border border-slate-300 bg-white pl-3 pr-10 text-base font-normal text-slate-900 focus:border-emerald-700 focus:outline-2 focus:outline-emerald-700';
-const chevronClass =
-  'pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-500';
 
 function AdminPropertiesContent() {
   const properties = useAdminProperties();
   const { user } = useAdminSession();
-  const canCreate = !!user?.is_active && user.role !== 'AUDITOR';
+  const canCreate =
+    !!user?.is_active &&
+    (user.role === 'SUPERADMIN' || user.role === 'SUPERVISOR');
   const [list, setList] = useState(false);
   const [resultFilter, setResultFilter] = useState('any');
   const hasIndicators =
@@ -67,7 +66,7 @@ function AdminPropertiesContent() {
       <section
         aria-label="Filtros de inmuebles"
         className="grid min-w-0 gap-3 rounded-xl border border-slate-200 bg-white p-4 @min-[33rem]:grid-cols-2 @min-[60rem]:grid-cols-[minmax(15rem,1fr)_10rem_16rem_14rem]">
-        <label className="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-700">
+        <label className={filterLabelClass}>
           Buscar inmueble
           <span className="relative">
             <Search
@@ -80,78 +79,53 @@ function AdminPropertiesContent() {
               placeholder="Nombre, código, ciudad o dirección"
               value={properties.search}
               onChange={properties.setSearch}
-              className="h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white pl-10 pr-3 text-base font-normal text-slate-900 placeholder:text-slate-500 focus:border-emerald-700 focus:outline-2 focus:outline-emerald-700"
+              className="h-10 w-full min-w-0 rounded-lg border border-[#ccdce1] bg-white pl-10 pr-3 text-sm font-normal text-slate-900 placeholder:text-slate-500 focus:border-emerald-700 focus:outline-2 focus:outline-emerald-700"
             />
           </span>
         </label>
-        <label className={filterLabelClass}>
+        <div className={filterLabelClass}>
           Estado
-          <span className="relative">
-            <SelectField
-              value={properties.status}
-              ariaLabel="Estado"
-              onChange={value => {
-                if (value === 'inactive') setResultFilter('any');
-                properties.handleStatusChange(
-                  value === 'inactive' || value === 'all' ? value : 'active',
-                );
-              }}
-              options={[
-                { value: 'active', label: 'Activos' },
-                { value: 'inactive', label: 'Dados de baja' },
-                { value: 'all', label: 'Todos' },
-              ]}
-              className={selectClass}
-            />
-            <ChevronDown
-              size={16}
-              aria-hidden="true"
-              className={chevronClass}
-            />
-          </span>
-        </label>
-        <label className={filterLabelClass}>
+          <SelectField
+            ariaLabel="Estado"
+            value={properties.status}
+            onChange={value => {
+              if (value === 'inactive') setResultFilter('any');
+              properties.handleStatusChange(
+                value === 'inactive' || value === 'all' ? value : 'active',
+              );
+            }}
+            options={[
+              { value: 'active', label: 'Activos' },
+              { value: 'inactive', label: 'Dados de baja' },
+              { value: 'all', label: 'Todos' },
+            ]}
+          />
+        </div>
+        <div className={filterLabelClass}>
           Operatividad
-          <span className="relative">
-            <select
-              aria-label="Filtrar por operatividad"
-              className={
-                selectClass + ' disabled:bg-slate-50 disabled:text-slate-500'
-              }
-              disabled={!hasIndicators}
-              value={filter}
-              onChange={event => setResultFilter(event.target.value)}>
-              <option value="any">Todos</option>
-              {canFilterDown && (
-                <option value="down">Con equipos inoperativos</option>
-              )}
-              <option value="rated">Con evaluación</option>
-              <option value="missing">Sin evaluación</option>
-            </select>
-            <ChevronDown size={16} aria-hidden className={chevronClass} />
-          </span>
-        </label>
-        <label className={filterLabelClass}>
+          <SelectField
+            ariaLabel="Filtrar por operatividad"
+            disabled={!hasIndicators}
+            value={filter}
+            onChange={setResultFilter}
+            options={[
+              { value: 'any', label: 'Todos' },
+              ...(canFilterDown
+                ? [{ value: 'down', label: 'Con equipos inoperativos' }]
+                : []),
+              { value: 'rated', label: 'Con evaluación' },
+              { value: 'missing', label: 'Sin evaluación' },
+            ]}
+          />
+        </div>
+        <div className={filterLabelClass}>
           Ordenar por
-          <span className="relative">
-            <SelectField
-              value={properties.operabilityOrder}
-              ariaLabel="Ordenar por"
-              onChange={properties.setOperabilityOrder}
-              options={[
-                { value: '', label: 'Nombre (A–Z)' },
-                { value: 'asc', label: 'Menor operatividad' },
-                { value: 'desc', label: 'Mayor operatividad' },
-              ]}
-              className={selectClass}
-            />
-            <ChevronDown
-              size={16}
-              aria-hidden="true"
-              className={chevronClass}
-            />
-          </span>
-        </label>
+          <OrderPicker
+            kind="properties"
+            value={properties.operabilityOrder}
+            onChange={properties.setOperabilityOrder}
+          />
+        </div>
       </section>
       <Alert>{properties.errorMessage}</Alert>
       {properties.operabilityUnavailable ? (
@@ -205,7 +179,9 @@ export default function AdminPropertiesPage() {
   return (
     <Suspense
       fallback={
-        <div className="p-4 sm:p-8"><LoadingPanel>Cargando inmuebles…</LoadingPanel></div>
+        <div className="p-4 sm:p-8">
+          <LoadingPanel>Cargando inmuebles…</LoadingPanel>
+        </div>
       }>
       <AdminPropertiesContent />
     </Suspense>

@@ -1,4 +1,9 @@
 'use client';
+import { SelectField } from '@/components/ui/select-field';
+import {
+  progressStates,
+  viewerOptions,
+} from '@/components/admin/progress-options';
 import { RequestStatus } from '@/components/ui/request-status';
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -17,15 +22,6 @@ import { ProgressViewerManager } from '@/components/admin/progress-viewer-manage
 import { useAdminProgress } from '@/hooks/admin/use-admin-progress';
 import type { ProgressProject, ProgressStatus } from '@/types/progress';
 
-const STATUS_OPTIONS: { value: ProgressStatus | ''; label: string }[] = [
-  { value: '', label: 'Todos los estados' },
-  { value: 'PLANIFICACION', label: 'Planificación' },
-  { value: 'EN_CURSO', label: 'En curso' },
-  { value: 'PAUSADO', label: 'Pausado' },
-  { value: 'RETRASADO', label: 'Retrasado' },
-  { value: 'COMPLETADO', label: 'Completado' },
-];
-
 export default function ProgressAdminPage() {
   const data = useAdminProgress();
   const [search, setSearch] = useState('');
@@ -33,6 +29,8 @@ export default function ProgressAdminPage() {
   const [viewerId, setViewerId] = useState('');
   const [activeOnly, setActiveOnly] = useState(true);
   const [showFilters, setShowFilters] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState('');
   const [showCreate, setShowCreate] = useState(false);
   const [selected, setSelected] = useState<ProgressProject | null>(null);
   const [newProject, setNewProject] = useState({
@@ -72,14 +70,29 @@ export default function ProgressAdminPage() {
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
-    if (!newProject.name || !newProject.project_type) return;
-    await data.saveProject({
-      sequence_number:
-        Number(newProject.sequence_number) || data.projects.length + 1,
-      name: newProject.name,
-      project_type: newProject.project_type,
-    });
-    setNewProject({ sequence_number: '', name: '', project_type: '' });
+    if (creating) return;
+    if (!newProject.name.trim() || !newProject.project_type.trim()) {
+      setCreateError('Completa el nombre y el tipo de proyecto.');
+      return;
+    }
+    setCreating(true);
+    setCreateError('');
+    try {
+      await data.saveProject({
+        sequence_number:
+          Number(newProject.sequence_number) || data.projects.length + 1,
+        name: newProject.name.trim(),
+        project_type: newProject.project_type.trim(),
+      });
+      setNewProject({ sequence_number: '', name: '', project_type: '' });
+      setShowCreate(false);
+    } catch {
+      setCreateError(
+        'No se pudo confirmar la creación. Revisa el listado antes de volver a intentar.',
+      );
+    } finally {
+      setCreating(false);
+    }
   }
   return (
     <main className="h-full min-h-0 overflow-y-auto bg-slate-50 px-4 py-5 sm:px-6 xl:overflow-hidden xl:px-8">
@@ -102,7 +115,11 @@ export default function ProgressAdminPage() {
             </Link>
             <button
               type="button"
-              onClick={() => setShowCreate(open => !open)}
+              disabled={creating}
+              onClick={() => {
+                setCreateError('');
+                setShowCreate(open => !open);
+              }}
               className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#072e27] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#05221d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2">
               {showCreate ? <X size={17} /> : <Plus size={17} />}
               {showCreate ? 'Cerrar formulario' : 'Nuevo proyecto'}
@@ -112,7 +129,7 @@ export default function ProgressAdminPage() {
         {showCreate && (
           <form
             onSubmit={e => {
-              void create(e).then(() => setShowCreate(false));
+              void create(e);
             }}
             className="mb-4 shrink-0 rounded-xl border border-emerald-900/15 bg-white p-5 shadow-sm">
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -126,7 +143,15 @@ export default function ProgressAdminPage() {
                 Avance inicial: 0%
               </span>
             </div>
-            <div className="mt-4 grid gap-3 sm:grid-cols-[100px_1fr_1fr_auto]">
+            {createError && (
+              <p role="alert" className="mt-3 text-sm text-red-700">
+                {createError}
+              </p>
+            )}
+            <fieldset
+              disabled={creating}
+              aria-busy={creating}
+              className="mt-4 grid min-w-0 gap-3 sm:grid-cols-[100px_1fr_1fr_auto]">
               <input
                 className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none transition focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
                 type="number"
@@ -164,9 +189,9 @@ export default function ProgressAdminPage() {
               />
               <button className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2">
                 <Plus size={16} />
-                Crear proyecto
+                {creating ? 'Creando…' : 'Crear proyecto'}
               </button>
-            </div>
+            </fieldset>
           </form>
         )}
         <div className="grid min-h-0 gap-5 xl:flex-1 xl:grid-cols-[minmax(0,1fr)_330px]">
@@ -215,32 +240,28 @@ export default function ProgressAdminPage() {
                   <div className="mt-3 grid gap-3 border-t border-slate-100 pt-3 sm:grid-cols-3">
                     <label className="grid gap-1.5 text-xs font-bold text-slate-500">
                       Estado
-                      <select
-                        className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal text-slate-800 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
+                      <SelectField
+                        ariaLabel="Estado del proyecto"
                         value={status}
-                        onChange={e =>
-                          setStatus(e.target.value as ProgressStatus | '')
-                        }>
-                        {STATUS_OPTIONS.map(option => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={v => setStatus(v as ProgressStatus | '')}
+                        options={[
+                          { value: '', label: 'Todos los estados' },
+                          ...progressStates,
+                        ]}
+                      />
                     </label>
                     <label className="grid gap-1.5 text-xs font-bold text-slate-500">
                       Gerente
-                      <select
-                        className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal text-slate-800 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
+                      <SelectField
+                        ariaLabel="Gerente"
+                        searchable
                         value={viewerId}
-                        onChange={e => setViewerId(e.target.value)}>
-                        <option value="">Todos los gerentes</option>
-                        {data.viewers.map(viewer => (
-                          <option key={viewer.id} value={viewer.id}>
-                            {viewer.display_name}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={setViewerId}
+                        options={viewerOptions(
+                          data.viewers,
+                          'Todos los gerentes',
+                        )}
+                      />
                     </label>
                     <label className="flex h-10 items-center gap-2 self-end rounded-lg border border-slate-200 px-3 text-sm font-semibold text-slate-700">
                       <input

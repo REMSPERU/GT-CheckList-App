@@ -1,8 +1,8 @@
 'use client';
+import { LocationSelect } from '@/components/admin/location-select';
 import { useState, useRef, useEffect } from 'react';
 import { ArrowRight, X } from 'lucide-react';
 import { getSupabaseClient } from '@/lib/supabase-browser';
-import { UBICACION_OPTIONS } from '@/lib/ubicacion';
 import { updateAdminEquipment } from '@/services/admin/equipments.service';
 import type { AdminEquipmentDetailRow as Asset } from '@/types/admin';
 import { EditAssetFields } from '@/app/admin/equipos/nuevo/_form/technical';
@@ -105,22 +105,10 @@ export function EquipmentForm({
             </label>
             <label>
               Nivel
-              <select
+              <LocationSelect
                 value={next.ubicacion ?? ''}
-                onChange={ev =>
-                  change({ ...next, ubicacion: ev.target.value })
-                }>
-                <option value="">Sin ubicación</option>
-                {next.ubicacion &&
-                  !UBICACION_OPTIONS.some(o => o.value === next.ubicacion) && (
-                    <option>{next.ubicacion}</option>
-                  )}
-                {UBICACION_OPTIONS.map(o => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
+                onChange={ubicacion => change({ ...next, ubicacion })}
+              />
             </label>
             <label>
               Zona o ambiente

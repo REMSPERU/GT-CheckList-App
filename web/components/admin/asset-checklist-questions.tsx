@@ -1,5 +1,10 @@
 'use client';
 
+import {
+  assetExclusions,
+  setAssetQuestion,
+} from '@/modules/checklists/repositories/components';
+
 import { RequestStatus } from '@/components/ui/request-status';
 import { Check, CloudCheck, LoaderCircle, RotateCw } from 'lucide-react';
 import ui from './checklist-edit.module.css';
@@ -8,7 +13,6 @@ import { applicableWeightPercentages } from '@/utils/checklist-score';
 import { questionLabel } from '@/lib/checklist-components';
 import { ComponentPanels } from './checklist-component-picker';
 import { useAdminSession } from '@/hooks/auth/use-admin-session';
-import { getSupabaseClient } from '@/lib/supabase-browser';
 import type { AdminEquipmentDetailRow } from '@/types/admin';
 
 import {
@@ -87,14 +91,9 @@ function QuestionSettings({
 
   useEffect(() => {
     let active = true;
-    const db = getSupabaseClient();
     async function load() {
       const [asset, rows] = await Promise.all([
-        db
-          .from('equipos')
-          .select('checklist_excluded_question_ids')
-          .eq('id', assetId)
-          .single(),
+        assetExclusions(assetId),
         loadChecklistTemplate(propertyId, typeId, undefined, detail),
       ]);
       if (asset.error) throw asset.error;
@@ -168,13 +167,10 @@ export function AssetQuestionOptions({
     setTarget(questionId);
     setStatus('saving');
     try {
-      const result = await getSupabaseClient().rpc(
-        'set_checklist_asset_question',
-        {
-          asset_id: assetId,
-          question_id: questionId,
-          applies: excluded.includes(questionId),
-        },
+      const result = await setAssetQuestion(
+        assetId,
+        questionId,
+        excluded.includes(questionId),
       );
       if (result.error || !Array.isArray(result.data)) throw result.error;
       onSaved(result.data);

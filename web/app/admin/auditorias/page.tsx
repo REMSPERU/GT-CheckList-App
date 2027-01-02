@@ -38,6 +38,7 @@ export default function AdminAuditoriasPage() {
             onChange={audits.setSearch}
           />
           <SelectField
+            searchable
             value={audits.selectedPropertyId}
             options={propertyOptions}
             onChange={audits.setSelectedPropertyId}

@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { HistoryPager } from '@/components/admin/history-controls';
-import { FilterPicker } from '@/components/admin/operation-subcategory-picker';
+import { FilterPicker } from '@/components/ui/filter-picker';
 import { useDebouncedValue } from '@/hooks/admin/use-debounced-value';
 import { headers, type ExportSource } from './export-panel';
 import s from './tools.module.css';

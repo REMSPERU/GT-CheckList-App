@@ -1,13 +1,33 @@
 import { getSupabaseClient } from '@/lib/supabase-browser';
 import { formatUbicacion } from '@/lib/ubicacion';
 import { levelsFor } from '../nuevo/_form/inventory';
-import type { Asset, Data } from './studio';
-export type Row = Asset & { kind: string; detail: string | null };
-export type State = Omit<Data, 'units' | 'levels'> & {
-  units: Row[];
-  floor: number | null;
-  basement: number | null;
-};
+import {
+  type State,
+  type Row,
+  type Successor,
+} from '@/modules/vrv/domain/types';
+
+export function listSites() {
+  return getSupabaseClient()
+    .rpc('gema_vrf')
+    .abortSignal(AbortSignal.timeout(30000));
+}
+
+export async function replaceSystemUnit(
+  site: string,
+  version: string,
+  id: string,
+  replacement: Successor,
+) {
+  const { data, error } = await getSupabaseClient().rpc('gema_vrf_replace', {
+    p: site,
+    old_unit: id,
+    replacement,
+    expected: version,
+  });
+  if (error) throw Error(error.message);
+  return parseState(site, data as State);
+}
 export async function request(p: string, cmd?: unknown, signal?: AbortSignal) {
   const query = getSupabaseClient().rpc('gema_vrf', {
     p,

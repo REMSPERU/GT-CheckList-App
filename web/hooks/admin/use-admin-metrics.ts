@@ -17,15 +17,7 @@ export function useAdminMetrics(enabled = true) {
   useEffect(() => {
     let isMounted = true;
 
-    if (!enabled) {
-      setIsLoading(false);
-      return () => {
-        isMounted = false;
-      };
-    }
-
-    setIsLoading(true);
-    setErrorMessage(null);
+    if (!enabled) return;
 
     async function loadMetrics() {
       try {
@@ -64,5 +56,5 @@ export function useAdminMetrics(enabled = true) {
     };
   }, [attempt, enabled]);
 
-  return { metrics, isLoading, errorMessage, retry };
+  return { metrics, isLoading: enabled && isLoading, errorMessage, retry };
 }

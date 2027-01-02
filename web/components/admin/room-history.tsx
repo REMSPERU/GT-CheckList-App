@@ -1,8 +1,10 @@
 'use client';
 
+import { roomVisits } from '@/modules/checklists/repositories/inspections';
+
 import { RequestStatus } from '@/components/ui/request-status';
 import { useEffect, useState } from 'react';
-import { getSupabaseClient } from '@/lib/supabase-browser';
+import { maintenancePhotoUrl } from '@/services/admin/maintenance-photos';
 
 interface Photo {
   path: string;
@@ -34,10 +36,7 @@ function Photos({ photos }: { photos: Photo[] }) {
           key={path}
           target="_blank"
           rel="noopener noreferrer"
-          href={
-            getSupabaseClient().storage.from('maintenance').getPublicUrl(path)
-              .data.publicUrl
-          }>
+          href={maintenancePhotoUrl(path)}>
           Foto {index + 1}
         </a>
       ))}
@@ -52,16 +51,7 @@ export function RoomHistory({ roomId }: { roomId: string }) {
   useEffect(() => {
     let active = true;
     async function load() {
-      const { data, error } = await getSupabaseClient()
-        .from('checklist_room_visits')
-        .select(
-          'client_submission_id,submitted_at,room_name,asset_code,duplicate,outdated,answers,photos,author:users(first_name,last_name)',
-        )
-        .eq('room_id', roomId)
-        .order('submitted_at', { ascending: false })
-        .order('client_submission_id')
-        .range(page * 10, page * 10 + 10)
-        .returns<Visit[]>();
+      const { data, error } = await roomVisits(roomId, page).returns<Visit[]>();
       if (error) throw error;
       if (active) setVisits(data);
     }

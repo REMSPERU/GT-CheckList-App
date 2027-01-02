@@ -373,7 +373,7 @@ export function Global({
             <QrCode size={16} />
             Imprimir QR
           </button>
-          <button onClick={() => open(selected)}>{action}</button>
+          {action && <button onClick={() => open(selected)}>{action}</button>}
           <button
             aria-label="Descartar selección"
             onClick={() => {

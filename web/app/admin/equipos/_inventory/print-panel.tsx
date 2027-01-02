@@ -1,3 +1,4 @@
+import { inventoryAccess } from '@/modules/inventory/domain/access';
 import { LoadingPanel, LoadingSpinner } from '@/components/ui/request-status';
 import { useEffect, useMemo, useState, useRef } from 'react';
 import {
@@ -87,7 +88,7 @@ export function PrintPanel({
   origin: PrintSource | null;
   onReturn?: () => void;
 }) {
-  const auditor = useAdminSession().user?.role === 'AUDITOR';
+  const { limited } = inventoryAccess(useAdminSession().user?.role);
   const controller = useRef<AbortController | null>(null);
   const [progress, report] = useState(0);
   useEffect(() => () => controller.current?.abort(), []);
@@ -104,16 +105,16 @@ export function PrintPanel({
   useEffect(() => {
     if (!custom || rows) return;
     const ctrl = new AbortController();
-    overview('', [], ctrl.signal, '', auditor)
+    overview('', [], ctrl.signal, '', limited)
       .then(({ groups }) => {
         if (!ctrl.signal.aborted)
-          store({ groups, q: '', missing: [], auditor });
+          store({ groups, q: '', missing: [], limited });
       })
       .catch(() => {
         if (!ctrl.signal.aborted) warn(true);
       });
     return () => ctrl.abort();
-  }, [custom, rows, retry, auditor]);
+  }, [custom, rows, retry, limited]);
   const source = custom ? manual : (resolved ?? origin);
   const count = source?.filter ? source.count : (source?.ids.length ?? 0);
   const excluded = (source?.count ?? 0) - count;

@@ -1,6 +1,6 @@
+import { useDebouncedValue } from './use-debounced-value';
 import { useEffect, useMemo, useState } from 'react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-
+import { useListFilters } from './use-list-filters';
 
 import { getSupabaseClient } from '@/lib/supabase-browser';
 import { listAdminEquipmentTypes } from '@/services/admin/equipment-types.service';
@@ -13,82 +13,25 @@ import type {
 } from '@/types/admin';
 import { normalizeSearchText } from '@/utils/search';
 
-import { useDebouncedValue } from './use-debounced-value';
-
 export function useAdminMaintenances() {
-  const searchParams = useSearchParams();
-  const router = useRouter();
-  const pathname = usePathname();
-
-  // Helper to update URL params
-  const updateUrlParams = (updates: Record<string, string | number | null>) => {
-    const params = new URLSearchParams(searchParams.toString());
-    Object.entries(updates).forEach(([key, value]) => {
-      if (value === null || value === '' || value === undefined) {
-        params.delete(key);
-      } else {
-        params.set(key, String(value));
-      }
-    });
-    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
-  };
+  const { searchParams, updateUrlParams, search, setSearch } = useListFilters();
 
   const [items, setItems] = useState<AdminMaintenanceSessionRow[]>([]);
-  const [search, setSearch] = useState('');
-  const [status, setStatus] = useState('TODOS');
-  const [propertyId, setPropertyId] = useState('');
-  const [equipmentTypeId, setEquipmentTypeId] = useState('');
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
+  const status = searchParams.get('status') || 'TODOS';
+  const propertyId = searchParams.get('property') || '';
+  const equipmentTypeId = searchParams.get('eqType') || '';
+  const startDate = searchParams.get('start') || '';
+  const endDate = searchParams.get('end') || '';
 
   const [properties, setProperties] = useState<AdminPropertyRow[]>([]);
-  const [equipmentTypes, setEquipmentTypes] = useState<AdminEquipmentTypeRow[]>([]);
+  const [equipmentTypes, setEquipmentTypes] = useState<AdminEquipmentTypeRow[]>(
+    [],
+  );
 
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const debouncedSearch = useDebouncedValue(search, 250);
-
-  // Synchronize URL search params to React state (handles back/forward navigation)
-  useEffect(() => {
-    const searchVal = searchParams.get('search') || '';
-    if (searchVal !== search && searchVal !== debouncedSearch) {
-      setSearch(searchVal);
-    }
-
-    const statusVal = searchParams.get('status') || 'TODOS';
-    if (statusVal !== status) setStatus(statusVal);
-
-    const propertyVal = searchParams.get('property') || '';
-    if (propertyVal !== propertyId) setPropertyId(propertyVal);
-
-    const eqTypeVal = searchParams.get('eqType') || '';
-    if (eqTypeVal !== equipmentTypeId) setEquipmentTypeId(eqTypeVal);
-
-    const startVal = searchParams.get('start') || '';
-    if (startVal !== startDate) setStartDate(startVal);
-
-    const endVal = searchParams.get('end') || '';
-    if (endVal !== endDate) setEndDate(endVal);
-  }, [
-    searchParams,
-    search,
-    debouncedSearch,
-    status,
-    propertyId,
-    equipmentTypeId,
-    startDate,
-    endDate,
-  ]);
-
-  // Synchronize debounced search text back to URL
-  useEffect(() => {
-    const urlSearch = searchParams.get('search') || '';
-    if (debouncedSearch !== urlSearch) {
-      updateUrlParams({ search: debouncedSearch });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedSearch]);
 
   // Load filter options once on mount
   useEffect(() => {
@@ -176,42 +119,7 @@ export function useAdminMaintenances() {
     });
   }, [items, debouncedSearch]);
 
-  const clearFilters = () => {
-    setSearch('');
-    setStatus('TODOS');
-    setPropertyId('');
-    setEquipmentTypeId('');
-    setStartDate('');
-    setEndDate('');
-  };
-
-  const handleStatusChange = (nextStatus: string) => {
-    setStatus(nextStatus);
-    updateUrlParams({ status: nextStatus });
-  };
-
-  const handlePropertyChange = (nextPropertyId: string) => {
-    setPropertyId(nextPropertyId);
-    updateUrlParams({ property: nextPropertyId });
-  };
-
-  const handleEquipmentTypeChange = (nextEquipmentTypeId: string) => {
-    setEquipmentTypeId(nextEquipmentTypeId);
-    updateUrlParams({ eqType: nextEquipmentTypeId });
-  };
-
-  const handleStartDateChange = (nextStartDate: string) => {
-    setStartDate(nextStartDate);
-    updateUrlParams({ start: nextStartDate });
-  };
-
-  const handleEndDateChange = (nextEndDate: string) => {
-    setEndDate(nextEndDate);
-    updateUrlParams({ end: nextEndDate });
-  };
-
   const handleClearFilters = () => {
-    clearFilters();
     updateUrlParams({
       search: '',
       status: 'TODOS',
@@ -227,15 +135,15 @@ export function useAdminMaintenances() {
     search,
     setSearch,
     status,
-    setStatus: handleStatusChange,
+    setStatus: (value: string) => updateUrlParams({ status: value }),
     propertyId,
-    setPropertyId: handlePropertyChange,
+    setPropertyId: (value: string) => updateUrlParams({ property: value }),
     equipmentTypeId,
-    setEquipmentTypeId: handleEquipmentTypeChange,
+    setEquipmentTypeId: (value: string) => updateUrlParams({ eqType: value }),
     startDate,
-    setStartDate: handleStartDateChange,
+    setStartDate: (value: string) => updateUrlParams({ start: value }),
     endDate,
-    setEndDate: handleEndDateChange,
+    setEndDate: (value: string) => updateUrlParams({ end: value }),
     properties,
     equipmentTypes,
     clearFilters: handleClearFilters,

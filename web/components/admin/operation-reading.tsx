@@ -1,5 +1,7 @@
 'use client';
 
+import { readingEvidence } from '@/modules/operability/repositories/reports';
+
 import { RequestStatus } from '@/components/ui/request-status';
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
@@ -9,7 +11,6 @@ import type {
   AdminChecklistAnswerItem,
   AdminChecklistPhotoRef,
 } from '@/types/admin';
-import { getSupabaseClient } from '@/lib/supabase-browser';
 import { operationHref } from '@/lib/property-checklist-routes';
 import { limaTimestamp } from '@/utils/date';
 import {
@@ -65,11 +66,7 @@ export function OperationReading({
     let active = true;
     async function fetchEvidence() {
       try {
-        const { data, error } = await getSupabaseClient()
-          .from('checklist_response')
-          .select('evidencia_general_fotos,respuestas_json')
-          .eq('id', reading.response)
-          .maybeSingle();
+        const { data, error } = await readingEvidence(reading.response);
         if (error) throw error;
         if (active) setData(data);
       } catch {

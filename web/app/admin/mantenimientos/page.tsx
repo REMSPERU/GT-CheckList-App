@@ -5,8 +5,7 @@ import { Suspense } from 'react';
 import { MaintenancesTable } from '@/components/admin/maintenances-table';
 import { Alert } from '@/components/ui/alert';
 import { SearchInput } from '@/components/ui/search-input';
-import { SearchableSelect } from '@/components/ui/searchable-select';
-import { SelectField } from '@/components/ui/select-field';
+import { SelectField, SearchableSelect } from '@/components/ui/select-field';
 import { useAdminMaintenances } from '@/hooks/admin/use-admin-maintenances';
 
 const STATUS_OPTIONS = [
@@ -38,9 +37,10 @@ function AdminMaintenancesContent() {
   ];
 
   return (
-    <main className="grid gap-5 px-6 lg:px-8 py-6">
-      <section className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 items-center gap-3">
+    <main className="@container grid min-w-0 gap-5 px-6 lg:px-8 py-6">
+      <section className="grid min-w-0 grid-cols-1 gap-3 @min-[32rem]:grid-cols-2 @min-[48rem]:grid-cols-12 @min-[84rem]:grid-cols-[1.5fr_1.1fr_1.2fr_9rem_9rem_11rem_7rem] @min-[48rem]:@max-[84rem]:[&>*]:col-span-3 @min-[48rem]:@max-[84rem]:[&>*:nth-child(-n+3)]:col-span-4">
         <SearchInput
+          className="h-10 min-w-0 w-full rounded-lg border border-[#ccdce1] bg-white px-3 text-sm focus:outline-emerald-700"
           placeholder="Buscar sesión, inmueble, activos..."
           value={maintenances.search}
           onChange={maintenances.setSearch}
@@ -54,16 +54,17 @@ function AdminMaintenancesContent() {
         />
 
         <SelectField
+          searchable
           value={maintenances.equipmentTypeId}
           options={equipmentTypeOptions}
           onChange={maintenances.setEquipmentTypeId}
           ariaLabel="Filtrar por tipo de activo"
         />
 
-        <div className="flex flex-col justify-center min-h-11">
+        <div className="flex flex-col justify-center min-h-10">
           <input
             type="date"
-            className="min-h-11 w-full rounded-[10px] border border-slate-300 bg-white px-3 py-2 text-[0.95rem] text-slate-900 focus:border-[#07352f] focus:ring-1 focus:ring-emerald-800/20 focus:outline-none"
+            className="min-h-10 w-full rounded-[10px] border border-slate-300 bg-white px-3 py-2 text-[0.95rem] text-slate-900 focus:border-[#07352f] focus:ring-1 focus:ring-emerald-800/20 focus:outline-none"
             value={maintenances.startDate}
             onChange={e => maintenances.setStartDate(e.target.value)}
             aria-label="Fecha inicio"
@@ -71,10 +72,10 @@ function AdminMaintenancesContent() {
           />
         </div>
 
-        <div className="flex flex-col justify-center min-h-11">
+        <div className="flex flex-col justify-center min-h-10">
           <input
             type="date"
-            className="min-h-11 w-full rounded-[10px] border border-slate-300 bg-white px-3 py-2 text-[0.95rem] text-slate-900 focus:border-[#07352f] focus:ring-1 focus:ring-emerald-800/20 focus:outline-none"
+            className="min-h-10 w-full rounded-[10px] border border-slate-300 bg-white px-3 py-2 text-[0.95rem] text-slate-900 focus:border-[#07352f] focus:ring-1 focus:ring-emerald-800/20 focus:outline-none"
             value={maintenances.endDate}
             onChange={e => maintenances.setEndDate(e.target.value)}
             aria-label="Fecha fin"
@@ -91,7 +92,7 @@ function AdminMaintenancesContent() {
 
         <button
           onClick={maintenances.clearFilters}
-          className="min-h-11 w-full px-3 py-2.5 rounded-[10px] border border-emerald-900/10 bg-[#edf5f3] hover:bg-[#e1ece9] text-[#0c1720] text-[0.9rem] font-bold transition-all flex items-center justify-center gap-1.5"
+          className="min-h-10 w-full px-3 py-2 rounded-[10px] border border-emerald-900/10 bg-[#edf5f3] hover:bg-[#e1ece9] text-[#0c1720] text-[0.9rem] font-bold transition-all flex items-center justify-center gap-1.5"
           title="Limpiar todos los filtros"
         >
           <svg

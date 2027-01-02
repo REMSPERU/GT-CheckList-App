@@ -1,4 +1,14 @@
 'use client';
+import {
+  projectChanges,
+  stageChanges,
+} from '@/modules/progress/domain/changes';
+
+import { SelectField } from '@/components/ui/select-field';
+import {
+  progressStates,
+  viewerOptions,
+} from '@/components/admin/progress-options';
 import { useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
@@ -20,6 +30,8 @@ export function ProgressProjectDetail({
   onClose: () => void;
 }) {
   const [draft, setDraft] = useState(project);
+  const [saved, setSaved] = useState(project);
+  const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false);
   const stages = [...(draft.stages ?? [])].sort(
@@ -32,35 +44,54 @@ export function ProgressProjectDetail({
   const administrationStages = stages.filter(
     stage => stage.stage_group === 'ADMINISTRACION',
   );
+  const changes = projectChanges(saved, draft);
+  const changedStages = stageChanges(project, stages);
+  const hasChanges = Object.keys(changes).length > 0;
   async function save() {
+    if (saving) return;
     setSaving(true);
+    setError('');
+    let detailsSaved = false;
     try {
-      await onSave({
-        assigned_viewer_id: draft.assigned_viewer_id,
-        manager_name: draft.manager_name,
-        observations: draft.observations,
-        current_status: draft.current_status,
-        is_active: draft.is_active,
-      });
-      await onStages(stages);
+      if (hasChanges) {
+        await onSave(changes);
+        setSaved(draft);
+        detailsSaved = true;
+      }
+      if (changedStages.length) await onStages(changedStages);
       onClose();
+    } catch {
+      setError(
+        detailsSaved
+          ? 'Datos guardados. No se pudo confirmar el avance de las etapas. Vuelve a intentar.'
+          : 'No se pudo confirmar el guardado. Revisa tu conexión e intenta de nuevo.',
+      );
     } finally {
       setSaving(false);
     }
   }
   async function remove() {
+    if (saving) return;
     setSaving(true);
+    setError('');
     try {
       await onDelete();
-      setShowDeleteConfirmation(false);
       onClose();
+    } catch {
+      setShowDeleteConfirmation(false);
+      setError(
+        'No se pudo confirmar la eliminación. Revisa el listado antes de intentarlo de nuevo.',
+      );
     } finally {
       setSaving(false);
     }
   }
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/50 p-4">
-      <section className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-xl bg-white p-5 shadow-xl">
+      <fieldset
+        disabled={saving}
+        aria-busy={saving}
+        className="min-w-0 max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-xl bg-white p-5 shadow-xl">
         <div className="flex items-start justify-between">
           <div>
             <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">
@@ -78,41 +109,29 @@ export function ProgressProjectDetail({
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
           <label className="text-xs font-bold text-slate-500">
             Gerente
-            <select
-              className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm"
+            <SelectField
+              ariaLabel="Gerente"
+              searchable
               value={draft.assigned_viewer_id ?? ''}
-              onChange={e =>
-                setDraft({
-                  ...draft,
-                  assigned_viewer_id: e.target.value || null,
-                })
-              }>
-              <option value="">Sin asignar</option>
-              {viewers.map(viewer => (
-                <option key={viewer.id} value={viewer.id}>
-                  {viewer.display_name}
-                </option>
-              ))}
-            </select>
+              options={viewerOptions(viewers, 'Sin asignar')}
+              onChange={v =>
+                setDraft({ ...draft, assigned_viewer_id: v || null })
+              }
+            />
           </label>
           <label className="text-xs font-bold text-slate-500">
             Estado
-            <select
-              className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm"
+            <SelectField
+              ariaLabel="Estado del proyecto"
               value={draft.current_status}
-              onChange={e =>
+              options={progressStates}
+              onChange={v =>
                 setDraft({
                   ...draft,
-                  current_status: e.target
-                    .value as ProgressProject['current_status'],
+                  current_status: v as ProgressProject['current_status'],
                 })
-              }>
-              <option value="PLANIFICACION">Planificación</option>
-              <option value="EN_CURSO">En curso</option>
-              <option value="PAUSADO">Pausado</option>
-              <option value="RETRASADO">Retrasado</option>
-              <option value="COMPLETADO">Completado</option>
-            </select>
+              }
+            />
           </label>
         </div>
         <label className="mt-4 block text-xs font-bold text-slate-500">
@@ -186,7 +205,12 @@ export function ProgressProjectDetail({
             (80% técnico + 20% administración)
           </span>
         </div>
-        <div className="mt-5 flex justify-end gap-2">
+        {error && (
+          <p role="alert" className="mt-3 text-sm text-red-700">
+            {error}
+          </p>
+        )}
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
           <button
             type="button"
             disabled={saving}
@@ -203,13 +227,13 @@ export function ProgressProjectDetail({
           </button>
           <button
             type="button"
-            disabled={saving}
+            disabled={saving || (!hasChanges && !changedStages.length)}
             className="rounded-lg bg-emerald-800 px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
             onClick={() => void save()}>
             {saving ? 'Guardando...' : 'Guardar cambios'}
           </button>
         </div>
-      </section>
+      </fieldset>
       <ConfirmationDialog
         open={showDeleteConfirmation}
         title="¿Eliminar proyecto?"
