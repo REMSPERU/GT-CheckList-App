@@ -48,6 +48,7 @@ import {
 } from '@/services/admin/equipment-types.service';
 import { getAdminProperty } from '@/services/admin/properties.service';
 import type { AdminEquipmentTypeRow, AdminPropertyRow } from '@/types/admin';
+import { cover, catalogPhoto } from '../../equipment-cover';
 import { uploadEquipmentTypePhoto } from '@/utils/upload-image';
 
 // Curated system images mapping function
@@ -586,7 +587,7 @@ function SpecialtyList() {
               fill
               unoptimized
               src={
-                equipmentType.image_url ||
+                cover(equipmentType) || catalogPhoto(equipmentType.abreviatura) ||
                 getSystemImage(equipmentType.systemName)
               }
               alt={equipmentType.nombre}

@@ -14,7 +14,7 @@ import {
   ArrowUpFromLine,
   ArrowUpWideNarrow,
 } from 'lucide-react';
-import { SearchableSelectField } from '@/components/ui/searchable-select-field';
+import { ventilationKind } from '@/lib/ventilation';
 import { mapTipoLabel } from '@/lib/equipment-labels';
 import { formatUbicacion } from '@/lib/ubicacion';
 import type { DBEquipo } from '@/services/admin/property-assets';
@@ -33,20 +33,11 @@ const normalize = (v: string) =>
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .trim();
-const aliases: Record<string, string> = {
-  'jetfan': 'JET FAN',
-  'jet fans': 'JET FAN',
-  'extraccion de aire': 'AIRE',
-  'inyeccion de aire': 'INYECCION',
-  'extraccion de monoxido': 'MONOXIDO',
-  'presurizador de escaleras': 'PRESURIZADOR',
-};
 function asset(e: DBEquipo, kinds: Map<string, string>) {
   const d = e.equipment_detail;
   const field = (key: string) => String(d?.[key] ?? '').trim();
   const legacy = kinds.get(e.id_equipamento ?? '');
-  const raw = normalize(field('tipo')).replace(/\s+/g, ' ');
-  const kind = legacy || (Object.hasOwn(aliases, raw) && aliases[raw]) || raw.toUpperCase() || 'Sin clasificar';
+  const kind = legacy || ventilationKind(field('tipo')) || 'Sin clasificar';
   const level = formatUbicacion(e.ubicacion);
   const brand = field('marca_motor') || field('marca');
   const model = field('modelo_motor') || field('modelo');
@@ -88,13 +79,6 @@ function asset(e: DBEquipo, kinds: Map<string, string>) {
   };
 }
 type Asset = ReturnType<typeof asset>;
-function height(level: string) {
-  if (level === 'Azotea') return 1000;
-  if (level === 'Semisótano') return -0.5;
-  if (level.startsWith('Piso ')) return Number(level.slice(5));
-  if (level.startsWith('Sótano ')) return -Number(level.slice(7));
-  return 0;
-}
 function groups(rows: Asset[]) {
   const kinds = Array.from(new Set(rows.map(a => a.kind)));
   return kinds
@@ -195,7 +179,8 @@ function Reader({ rows, href }: { rows: Asset[]; href: string }) {
   const third = hasFlow ? 'Caudal' : hasReference ? 'Referencia' : 'Marca';
   const [id, choose] = useState(rows[0].id);
   const [page, set] = useState(0);
-  const current = rows.slice(page * size, (page + 1) * size);
+  const visiblePage = Math.min(page, Math.ceil(rows.length / size) - 1);
+  const current = rows.slice(visiblePage * size, (visiblePage + 1) * size);
   const a = current.find(x => x.id === id) || current[0];
   return (
     <div className={s.reader}>
@@ -227,7 +212,7 @@ function Reader({ rows, href }: { rows: Asset[]; href: string }) {
         ))}
         {pager(
           rows,
-          page,
+          visiblePage,
           p => {
             set(p);
             choose(rows[p * size].id);
@@ -300,18 +285,13 @@ export default function VentilationInventory({
   propertyId: string;
 }) {
   const [q, search] = useState('');
-  const [level, setLevel] = useState('');
+
 
   const all = equipos
     .map(e => asset(e, kinds))
     .sort((a, b) => a.code.localeCompare(b.code, 'es', { numeric: true }));
-  const levels = Array.from(new Set(all.map(a => a.level))).sort(
-    (a, b) => height(b) - height(a),
-  );
   const query = normalize(q);
-  const rows = all.filter(
-    a => (!level || a.level === level) && a.text.includes(query),
-  );
+  const rows = all.filter(a => a.text.includes(query));
   const base = '/admin/inmuebles/' + propertyId;
   const href = base + '/especialidad/';
   return (
@@ -343,22 +323,12 @@ export default function VentilationInventory({
             onChange={e => search(e.target.value)}
           />
         </label>
-        <SearchableSelectField
-          value={level}
-          onChange={setLevel}
-          ariaLabel="Nivel"
-          placeholder="Todos los niveles"
-          options={[
-            { value: '', label: 'Todos los niveles' },
-            ...levels.map(l => ({ value: l, label: l })),
-          ]}
-        />
       </div>
       {!rows.length ? (
         <div className={s.empty}>Sin activos para esta selección</div>
       ) : (
         <Sections
-          key={JSON.stringify([query, level, rows.length, ...new Set(rows.map(row => row.kind))])}
+          key={JSON.stringify([query, rows.length, ...new Set(rows.map(row => row.kind))])}
           rows={rows}
           href={href}
         />
