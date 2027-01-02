@@ -150,7 +150,7 @@ export function PortfolioHistory({
       {state?.error ? (
         <button onClick={refresh}>Reintentar carga de cierres</button>
       ) : !state ? (
-        <RequestStatus>Cargando cierres…</RequestStatus>
+        <RequestStatus centered>Cargando cierres…</RequestStatus>
       ) : !days.length ? (
         <p className={h.empty}>No hay cierres en este período.</p>
       ) : (

@@ -164,11 +164,6 @@ p.failure {
 .busy {
   min-height: 495px;
 }
-.loading {
-  height: 161px;
-  background: #f1f6f5;
-  border-radius: 12px;
-}
 @container (max-width:930px) {
   .toolbar {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
