@@ -1,16 +1,15 @@
 'use client';
 
-import { RequestStatus } from '@/components/ui/request-status';
-import { useState, type ComponentProps, type FormEvent } from 'react';
 import {
-  Building2,
-  ChevronDown,
-  History,
-  KeyRound,
-  UserCog,
-  UserPlus,
-} from 'lucide-react';
+  ACCOUNT_HISTORY_LABELS,
+  getUserName,
+} from '@/modules/users/domain/account';
 
+import { useUserActions } from '@/modules/users/hooks/use-user-actions';
+
+import { SearchableSelect, SelectField } from '@/components/ui/select-field';
+import { RequestStatus } from '@/components/ui/request-status';
+import { Building2, History, KeyRound, UserCog, UserPlus } from 'lucide-react';
 import { AdminTableShell } from '@/components/admin/admin-table-shell';
 import { AccountProfileModal } from '@/components/admin/account-profile-modal';
 import {
@@ -21,70 +20,20 @@ import { AdminModal } from '@/components/ui/admin-modal';
 import { Alert } from '@/components/ui/alert';
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import { SearchInput } from '@/components/ui/search-input';
-import { SearchableSelectField } from '@/components/ui/searchable-select-field';
-import { useAdminUsers } from '@/hooks/admin/use-admin-users';
-import { useAdminSession } from '@/hooks/auth/use-admin-session';
 import { ADMIN_ROLE_OPTIONS } from '@/services/admin/users.service';
 import { PROVIDER_ROLE_AVAILABLE_FOR_ASSIGNMENT } from '../../../../types/gema-role';
-import type { AdminUserPropertyAccessRow, AdminUserRow } from '@/types/admin';
+import type { AdminUserRow } from '@/types/admin';
 import type { AdminRole } from '@/types/auth';
-
-const ACCOUNT_HISTORY_LABELS: Record<string, string> = {
-  create: 'Cuenta creada',
-  profile: 'Datos editados',
-  email: 'Correo cambiado',
-  role: 'Rol o empresa cambiados',
-  activate: 'Cuenta reactivada',
-  deactivate: 'Cuenta desactivada',
-  archive: 'Cuenta archivada',
-  restore: 'Cuenta restaurada como inactiva',
-  revoke: 'Sesiones cerradas',
-  delete: 'Cuenta eliminada',
-  password: 'Contraseña cambiada',
-  assign_property: 'Inmueble asignado',
-  remove_property: 'Acceso a inmueble retirado',
-};
 const historyDateFormat = new Intl.DateTimeFormat('es-PE', {
   dateStyle: 'short',
   timeStyle: 'short',
   timeZone: 'America/Lima',
 });
 
-interface PendingConfirmation {
-  title: string;
-  description: string;
-  confirmLabel: string;
-  variant?: 'default' | 'danger';
-  onConfirm: () => Promise<void>;
-}
-
-type GeneratedPasswordScope = 'create' | 'password' | null;
-
-function AccountSelect({ className, ...props }: ComponentProps<'select'>) {
-  return (
-    <span className="relative block min-w-0">
-      <select
-        {...props}
-        className={`w-full appearance-none ${className ?? ''} pr-9`}
-      />
-      <ChevronDown
-        aria-hidden="true"
-        size={15}
-        className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-500"
-      />
-    </span>
-  );
-}
-
 const accountButton =
   'inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-emerald-700 disabled:opacity-50';
 const primaryButton =
   'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-[#072e27] px-4 text-sm font-semibold text-white hover:bg-[#05221d] focus-visible:outline-2 focus-visible:outline-emerald-700 disabled:opacity-50';
-
-function getUserName(user: AdminUserRow) {
-  const fullName = `${user.first_name ?? ''} ${user.last_name ?? ''}`.trim();
-  return fullName || user.username || user.email;
-}
 
 function getUserInitials(user: AdminUserRow) {
   return getUserName(user)
@@ -96,233 +45,69 @@ function getUserInitials(user: AdminUserRow) {
 }
 
 export default function AdminUsersPage() {
-  const users = useAdminUsers();
-  const { user: operator, handleSignOut } = useAdminSession();
-  const [isProfileOpen, setIsProfileOpen] = useState(false);
-  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
-  const [accountFeedback, setAccountFeedback] = useState<string | null>(null);
-  const [confirmation, setConfirmation] = useState<PendingConfirmation | null>(
-    null,
-  );
-  const [isCreateUserOpen, setIsCreateUserOpen] = useState(false);
-  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
-  const [generatedPasswordScope, setGeneratedPasswordScope] =
-    useState<GeneratedPasswordScope>(null);
-  const [email, setEmail] = useState('');
-  const [username, setUsername] = useState('');
-  const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
-  const [role, setRole] = useState<AdminRole>('TECNICO');
-  const [companyId, setCompanyId] = useState('');
-  const [initialPropertyId, setInitialPropertyId] = useState('');
-  const [providerEdit, setProviderEdit] = useState<{
-    userId: string;
-    companyId: string;
-  } | null>(null);
-  const editingProvider =
-    providerEdit?.userId === users.selectedUser?.id ? providerEdit : null;
-  const [isActive, setIsActive] = useState(true);
-  const [password, setPassword] = useState('');
-  const [generatePassword, setGeneratePassword] = useState(true);
-  const [newPassword, setNewPassword] = useState('');
-  const [generateReplacement, setGenerateReplacement] = useState(true);
-  const propertyOptions = users.properties.map(property => ({
-    value: property.id,
-    label: property.name,
-  }));
-
-  function resetCreateForm() {
-    setEmail('');
-    setUsername('');
-    setFirstName('');
-    setLastName('');
-    setRole('TECNICO');
-    setCompanyId('');
-    setInitialPropertyId('');
-    setIsActive(true);
-    setPassword('');
-    setGeneratePassword(true);
-  }
-
-  function requestRoleChange(role: AdminRole, providerCompanyId?: string) {
-    const user = users.selectedUser;
-    if (!user || (role === user.role && !providerCompanyId)) return;
-    if (role === 'PROVEEDOR' && !providerCompanyId) {
-      setProviderEdit({ userId: user.id, companyId: user.id_company ?? '' });
-      return;
-    }
-
-    const roleLabel =
-      ADMIN_ROLE_OPTIONS.find(option => option.value === role)?.label ?? role;
-
-    setConfirmation({
-      title: 'Confirmar cambio de rol',
-      description: `Estas seguro que quieres cambiar el rol de ${getUserName(user)} a ${roleLabel}?`,
-      confirmLabel: 'Cambiar rol',
-      onConfirm: () => users.updateRole(user.id, role, providerCompanyId),
-    });
-  }
-
-  function requestAssignProperty() {
-    if (!users.selectedUser || !users.selectedPropertyId) return;
-
-    const property = users.properties.find(
-      item => item.id === users.selectedPropertyId,
-    );
-
-    setConfirmation({
-      title: 'Confirmar asignacion',
-      description: `Estas seguro que quieres asignar ${property?.name ?? 'este inmueble'} a ${getUserName(users.selectedUser)}?`,
-      confirmLabel: 'Asignar',
-      onConfirm: users.assignSelectedProperty,
-    });
-  }
-
-  function requestRemoveAccess(access: AdminUserPropertyAccessRow) {
-    if (!users.selectedUser) return;
-
-    setConfirmation({
-      title: 'Confirmar retiro de acceso',
-      description: `Estas seguro que quieres quitar ${access.propertyName} de ${getUserName(users.selectedUser)}?`,
-      confirmLabel: 'Quitar',
-      variant: 'danger',
-      onConfirm: () => users.removeAccess(access.property_id),
-    });
-  }
-
-  function requestAccountAction(
-    action:
-      | 'activate'
-      | 'deactivate'
-      | 'revoke'
-      | 'delete'
-      | 'archive'
-      | 'restore',
-  ) {
-    const account = users.selectedUser;
-    if (!account) return;
-    const name = getUserName(account);
-    const copy = {
-      activate: {
-        label: 'Reactivar cuenta',
-        description: `${name} recuperará el acceso con sus permisos actuales.`,
-      },
-      deactivate: {
-        label: 'Desactivar cuenta',
-        description: `Se bloqueará el acceso de ${name}, se cerrarán sus sesiones y se conservará su historial.`,
-      },
-      revoke: {
-        label: 'Cerrar sesiones',
-        description: `${name} deberá iniciar sesión nuevamente en sus dispositivos.`,
-      },
-      delete: {
-        label: 'Eliminar cuenta',
-        description: `Eliminar a ${name} es permanente. Solo se permite cuando la cuenta no tiene actividad ni registros asociados.`,
-      },
-      archive: {
-        label: 'Archivar cuenta',
-        description: `La cuenta de ${name} pasará a Archivadas. Se conservarán su historial y autoría.`,
-      },
-      restore: {
-        label: 'Restaurar cuenta',
-        description: `La cuenta de ${name} volverá a Inactivas con el acceso bloqueado.`,
-      },
-    }[action];
-
-    setAccountFeedback(null);
-    setConfirmation({
-      title: copy.label,
-      description: copy.description,
-      confirmLabel: copy.label,
-      variant: action === 'activate' || action === 'restore' ? 'default' : 'danger',
-      onConfirm: async () => {
-        if (await users.manageAccount(account.id, { action })) {
-          setAccountFeedback(ACCOUNT_HISTORY_LABELS[action]);
-          if (action === 'revoke' && account.id === operator?.id)
-            await handleSignOut();
-        }
-      },
-    });
-  }
-
-  async function confirmPendingAction() {
-    const pendingConfirmation = confirmation;
-    if (!pendingConfirmation) return;
-
-    await pendingConfirmation.onConfirm();
-    setConfirmation(null);
-  }
-
-  async function submitCreateUser(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setGeneratedPasswordScope(null);
-
-    const wasCreated = await users.createUser({
+  const {
+    account: {
+      users,
+      operator,
+      handleSignOut,
+      isProfileOpen,
+      setIsProfileOpen,
+      isHistoryOpen,
+      setIsHistoryOpen,
+      accountFeedback,
+      setAccountFeedback,
+      confirmation,
+      setConfirmation,
+      requestRoleChange,
+      requestAssignProperty,
+      requestRemoveAccess,
+      requestAccountAction,
+      confirmPendingAction,
+      selectedAccount,
+    },
+    passwordForm: {
+      isPasswordModalOpen,
+      setIsPasswordModalOpen,
+      setGeneratedPasswordScope,
+      newPassword,
+      setNewPassword,
+      generateReplacement,
+      setGenerateReplacement,
+      closePasswordDialog,
+      submitPassword,
+    },
+    creation: {
+      isCreateUserOpen,
+      setIsCreateUserOpen,
       email,
+      setEmail,
       username,
+      setUsername,
       firstName,
+      setFirstName,
       lastName,
+      setLastName,
       role,
-      companyId: role === 'PROVEEDOR' ? companyId : null,
-      propertyId: initialPropertyId || null,
+      setRole,
+      companyId,
+      setCompanyId,
+      initialPropertyId,
+      setInitialPropertyId,
+      setProviderEdit,
+      editingProvider,
       isActive,
+      setIsActive,
       password,
+      setPassword,
       generatePassword,
-    });
-
-    if (!wasCreated) return;
-
-    resetCreateForm();
-
-    if (generatePassword) {
-      setGeneratedPasswordScope('create');
-      return;
-    }
-
-    setIsCreateUserOpen(false);
-  }
-
-  function closeCreateUser() {
-    if (users.isSaving) return;
-    setIsCreateUserOpen(false);
-    setGeneratedPasswordScope(null);
-    users.clearGeneratedPassword();
-    resetCreateForm();
-  }
-
-  function closePasswordDialog() {
-    if (users.isSaving) return;
-    setIsPasswordModalOpen(false);
-    setGeneratedPasswordScope(null);
-    setNewPassword('');
-    users.clearGeneratedPassword();
-  }
-
-  async function submitPassword(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!users.selectedUser) return;
-
-    const updated = await users.updatePassword(users.selectedUser.id, {
-      generatePassword: generateReplacement,
-      password: newPassword,
-    });
-    if (!updated) return;
-
-    setNewPassword('');
-    if (generateReplacement) {
-      setGeneratedPasswordScope('password');
-    } else {
-      setIsPasswordModalOpen(false);
-      setAccountFeedback('Contraseña actualizada.');
-    }
-  }
-
-  const createdWithPassword =
-    generatedPasswordScope === 'create' && users.generatedPassword;
-  const selectedAccount = users.selectedUser;
-  const replacementPassword =
-    generatedPasswordScope === 'password' && users.generatedPassword;
-
+      setGeneratePassword,
+      propertyOptions,
+      submitCreateUser,
+      closeCreateUser,
+      createdWithPassword,
+      replacementPassword,
+    },
+  } = useUserActions();
   return (
     <main className="grid gap-5 px-6 lg:px-8 py-6">
       <ConfirmationDialog
@@ -423,59 +208,56 @@ export default function AdminUsersPage() {
               </label>
               <label className="grid gap-1.5 text-xs font-black uppercase tracking-wider text-slate-500">
                 Rol
-                <AccountSelect
+                <SelectField
                   value={role}
-                  onChange={event => setRole(event.target.value as AdminRole)}
-                  className="h-11 rounded-2xl border border-slate-200 bg-white px-3.5 text-sm font-bold text-slate-900 outline-none transition focus:border-emerald-700 focus:ring-4 focus:ring-emerald-100">
-                  {ADMIN_ROLE_OPTIONS.map(option => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </AccountSelect>
+                  onChange={v => setRole(v as AdminRole)}
+                  ariaLabel="Rol"
+                  options={ADMIN_ROLE_OPTIONS}
+                />
               </label>
               {role === 'PROVEEDOR' ? (
                 <label className="grid gap-1.5 text-xs font-black uppercase tracking-wider text-slate-500">
                   Empresa del proveedor
-                  <AccountSelect
+                  <SelectField
                     required
                     value={companyId}
-                    onChange={event => setCompanyId(event.target.value)}
-                    className="h-11 rounded-2xl border border-slate-200 bg-white px-3.5 text-sm font-bold text-slate-900">
-                    <option value="">Seleccionar empresa</option>
-                    {users.companies.map(company => (
-                      <option key={company.id} value={company.id}>
-                        {company.nombre}
-                      </option>
-                    ))}
-                  </AccountSelect>
+                    onChange={v => setCompanyId(v)}
+                    ariaLabel="Empresa del proveedor"
+                    options={users.companies.map(c => ({
+                      value: c.id,
+                      label: c.nombre,
+                    }))}
+                    placeholder="Seleccionar empresa"
+                  />
                 </label>
               ) : null}
               <label className="grid gap-1.5 text-xs font-black uppercase tracking-wider text-slate-500">
                 Estado
-                <AccountSelect
+                <SelectField
                   value={isActive ? 'active' : 'inactive'}
-                  onChange={event =>
-                    setIsActive(event.target.value === 'active')
-                  }
-                  className="h-11 rounded-2xl border border-slate-200 bg-white px-3.5 text-sm font-bold text-slate-900 outline-none transition focus:border-emerald-700 focus:ring-4 focus:ring-emerald-100">
-                  <option value="active">Activo</option>
-                  <option value="inactive">Inactivo</option>
-                </AccountSelect>
+                  onChange={v => setIsActive(v === 'active')}
+                  ariaLabel="Estado"
+                  options={[
+                    { value: 'active', label: 'Activo' },
+                    { value: 'inactive', label: 'Inactivo' },
+                  ]}
+                />
               </label>
               <label className="grid gap-1.5 text-xs font-semibold text-slate-700">
                 Inmueble (opcional)
-                <AccountSelect
+                <SelectField
                   value={initialPropertyId}
-                  onChange={event => setInitialPropertyId(event.target.value)}
-                  className="h-11 min-w-0 rounded-2xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-emerald-700">
-                  <option value="">Sin asignar</option>
-                  {users.assignableProperties.map(property => (
-                    <option key={property.id} value={property.id}>
-                      {property.name}
-                    </option>
-                  ))}
-                </AccountSelect>
+                  onChange={v => setInitialPropertyId(v)}
+                  ariaLabel="Inmueble"
+                  options={[
+                    { value: '', label: 'Sin asignar' },
+                    ...users.assignableProperties.map(p => ({
+                      value: p.id,
+                      label: p.name,
+                    })),
+                  ]}
+                  searchable
+                />
               </label>
             </div>
 
@@ -630,17 +412,18 @@ export default function AdminUsersPage() {
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-2">
             <label className="flex items-center gap-2 text-xs font-semibold text-slate-600">
               Estado
-              <AccountSelect
-                className="h-9 rounded-lg border border-slate-200 bg-white px-2 text-sm text-slate-800"
+              <SelectField
                 value={users.status}
-                onChange={event =>
-                  users.setStatus(event.target.value as typeof users.status)
-                }>
-                <option value="all">Activas e inactivas</option>
-                <option value="active">Activas</option>
-                <option value="inactive">Inactivas</option>
-                <option value="archived">Archivadas</option>
-              </AccountSelect>
+                onChange={v => users.setStatus(v as typeof users.status)}
+                ariaLabel="Estado"
+                options={[
+                  { value: 'all', label: 'Activas e inactivas' },
+                  { value: 'active', label: 'Activas' },
+                  { value: 'inactive', label: 'Inactivas' },
+                  { value: 'archived', label: 'Archivadas' },
+                ]}
+                compact
+              />
             </label>
             <button
               type="button"
@@ -782,19 +565,13 @@ export default function AdminUsersPage() {
                   </h3>
                   <label className="grid gap-1.5 text-xs font-medium text-slate-600">
                     Rol
-                    <AccountSelect
+                    <SelectField
                       value={selectedAccount.role}
                       disabled={users.isSaving}
-                      onChange={event =>
-                        requestRoleChange(event.target.value as AdminRole)
-                      }
-                      className="h-10 rounded-lg border border-slate-300 bg-white pl-3 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-emerald-700">
-                      {ADMIN_ROLE_OPTIONS.map(option => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </AccountSelect>
+                      onChange={v => requestRoleChange(v as AdminRole)}
+                      ariaLabel="Rol"
+                      options={ADMIN_ROLE_OPTIONS}
+                    />
                   </label>
                   {PROVIDER_ROLE_AVAILABLE_FOR_ASSIGNMENT &&
                     (selectedAccount.role === 'PROVEEDOR' ||
@@ -802,26 +579,28 @@ export default function AdminUsersPage() {
                       <div className="grid gap-2">
                         <label className="grid gap-1.5 text-xs font-medium text-slate-600">
                           Empresa del proveedor
-                          <AccountSelect
+                          <SelectField
                             value={
                               editingProvider?.companyId ??
                               selectedAccount.id_company ??
                               ''
                             }
-                            onChange={event =>
+                            onChange={v =>
                               setProviderEdit({
                                 userId: selectedAccount.id,
-                                companyId: event.target.value,
+                                companyId: v,
                               })
                             }
-                            className="h-10 rounded-lg border border-slate-300 bg-white pl-3 text-sm text-slate-900">
-                            <option value="">Seleccionar empresa</option>
-                            {users.companies.map(company => (
-                              <option key={company.id} value={company.id}>
-                                {company.nombre}
-                              </option>
-                            ))}
-                          </AccountSelect>
+                            ariaLabel="Empresa del proveedor"
+                            options={[
+                              { value: '', label: 'Seleccionar empresa' },
+                              ...users.companies.map(c => ({
+                                value: c.id,
+                                label: c.nombre,
+                              })),
+                            ]}
+                            searchable
+                          />
                         </label>
                         <button
                           type="button"
@@ -852,7 +631,8 @@ export default function AdminUsersPage() {
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <div className="min-w-36 flex-1">
-                      <SearchableSelectField
+                      <SearchableSelect
+                        clearable
                         value={users.selectedPropertyId}
                         options={propertyOptions}
                         placeholder="Buscar inmueble"
