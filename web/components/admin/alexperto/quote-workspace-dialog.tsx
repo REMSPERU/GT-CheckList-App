@@ -27,7 +27,11 @@ interface QuoteWorkspaceDialogProps {
   ) => Promise<void>;
 }
 
-export function QuoteWorkspaceDialog({
+export function QuoteWorkspaceDialog(props: QuoteWorkspaceDialogProps) {
+  return props.quote ? <DialogContent key={props.quote.id} {...props} /> : null;
+}
+
+function DialogContent({
   quote,
   isSuperadmin,
   onClose,
@@ -36,22 +40,16 @@ export function QuoteWorkspaceDialog({
 }: QuoteWorkspaceDialogProps) {
   const dialogRef = useRef<HTMLElement>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
-  const [auditorComment, setAuditorComment] = useState('');
-  const [paulComment, setPaulComment] = useState('');
+  const [auditorComment, setAuditorComment] = useState(
+    quote?.auditorComment ?? '',
+  );
+  const [paulComment, setPaulComment] = useState(quote?.paulComment ?? '');
   const [isSaving, setIsSaving] = useState(false);
   const [savingAction, setSavingAction] = useState<
     AlexpertoInternalStatus | 'ENVIADO' | 'RETIRADO' | 'COMMENTS' | null
   >(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!quote) return;
-    setAuditorComment(quote.auditorComment ?? '');
-    setPaulComment(quote.paulComment ?? '');
-    setError(null);
-    setNotice(null);
-  }, [quote]);
 
   useEffect(() => {
     if (!quote) return;

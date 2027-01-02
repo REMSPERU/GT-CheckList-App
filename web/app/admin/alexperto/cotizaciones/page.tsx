@@ -1,5 +1,6 @@
 'use client';
 
+import { PageSizePicker } from '@/components/ui/page-size-picker';
 import { RequestStatus } from '@/components/ui/request-status';
 import { Suspense, useDeferredValue, useEffect, useState } from 'react';
 
@@ -40,8 +41,6 @@ const GEMA_STATUS_OPTIONS = [
   { value: 'CULMINADO', label: 'Culminado' },
   { value: 'VALIDADO', label: 'Marcado como revisado' },
 ];
-
-const PAGE_SIZE_OPTIONS = [30, 50, 100];
 
 type FilterOption = { value: string; label: string };
 
@@ -253,7 +252,7 @@ function CotizacionesContent() {
   ]);
 
   // Reset page to 1 when any filter changes
-  const handleFilterChange = (setter: (val: any) => void, value: any) => {
+  const handleFilterChange = <T,>(setter: (val: T) => void, value: T) => {
     setter(value);
     setPage(1);
   };
@@ -841,19 +840,11 @@ function CotizacionesContent() {
             {/* Page size selector */}
             <div className="hidden sm:flex items-center gap-1.5 pl-3 border-l border-slate-200">
               <span className="text-[11px] text-slate-400">Ver:</span>
-              <select
+              <PageSizePicker
                 value={pageSize}
-                onChange={e => {
-                  setPageSize(Number(e.target.value));
-                  setPage(1);
-                }}
-                className="rounded border border-slate-200 bg-white px-2 py-0.5 text-xs font-semibold text-slate-700 outline-none focus:border-emerald-700">
-                {PAGE_SIZE_OPTIONS.map(size => (
-                  <option key={size} value={size}>
-                    {size} / pág
-                  </option>
-                ))}
-              </select>
+                onChange={setPageSize}
+                setPage={setPage}
+              />
             </div>
           </div>
 
@@ -900,7 +891,9 @@ export default function CotizacionesPage() {
     <Suspense
       fallback={
         <div className="grid min-h-[400px] place-items-center gap-3">
-          <RequestStatus centered>Cargando cotizaciones de Alexperto…</RequestStatus>
+          <RequestStatus centered>
+            Cargando cotizaciones de Alexperto…
+          </RequestStatus>
         </div>
       }>
       <CotizacionesContent />

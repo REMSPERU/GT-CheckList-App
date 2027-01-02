@@ -1,5 +1,6 @@
 'use client';
 
+import { PageSizePicker } from '@/components/ui/page-size-picker';
 import { RequestStatus } from '@/components/ui/request-status';
 import { Suspense, useDeferredValue, useEffect, useState } from 'react';
 import {
@@ -34,8 +35,6 @@ import type {
   AlexpertoRequestListItem,
   AlexpertoRequestListResponse,
 } from '@/types/alexperto';
-
-const PAGE_SIZE_OPTIONS = [30, 50, 100];
 
 const SPECIALTY_OPTIONS = [
   { value: 'AA', label: 'Sistema de aire acondicionado' },
@@ -610,19 +609,11 @@ function SolicitudesContent() {
               {startItem} - {endItem}
             </strong>{' '}
             de <strong className="text-slate-800">{total}</strong>
-            <select
+            <PageSizePicker
               value={pageSize}
-              onChange={event => {
-                setPageSize(Number(event.target.value));
-                setPage(1);
-              }}
-              className="rounded border border-slate-200 bg-white px-2 py-0.5 text-xs font-semibold text-slate-700">
-              {PAGE_SIZE_OPTIONS.map(size => (
-                <option key={size} value={size}>
-                  {size} / pág
-                </option>
-              ))}
-            </select>
+              onChange={setPageSize}
+              setPage={setPage}
+            />
           </div>
           <div className="flex items-center gap-1.5">
             <button
@@ -664,7 +655,9 @@ export default function SolicitudesPage() {
     <Suspense
       fallback={
         <div className="grid min-h-[400px] place-items-center text-sm font-medium text-slate-500">
-          <RequestStatus centered>Cargando solicitudes de Alexperto…</RequestStatus>
+          <RequestStatus centered>
+            Cargando solicitudes de Alexperto…
+          </RequestStatus>
         </div>
       }>
       <SolicitudesContent />

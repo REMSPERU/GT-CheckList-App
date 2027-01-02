@@ -43,7 +43,13 @@ function DetailItem({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function RequestDetailDialog({
+export function RequestDetailDialog(props: RequestDetailDialogProps) {
+  return props.request ? (
+    <DialogContent key={props.request.externalRequestId} {...props} />
+  ) : null;
+}
+
+function DialogContent({
   request,
   isSuperadmin,
   onClose,
@@ -56,11 +62,6 @@ export function RequestDetailDialog({
     useState<AlexpertoInternalStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-
-  useEffect(() => {
-    setError(null);
-    setNotice(null);
-  }, [request?.externalRequestId]);
 
   useEffect(() => {
     if (!request) return;
@@ -110,7 +111,9 @@ export function RequestDetailDialog({
         status,
         recordHistory,
       });
-      setNotice(`Confirmado: estado actualizado a ${formatInternalStatus(status)}.`);
+      setNotice(
+        `Confirmado: estado actualizado a ${formatInternalStatus(status)}.`,
+      );
     } catch (saveError) {
       setError(
         saveError instanceof Error
@@ -225,7 +228,9 @@ export function RequestDetailDialog({
                   <button
                     type="button"
                     onClick={() => void handleSave('OBSERVADO', true)}
-                    disabled={isSaving || request.internalStatus === 'OBSERVADO'}
+                    disabled={
+                      isSaving || request.internalStatus === 'OBSERVADO'
+                    }
                     className="cursor-pointer rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900 transition hover:border-amber-400 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60">
                     {pendingStatus === 'OBSERVADO' ? (
                       <span className="inline-flex items-center gap-1">
@@ -238,7 +243,9 @@ export function RequestDetailDialog({
                   <button
                     type="button"
                     onClick={() => void handleSave('CULMINADO', true)}
-                    disabled={isSaving || request.internalStatus === 'CULMINADO'}
+                    disabled={
+                      isSaving || request.internalStatus === 'CULMINADO'
+                    }
                     className="cursor-pointer rounded-md bg-[#072e27] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#0a3d34] disabled:cursor-not-allowed disabled:opacity-60">
                     {pendingStatus === 'CULMINADO' ? (
                       <span className="inline-flex items-center gap-1">
@@ -268,7 +275,9 @@ export function RequestDetailDialog({
                     <button
                       type="button"
                       onClick={() => void handleSave('VALIDADO', true)}
-                      disabled={isSaving || request.internalStatus === 'VALIDADO'}
+                      disabled={
+                        isSaving || request.internalStatus === 'VALIDADO'
+                      }
                       className="cursor-pointer rounded-md bg-emerald-700 px-3 py-2 text-xs font-bold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60">
                       {pendingStatus === 'VALIDADO' ? (
                         <span className="inline-flex items-center gap-1">
@@ -286,7 +295,10 @@ export function RequestDetailDialog({
                   role="status"
                   aria-live="polite"
                   className="mt-3 flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-900">
-                  <CheckCircle2 size={15} className="shrink-0 text-emerald-700" />
+                  <CheckCircle2
+                    size={15}
+                    className="shrink-0 text-emerald-700"
+                  />
                   {notice}
                 </p>
               )}
