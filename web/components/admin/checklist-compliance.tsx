@@ -1,6 +1,6 @@
 'use client';
 
-import { RequestStatus } from '@/components/ui/request-status';
+import { LoadingPanel, RequestStatus } from '@/components/ui/request-status';
 import {
   useId,
   useState,
@@ -483,9 +483,7 @@ function Report({
           </button>
         </div>
       ) : !report || !totals ? (
-        <p role="status" className={card + ' p-6 text-sm'}>
-          <RequestStatus>Cargando cumplimiento…</RequestStatus>
-        </p>
+        <LoadingPanel variant="chart">Cargando cumplimiento…</LoadingPanel>
       ) : (
         <>
           <div

@@ -1,4 +1,5 @@
 'use client';
+import { LoadingPanel } from '@/components/ui/request-status';
 import { useCallback, useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { useChecklistReport } from '@/hooks/use-checklist-report';
@@ -170,7 +171,7 @@ export function PortfolioInspections({
           <button onClick={refresh}>Reintentar</button>
         </p>
       ) : !state?.report ? (
-        <p role="status">Cargando inspecciones…</p>
+        <LoadingPanel>Cargando inspecciones…</LoadingPanel>
       ) : (
         <InspectionViews
           busy={false}

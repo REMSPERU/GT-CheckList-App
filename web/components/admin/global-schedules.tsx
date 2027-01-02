@@ -1,4 +1,5 @@
 'use client';
+import { LoadingPanel, RequestStatus } from '@/components/ui/request-status';
 import { useSearchParams } from 'next/navigation';
 import {
   GeneralEditor,
@@ -318,9 +319,7 @@ export default function GlobalSchedules({
     );
   if (!state?.report)
     return (
-      <p className={s.empty} role="status">
-        Cargando programaciones…
-      </p>
+      <LoadingPanel>Cargando programaciones…</LoadingPanel>
     );
 
   const typeNames = new Map(types.map(t => [t.id, t.systemName]));
@@ -759,7 +758,7 @@ export default function GlobalSchedules({
                 }
               />
             ) : (
-              <p className={s.empty}>Cargando preguntas…</p>
+              <RequestStatus>Cargando preguntas…</RequestStatus>
             ))}
           {templates && !bySite && !chosen.length && (
             <div className={s.hint}>

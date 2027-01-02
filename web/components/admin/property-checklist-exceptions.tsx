@@ -1,5 +1,6 @@
 'use client';
 
+import { LoadingPanel } from '@/components/ui/request-status';
 import { useEffect, useState } from 'react';
 import {
   loadChecklistApplicability,
@@ -82,7 +83,7 @@ function AssetList({
         </button>
       </div>
     );
-  if (!questions) return <p role="status">Cargando activos…</p>;
+  if (!questions) return <LoadingPanel>Cargando activos…</LoadingPanel>;
   const scoped = assets.filter(asset => target.assets.has(asset.id));
   if (!scoped.length) return <p>No hay activos de este tipo en el inmueble.</p>;
   if (!questions.length)

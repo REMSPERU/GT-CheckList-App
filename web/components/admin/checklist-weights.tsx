@@ -1,5 +1,6 @@
 'use client';
 
+import { RequestStatus } from '@/components/ui/request-status';
 import { useState, useEffect, useId } from 'react';
 import { useOperationWeights } from '@/hooks/admin/use-operation-weights';
 import {
@@ -317,7 +318,11 @@ export default function ChecklistWeights({
     if (!snapshot)
       return (
         <p className={css.closing}>
-          {snapshot === null ? 'Sin cierre disponible' : 'Cargando cierre…'}
+          {snapshot === null ? (
+            'Sin cierre disponible'
+          ) : (
+            <RequestStatus>Cargando cierre…</RequestStatus>
+          )}
         </p>
       );
     const group = operationBreakdown(snapshot.units).groups.find(
@@ -403,8 +408,7 @@ export default function ChecklistWeights({
         data-changed={levels[key] !== original.levels[key]}>
         <input
           id={anchorId + '-weight-' + key}
-          aria-description={missing ? 'Sin asignar' : undefined}
-          aria-label={'Peso de ' + label}
+          aria-label={'Peso de ' + label + (missing ? ', sin asignar' : '')}
           type="number"
           disabled={busy}
           aria-invalid={invalid.has(key)}

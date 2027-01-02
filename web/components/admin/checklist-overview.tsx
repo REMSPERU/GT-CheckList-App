@@ -1,5 +1,6 @@
 'use client';
 
+import { LoadingPanel } from '@/components/ui/request-status';
 import { ChecklistScope, useChecklistScope } from './checklist-scope';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
@@ -40,9 +41,7 @@ const ChecklistRecalculations = dynamic(
 
 const ChecklistCompliance = dynamic(() => import('./checklist-compliance'), {
   loading: () => (
-    <p className={s.empty} role="status">
-      Cargando checklists…
-    </p>
+    <LoadingPanel>Cargando checklists…</LoadingPanel>
   ),
 });
 
@@ -644,9 +643,7 @@ export default function ChecklistOverview({
       )}
       {!data ? (
         !state?.error && (
-          <div className={s.empty} role="status">
-            Cargando resumen…
-          </div>
+          <LoadingPanel variant="chart">Cargando resumen…</LoadingPanel>
         )
       ) : !total(data.all) ? (
         <Frame>

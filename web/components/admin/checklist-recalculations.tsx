@@ -1,5 +1,6 @@
 'use client';
 
+import { RequestStatus } from '@/components/ui/request-status';
 import { useCallback } from 'react';
 import { useChecklistReport } from '@/hooks/use-checklist-report';
 import { checklistCompletion } from '@/lib/checklist-overview';
@@ -41,7 +42,7 @@ export default function ChecklistRecalculations({
         </button>
       </p>
     );
-  if (!state?.report) return <p role="status">Cargando recálculos…</p>;
+  if (!state?.report) return <RequestStatus>Cargando recálculos…</RequestStatus>;
 
   // The ledger is newest first. Reuse Operatividad's per-upload groups and
   // original-to-current comparison, including anonymous and legacy submissions.

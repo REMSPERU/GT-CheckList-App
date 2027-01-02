@@ -1,5 +1,6 @@
 'use client';
 
+import { LoadingPanel, RequestStatus } from '@/components/ui/request-status';
 import { ChevronRight, Layers, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
@@ -242,7 +243,7 @@ function ComponentEditor({
       </div>
       {!ready && !error && (
         <p role="status" className="m-0 px-5 pb-4 text-sm text-slate-500">
-          Cargando subcomponentes…
+          <RequestStatus>Cargando componentes…</RequestStatus>
         </p>
       )}
       {!ready && error && (
@@ -347,7 +348,7 @@ function ComponentEditor({
             Reintentar carga de checklists
           </Button>
         ) : (
-          <p role="status">Cargando checklists…</p>
+          <LoadingPanel>Cargando checklists…</LoadingPanel>
         ))}
       {canManage && ready && (
         <AssetChecklistQuestions

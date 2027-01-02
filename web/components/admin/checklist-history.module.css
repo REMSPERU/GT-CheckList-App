@@ -231,13 +231,25 @@
 .results[inert] {
   opacity: 0.55;
 }
+.pendingField {
+  height: 40px;
+  border-radius: 8px;
+  background: #e8efef;
+}
 .updating {
+  position: sticky;
+  z-index: 2;
+  top: 10px;
   height: 0;
   margin-bottom: -18px;
-  font-size: 12px;
-  color: #165d54;
-  position: relative;
-  top: -16px;
+  justify-self: center;
+}
+.updating > span {
+  padding: 8px 14px;
+  background: white;
+  border: 1px solid #d9e6e6;
+  border-radius: 10px;
+  box-shadow: 0 4px 14px #162a4010;
 }
 @media (prefers-reduced-motion: no-preference) {
   .results {

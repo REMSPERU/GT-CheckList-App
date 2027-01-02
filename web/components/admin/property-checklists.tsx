@@ -1,4 +1,5 @@
 'use client';
+import { LoadingPanel } from '@/components/ui/request-status';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { parseOrder } from '@/lib/response-order';
@@ -360,9 +361,7 @@ export function PropertyChecklists({
           </div>
           <div className={r.results} inert={waiting}>
             {!data && !state?.error && (
-              <p role="status" className={s.empty}>
-                Cargando respuestas…
-              </p>
+              <LoadingPanel>Cargando respuestas…</LoadingPanel>
             )}
             {data && !data.items.length && (
               <div className={s.empty}>

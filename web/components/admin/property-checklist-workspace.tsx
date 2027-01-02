@@ -1,5 +1,6 @@
 'use client';
 
+import { LoadingPanel } from '@/components/ui/request-status';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -17,12 +18,21 @@ import {
 import type { AdminEquipmentTypeRow, AdminPropertyRow } from '@/types/admin';
 import { getGemaPermissions } from '../../../types/gema-role';
 
-const ChecklistOverview = dynamic(() => import('./checklist-overview'));
-const ChecklistSettings = dynamic(() => import('./checklist-settings'));
-const PropertySchedules = dynamic(() => import('./property-schedules'));
-const ChecklistHistory = dynamic(() => import('./checklist-history'));
+const ChecklistOverview = dynamic(() => import('./checklist-overview'), {
+  loading: () => <LoadingPanel variant="chart">Cargando resumen…</LoadingPanel>,
+});
+const ChecklistSettings = dynamic(() => import('./checklist-settings'), {
+  loading: () => <LoadingPanel>Cargando configuración…</LoadingPanel>,
+});
+const PropertySchedules = dynamic(() => import('./property-schedules'), {
+  loading: () => <LoadingPanel>Cargando programaciones…</LoadingPanel>,
+});
+const ChecklistHistory = dynamic(() => import('./checklist-history'), {
+  loading: () => <LoadingPanel variant="chart">Cargando cierres…</LoadingPanel>,
+});
 const ExtraordinaryChecklists = dynamic(
   () => import('./extraordinary-checklists'),
+  { loading: () => <LoadingPanel>Cargando inspecciones…</LoadingPanel> },
 );
 
 interface PropertyChecklistWorkspaceProps {

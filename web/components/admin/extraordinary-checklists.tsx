@@ -1,4 +1,5 @@
 'use client';
+import { LoadingPanel } from '@/components/ui/request-status';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus, Search, X } from 'lucide-react';
 import { getSupabaseClient } from '@/lib/supabase-browser';
@@ -303,7 +304,8 @@ export default function ExtraordinaryChecklists({
         : undefined,
     }));
   }, [data, targets, propertyId, global, monday, day]);
-  if (data === undefined) return <p role="status">Cargando inspecciones…</p>;
+  if (data === undefined)
+    return <LoadingPanel>Cargando inspecciones…</LoadingPanel>;
   if (!data)
     return (
       <p role="alert">

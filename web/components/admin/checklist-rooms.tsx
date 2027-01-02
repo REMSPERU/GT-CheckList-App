@@ -1,5 +1,6 @@
 'use client';
 
+import { LoadingPanel } from '@/components/ui/request-status';
 import { useEffect, useState } from 'react';
 import { getSupabaseClient } from '@/lib/supabase-browser';
 import type { AdminEquipmentTypeRow } from '@/types/admin';
@@ -168,7 +169,11 @@ export default function ChecklistRooms({
     setMessage('');
   }
   if (!catalog)
-    return <p role="status">{error || 'Cargando cuartos técnicos…'}</p>;
+    return error ? (
+      <p role="alert">{error}</p>
+    ) : (
+      <LoadingPanel>Cargando cuartos técnicos…</LoadingPanel>
+    );
   const { rooms, templates, assets } = catalog;
   const types = new Map(equipmentTypes.map(t => [t.id, t]));
   const { valid, totalUnits } = questionStats(questions);

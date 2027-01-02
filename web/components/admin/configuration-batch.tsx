@@ -1,4 +1,5 @@
 'use client';
+import { RequestStatus } from '@/components/ui/request-status';
 import { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Trash2, Copy } from 'lucide-react';
 import {
@@ -302,7 +303,9 @@ export function ConfigurationBatch({
           eliminar.
         </p>
       )}
-      {templates && !group && !error && <p>Cargando preguntas…</p>}
+      {templates && !group && !error && (
+        <RequestStatus>Cargando preguntas…</RequestStatus>
+      )}
       {review ? (
         <div className={s.review}>
           {active.slice(page * 8, page * 8 + 8).map(t => {

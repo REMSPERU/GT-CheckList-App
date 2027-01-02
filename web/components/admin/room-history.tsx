@@ -1,5 +1,6 @@
 'use client';
 
+import { RequestStatus } from '@/components/ui/request-status';
 import { useEffect, useState } from 'react';
 import { getSupabaseClient } from '@/lib/supabase-browser';
 
@@ -77,7 +78,7 @@ export function RoomHistory({ roomId }: { roomId: string }) {
     setPage(n);
   }
   if (error) return <p role="alert">No se pudieron cargar las respuestas.</p>;
-  if (!visits) return <p role="status">Cargando respuestas…</p>;
+  if (!visits) return <RequestStatus>Cargando respuestas…</RequestStatus>;
   return (
     <div className="mt-3 grid gap-3 rounded-xl bg-slate-50 p-4">
       {!visits.length && <p>Aún no hay respuestas.</p>}

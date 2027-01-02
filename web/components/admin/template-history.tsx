@@ -1,3 +1,4 @@
+import { RequestStatus } from '@/components/ui/request-status';
 import type { VrfKind } from '@/lib/vrf-templates';
 import { useEffect, useState } from 'react';
 import { FilterPicker } from './operation-subcategory-picker';
@@ -325,7 +326,7 @@ export function TemplateHistory({
   return (
     <section className={ui.history} aria-label="Versiones publicadas">
       {rows === undefined ? (
-        <p role="status">Cargando versiones…</p>
+        <RequestStatus>Cargando versiones…</RequestStatus>
       ) : !rows?.length ? (
         <p role="alert">No se pudo cargar el historial.</p>
       ) : (

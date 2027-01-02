@@ -1,5 +1,6 @@
 'use client';
 
+import { LoadingPanel, RequestStatus } from '@/components/ui/request-status';
 import { ChecklistScope, useChecklistScope } from './checklist-scope';
 import { useCallback, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -162,10 +163,17 @@ export default function ChecklistHistory({
           )
         }
       />
-      <ChecklistScope catalog={report?.catalog ?? []} />
+      {report ? (
+        <ChecklistScope catalog={report.catalog} />
+      ) : (
+        <div className={s.scope} aria-hidden="true">
+          <span className={s.pendingField} />
+          <span className={s.pendingField} />
+        </div>
+      )}
       {!state && previousReport && (
-        <div role="status" className={s.updating}>
-          Actualizando cierres…
+        <div className={s.updating}>
+          <RequestStatus>Actualizando cierres…</RequestStatus>
         </div>
       )}
       {state?.error ? (
@@ -176,9 +184,7 @@ export default function ChecklistHistory({
           </button>
         </div>
       ) : !days ? (
-        <p className={history.empty} role="status">
-          Cargando cierres…
-        </p>
+        <LoadingPanel variant="chart">Cargando cierres…</LoadingPanel>
       ) : !days.length ? (
         <p className={history.empty} role="status">
           {Object.keys(query).length

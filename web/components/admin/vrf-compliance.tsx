@@ -1,3 +1,4 @@
+import { RequestStatus } from '@/components/ui/request-status';
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -45,7 +46,8 @@ function Submission({
       });
     return () => controller.abort();
   }, [site, response, attempt]);
-  if (entry === undefined) return <p role="status">Cargando respuestas…</p>;
+  if (entry === undefined)
+    return <RequestStatus>Cargando respuestas…</RequestStatus>;
   if (!entry)
     return (
       <button
