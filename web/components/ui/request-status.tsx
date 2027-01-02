@@ -3,12 +3,31 @@ import { useEffect, useState } from 'react';
 import { WifiOff } from 'lucide-react';
 import s from './request-status.module.css';
 
+export function LoadingSpinner() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="16"
+      height="16"
+      viewBox="0 0 20 20"
+      className={s.ring}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.5">
+      <circle cx="10" cy="10" r="8" opacity=".22" />
+      <path d="M10 2a8 8 0 0 1 8 8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export function RequestStatus({
   children,
   className = '',
+  centered = false,
 }: {
   children: React.ReactNode;
   className?: string;
+  centered?: boolean;
 }) {
   const [slow, setSlow] = useState(false);
   const [offline, setOffline] = useState(false);
@@ -28,12 +47,10 @@ export function RequestStatus({
     <span
       role="status"
       aria-atomic="true"
-      className={s.status + ' ' + className}>
-      {offline ? (
-        <WifiOff size={16} aria-hidden />
-      ) : (
-        <span className={s.ring} aria-hidden />
-      )}
+      className={[s.status, centered && s.centered, className]
+        .filter(Boolean)
+        .join(' ')}>
+      {offline ? <WifiOff size={16} aria-hidden /> : <LoadingSpinner />}
       <span>
         {offline ? 'Sin conexión. Revisa tu red.' : children}
         {slow && !offline && (

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 interface AdminTableShellProps {
-  summary?: string;
+  summary?: ReactNode;
   children: ReactNode;
   accent?: boolean;
   className?: string;
