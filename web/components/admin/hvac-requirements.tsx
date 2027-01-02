@@ -1,5 +1,8 @@
 'use client';
 
+import { writeRequirements } from '@/modules/operability/repositories/reports';
+
+import { SelectField } from '@/components/ui/select-field';
 import { useState } from 'react';
 import {
   type HvacPlan,
@@ -9,7 +12,6 @@ import {
   stagesForFamily,
   validPlan,
 } from '@/lib/hvac-services';
-import { getSupabaseClient } from '@/lib/supabase-browser';
 
 const field =
   'w-24 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-right text-sm tabular-nums focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-100';
@@ -92,9 +94,10 @@ export default function PlantSettings({
     setMessage('');
     setError('');
     try {
-      const { data, error } = await getSupabaseClient().rpc(
-        'set_hvac_requirements',
-        { p_property: propertyId, p_version: current, p_hvac: draft },
+      const { data, error } = await writeRequirements(
+        propertyId,
+        current,
+        draft,
       );
       if (error?.code === '40001') {
         setError('La configuración cambió. Recarga la página para revisarla.');
@@ -207,20 +210,18 @@ export default function PlantSettings({
                 key={unit.id}
                 className="flex flex-wrap items-center gap-3 border-t border-slate-100 py-2 pr-1">
                 <strong className="min-w-32">{code}</strong>
-                <select
-                  aria-label={'Etapa de ' + code}
-                  className="min-w-0 max-w-full flex-auto basis-56 rounded-lg border border-slate-300 bg-white px-3 py-2"
-                  value={entry.stage}
-                  onChange={e =>
-                    assign(unit.id, e.target.value, entry.capacity)
-                  }>
-                  <option disabled value="">
-                    Elegir etapa
-                  </option>
-                  {stagesForFamily(unit.family).map(stage => (
-                    <option key={stage}>{stage}</option>
-                  ))}
-                </select>
+                <div className="min-w-0 max-w-full flex-auto basis-56">
+                  <SelectField
+                    ariaLabel={'Etapa de ' + code}
+                    placeholder="Elegir etapa"
+                    value={entry.stage}
+                    onChange={stage => assign(unit.id, stage, entry.capacity)}
+                    options={stagesForFamily(unit.family).map(value => ({
+                      value,
+                      label: value,
+                    }))}
+                  />
+                </div>
                 {unit.family === 'Chillers' && (
                   <span>
                     <Amount

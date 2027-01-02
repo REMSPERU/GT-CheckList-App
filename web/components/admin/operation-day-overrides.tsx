@@ -1,6 +1,11 @@
 'use client';
+import {
+  calendarOverrides,
+  setCalendarOverride,
+} from '@/modules/operability/repositories/reports';
+
+import { SelectField } from '@/components/ui/select-field';
 import { useEffect, useState } from 'react';
-import { getSupabaseClient } from '@/lib/supabase-browser';
 import { formatDate } from '@/utils/date';
 import styles from './operation-history.module.css';
 
@@ -30,11 +35,7 @@ export function OperationDayOverrides({
       setBusy(true);
       setError('');
       try {
-        const { data, error } = await getSupabaseClient()
-          .from('operation_day_overrides')
-          .select('work_day,is_working_day')
-          .eq('property_id', propertyId)
-          .order('work_day', { ascending: false });
+        const { data, error } = await calendarOverrides(propertyId);
         if (error) throw error;
         if (active) setDates(data);
       } catch {
@@ -53,15 +54,8 @@ export function OperationDayOverrides({
     setBusy(true);
     setError('');
     try {
-      const source = getSupabaseClient().from('operation_day_overrides');
       const row = { work_day: date, is_working_day: working };
-      const query = remove
-        ? source.delete().eq('property_id', propertyId).eq('work_day', date)
-        : source.upsert(
-            { ...row, property_id: propertyId },
-            { onConflict: 'property_id,work_day' },
-          );
-      const { error } = await query.select('work_day').single();
+      const { error } = await setCalendarOverride(propertyId, row, remove);
       if (error) throw error;
       setDates(prev =>
         [
@@ -103,13 +97,15 @@ export function OperationDayOverrides({
               required
               onChange={e => setDay(e.target.value)}
             />
-            <select
-              aria-label="Tipo de día"
+            <SelectField
+              ariaLabel="Tipo de día"
               value={working ? 'yes' : 'no'}
-              onChange={e => setWorking(e.target.value === 'yes')}>
-              <option value="no">No laborable</option>
-              <option value="yes">Laborable</option>
-            </select>
+              onChange={v => setWorking(v === 'yes')}
+              options={[
+                { value: 'no', label: 'No laborable' },
+                { value: 'yes', label: 'Laborable' },
+              ]}
+            />
             <button disabled={busy} type="submit">
               Guardar
             </button>

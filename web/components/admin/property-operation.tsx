@@ -1,5 +1,10 @@
 'use client';
 
+import {
+  operationSettings,
+  operationReport,
+} from '@/modules/operability/repositories/reports';
+
 import { LoadingPanel } from '@/components/ui/request-status';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -120,9 +125,7 @@ export default function PropertyOperation({
       try {
         const db = getSupabaseClient();
         if (active !== 'resumen') {
-          const { data, error } = await db.rpc('get_operation_settings', {
-            p_property: propertyId,
-          });
+          const { data, error } = await operationSettings(propertyId);
           if (error || !data) throw error;
           if (!stopped) {
             setSettings({ propertyId, settings: data });
@@ -133,10 +136,10 @@ export default function PropertyOperation({
         let metrics: PropertyHvacOperability | undefined;
         let days: string[] = [];
         if (canManage) {
-          const { data, error } = await db.rpc('get_operation_report', {
-            p_property: propertyId,
-            p_day: requestedDay,
-          });
+          const { data, error } = await operationReport(
+            propertyId,
+            requestedDay,
+          );
           if (error || !data) throw error;
           metrics = data.metrics ?? undefined;
           days = data.days;

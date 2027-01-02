@@ -1,5 +1,7 @@
 'use client';
 
+import { timeline } from '@/modules/operability/repositories/reports';
+
 import { LoadingPanel } from '@/components/ui/request-status';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -21,7 +23,6 @@ import {
   operationHref,
   propertyChecklistResponseHref,
 } from '@/lib/property-checklist-routes';
-import { getSupabaseClient } from '@/lib/supabase-browser';
 import { formatDate, limaTimestamp } from '@/utils/date';
 import { percent } from './property-metrics';
 
@@ -265,10 +266,7 @@ function HistoryResults({ propertyId, from, to, onSelect, sample }: Props) {
     let active = true;
     async function load() {
       try {
-        const { data, error } = await getSupabaseClient().rpc(
-          'get_operation_timeline',
-          { p_property: propertyId, p_from: from, p_to: to },
-        );
+        const { data, error } = await timeline(propertyId, from, to);
         if (error || !Array.isArray(data)) throw error;
         if (active) {
           setRows(data);
@@ -298,9 +296,7 @@ function HistoryResults({ propertyId, from, to, onSelect, sample }: Props) {
       </p>
     );
   if (!rows)
-    return (
-      <LoadingPanel variant="chart">Cargando cierres…</LoadingPanel>
-    );
+    return <LoadingPanel variant="chart">Cargando cierres…</LoadingPanel>;
   if (!rows.length)
     return (
       <p className={styles.empty} role="status">

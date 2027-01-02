@@ -1,5 +1,7 @@
 'use client';
 
+import { OrderPicker } from '@/components/ui/order-picker';
+import { compareText, compareNumber } from '@/lib/ordering';
 import { useId, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import {
@@ -178,26 +180,18 @@ function BreakdownGroup({
   );
 }
 
-const sorting = {
-  impact: 'Mayor impacto',
-  low: 'Menor operatividad',
-  high: 'Mayor operatividad',
-};
-type Order = keyof typeof sorting;
-function compareRows(order: Order) {
+function compareRows(order: string) {
   return (a: Group | Category, b: Group | Category) => {
-    if (a.score == null || b.score == null)
-      return (
-        Number(a.score == null) - Number(b.score == null) ||
-        a.name.localeCompare(b.name, 'es')
-      );
-    const difference =
-      order === 'impact'
-        ? (b.loss ?? 0) - (a.loss ?? 0)
-        : order === 'low'
-          ? a.score - b.score
-          : b.score - a.score;
-    return difference || a.name.localeCompare(b.name, 'es');
+    const names = compareText(a.name, b.name, order);
+    if (order === 'az' || order === 'za') return names;
+    const impact = order === 'impact' || order === 'leastImpact';
+    return (
+      compareNumber(
+        impact && a.score != null ? (a.loss ?? 0) : a.score,
+        impact && b.score != null ? (b.loss ?? 0) : b.score,
+        order === 'asc' || order === 'leastImpact',
+      ) || names
+    );
   };
 }
 function BreakdownCategory({
@@ -206,7 +200,7 @@ function BreakdownCategory({
   onToggle,
   onView,
   order,
-}: RowProps & { category: Category; order: Order }) {
+}: RowProps & { category: Category; order: string }) {
   const [open, setOpen] = useState('');
   return (
     <OperationRow
@@ -241,7 +235,7 @@ export function OperationBreakdown({
   const [open, setOpen] = useState('');
   const [includeMissing, setIncludeMissing] = useState(false);
   const [flat, setFlat] = useState(false);
-  const [order, setOrder] = useState<Order>('impact');
+  const [order, setOrder] = useState('impact');
   const data: (Category | Group)[] = flat
     ? categories.flatMap(c => c.subcategories)
     : categories;
@@ -287,23 +281,18 @@ export function OperationBreakdown({
       </div>
       <div className={styles.categoryTable}>
         <div className={styles.reportTools}>
-          <label>
+          <div className={styles.reportOrder}>
             Ordenar por
-            <select
-              aria-label="Ordenar por"
+            <OrderPicker
+              kind="breakdown"
               value={order}
-              onChange={e => {
-                setOrder(e.target.value as Order);
+              onChange={key => {
+                setOrder(key);
                 setPage(0);
                 setOpen('');
-              }}>
-              {Object.entries(sorting).map(([value, name]) => (
-                <option key={value} value={value}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
+              }}
+            />
+          </div>
           {canFilterMissing && (
             <label className={styles.missing}>
               <input
