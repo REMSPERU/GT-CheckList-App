@@ -56,3 +56,56 @@ export function locationText(floor: string | null, detail: string | null) {
     return place;
   return [place, zone].filter(Boolean).join(' · ');
 }
+
+const locationCollator = new Intl.Collator('es', {
+  numeric: true,
+  sensitivity: 'base',
+});
+
+function floorRank(raw: string | null) {
+  const value = raw
+    ?.trim()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase();
+  if (!value) return null;
+  const basement = value.match(/^-?S(?:OTANO)?\s*(\d+)$/);
+  if (basement) return -Number(basement[1]);
+  if (value === 'SEMISOTANO') return -0.5;
+  if (value === 'MEZANINE') return 1.5;
+  if (value === 'AZOTEA') return Number.MAX_SAFE_INTEGER;
+  const floor = value.match(/^(?:P(?:ISO)?\s*)?(\d+)$/);
+  return floor ? Number(floor[1]) : null;
+}
+
+type LocationRow = {
+  ubicacion: string | null;
+  detalle_ubicacion: string | null;
+  codigo: string | null;
+};
+
+/** Sigue el recorrido físico. Los niveles desconocidos quedan al final en ambos sentidos. */
+export function compareAssetLocation(
+  a: LocationRow,
+  b: LocationRow,
+  descending = false,
+) {
+  const left = floorRank(a.ubicacion),
+    right = floorRank(b.ubicacion);
+  if ((left === null) !== (right === null)) return left === null ? 1 : -1;
+  const diff =
+    left === null || right === null
+      ? locationCollator.compare(a.ubicacion ?? '', b.ubicacion ?? '')
+      : left - right;
+  const area = (x: LocationRow) =>
+    locationText(x.ubicacion, x.detalle_ubicacion) ===
+    locationText(x.ubicacion, null)
+      ? ''
+      : (x.detalle_ubicacion?.trim() ?? '');
+  return (
+    (descending ? -1 : 1) *
+    (diff ||
+      locationCollator.compare(area(a), area(b)) ||
+      locationCollator.compare(a.codigo ?? '', b.codigo ?? ''))
+  );
+}
