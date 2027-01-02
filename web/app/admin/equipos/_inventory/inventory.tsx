@@ -58,7 +58,7 @@ const PrintWorkspace = dynamic(
 );
 const Retirement = dynamic(
   () => import('./retirement').then(m => m.Retirement),
-  { loading: () => <p role="status">Cargando formulario…</p> },
+  { loading: () => <RequestStatus>Cargando formulario…</RequestStatus> },
 );
 const states = ['Vigentes', 'Bajas', 'Historial'];
 const statuses = [
@@ -1112,7 +1112,11 @@ function Workspace({
           }}
           onCancel={closeMovement}
           className="m-auto rounded-xl p-6 shadow-lg backdrop:bg-black/25">
-          <p role="status">{failure || 'Consultando activos…'}</p>
+          {failure ? (
+            <p role="alert">{failure}</p>
+          ) : (
+            <RequestStatus>Consultando activos…</RequestStatus>
+          )}
           <button className={s.outline} onClick={closeMovement}>
             {failure ? 'Cerrar' : 'Cancelar'}
           </button>

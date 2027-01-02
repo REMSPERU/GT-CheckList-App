@@ -1,5 +1,6 @@
 'use client';
 
+import { LoadingPanel } from '@/components/ui/request-status';
 import { Suspense, useState, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import Inventory from './_inventory/inventory';
@@ -881,11 +882,8 @@ export default function AdminEquipmentsPage() {
   return (
     <Suspense
       fallback={
-        <div className="grid min-h-[400px] place-items-center gap-3">
-          <div className="h-9 w-9 animate-spin rounded-full border-[3px] border-[#bdd2d0] border-t-emerald-800" />
-          <p className="text-sm text-slate-500 font-medium">
-            Cargando activos...
-          </p>
+        <div className="p-4 sm:p-8">
+          <LoadingPanel>Cargando activos…</LoadingPanel>
         </div>
       }>
       <AdminEquipmentsContent />

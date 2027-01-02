@@ -1,5 +1,6 @@
 'use client';
 
+import { RequestStatus } from '@/components/ui/request-status';
 import { useSearchParams } from 'next/navigation';
 import { useMemo, useState, useRef, useEffect } from 'react';
 import { flushSync } from 'react-dom';
@@ -543,7 +544,11 @@ export default function InventoryUnits({
           {!ids?.length
             ? 'Sin equipos registrados'
             : assetError ||
-              (loadingAssets ? 'Cargando activos…' : 'Sin coincidencias')}
+              (loadingAssets ? (
+                <RequestStatus>Cargando activos…</RequestStatus>
+              ) : (
+                'Sin coincidencias'
+              ))}
         </p>
       ) : (
         <div className={chosen ? s.split : s.closed}>

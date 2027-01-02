@@ -1,5 +1,6 @@
 'use client';
 
+import { LoadingPanel } from '@/components/ui/request-status';
 import Image from 'next/image';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -42,16 +43,24 @@ import {
 
 const PropertyChecklistWorkspace = dynamic(() =>
   import('@/components/admin/property-checklist-workspace').then(module => module.PropertyChecklistWorkspace),
+  {loading:()=> <LoadingPanel>Cargando checklists…</LoadingPanel>},
 );
 const InventoryUnits = dynamic(() => import('./inventory-units'), {
-  loading: () => <div role="status" className="min-h-64 py-10 text-center text-sm text-slate-500">Cargando activos…</div>,
+  loading: () => <LoadingPanel>Cargando activos…</LoadingPanel>,
 });
 const AssetDetail = dynamic(
   () => import('@/components/admin/equipment-detail-view').then(m => m.EquipmentDetailView),
   { loading: EquipmentDetailLoading },
 );
 const PropertyInventory = dynamic(() => import('./property-inventory'));
-const PropertyOperation = dynamic(() => import('@/components/admin/property-operation'));
+const PropertyOperation = dynamic(
+  () => import('@/components/admin/property-operation'),
+  {
+    loading: () => (
+      <LoadingPanel variant="chart">Cargando operatividad…</LoadingPanel>
+    ),
+  },
+);
 
 function PropertyDetailContent() {
   const params = useParams<{ propertyId: string }>();
@@ -423,15 +432,23 @@ function PropertyDetailContent() {
         <div className="flex h-12 items-center">
           <div className="h-6 w-32 animate-pulse rounded bg-slate-200" />
         </div>
-        <div className="h-[260px] w-full animate-pulse rounded-3xl bg-slate-200" />
-        <div className="grid min-h-[200px] place-items-center">
-          <div className="flex flex-col items-center gap-3">
-            <Loader2 className="h-8 w-8 animate-spin text-emerald-800" />
-            <p className="text-xs text-slate-500 font-bold">
-              Cargando información técnica...
-            </p>
-          </div>
+        <div
+          aria-hidden="true"
+          className="flex h-[234px] flex-col justify-center gap-4 rounded-xl bg-[#e6eeef] px-8">
+          <span className="h-3 w-12 rounded bg-[#d1dfe1]" />
+          <span className="h-7 w-2/3 max-w-md rounded-md bg-[#d1dfe1]" />
+          <span className="h-3 w-1/2 max-w-xs rounded bg-[#d1dfe1]" />
         </div>
+        <LoadingPanel
+          variant={
+            activeTab === 'systems'
+              ? 'cards'
+              : activeTab === 'operatividad'
+                ? 'chart'
+                : 'rows'
+          }>
+          Cargando inmueble…
+        </LoadingPanel>
       </main>
     );
   }
@@ -993,11 +1010,8 @@ export default function AdminPropertyDetailPage() {
   return (
     <Suspense
       fallback={
-        <div className="grid min-h-[400px] place-items-center gap-3">
-          <div className="h-9 w-9 animate-spin rounded-full border-[3px] border-[#bdd2d0] border-t-emerald-800" />
-          <p className="text-sm text-slate-500 font-medium">
-            Cargando inmueble...
-          </p>
+        <div className="p-4 sm:p-8">
+          <LoadingPanel>Cargando inmueble…</LoadingPanel>
         </div>
       }>
       <PropertyWorkspace />

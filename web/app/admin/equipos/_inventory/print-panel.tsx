@@ -1,3 +1,4 @@
+import { LoadingPanel } from '@/components/ui/request-status';
 import { useEffect, useMemo, useState, useRef } from 'react';
 import {
   ArrowRight,
@@ -207,7 +208,7 @@ export function PrintPanel({
               </button>
             </div>
           ) : (
-            <p role="status">Cargando activos…</p>
+            <LoadingPanel>Cargando activos…</LoadingPanel>
           ))}
         {!custom && error && (
           <p role="alert">
