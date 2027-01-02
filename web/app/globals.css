@@ -317,3 +317,24 @@
     font-size: 8pt !important;
   }
 }
+
+/* Only animate newly mounted content. Focus, sticky positioning and portal
+   coordinates remain unchanged while users switch tabs or filter a list. */
+@media screen and (prefers-reduced-motion: no-preference) {
+  :where([data-gema-workspace] :is(main, section, article, [role="region"], [role="tabpanel"], tbody, [aria-expanded="true"] + div)) {
+    transition: opacity 170ms ease-out;
+    @starting-style {
+      opacity: .45;
+    }
+  }
+  :where([data-gema-workspace] :is(button, a, input, [role="option"], [role="tab"], tr)) {
+    transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+  }
+  :where([data-gema-workspace] :is([role="listbox"], [role="menu"], [popover]):popover-open) {
+    transition: opacity 130ms ease-out, translate 150ms ease-out;
+    @starting-style {
+      opacity: .4;
+      translate: 0 -3px;
+    }
+  }
+}
